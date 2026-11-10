@@ -67,6 +67,6 @@ Run each step with `pixi run python` (a scratch script is fine) rather than assu
 ## 6. Finish
 
 - Write captions and summaries after the run, quoting its numbers.
-- Move reusable model construction into `src/example_project/` with a test in `tests/`.
+- Move reusable model construction into `src/tb_acf/` with a test in `tests/`.
 - `pixi run clear-notebooks`, then `pixi run check`; both must pass.
 - Do not change the summer4 pin unless asked.

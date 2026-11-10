@@ -1,8 +1,8 @@
 [project]
-name = "example_project"
+name = "tb_acf"
 version = "0.1"
 authors = [
-    {name = "David Shipman", email= "david.shipman@monash.edu"}
+    {name = "James Trauer"}
 ]
 requires-python = ">=3.10"
 dependencies = [
@@ -14,4 +14,3 @@ build-backend = "hatchling.build"
 
 [tool.hatch.metadata]
 allow-direct-references = true
-

@@ -26,8 +26,7 @@ summer4 is pinned to a release tag in `pixi.toml` (currently `v0.3.0a1`). To mov
 newer summer4, change `tag` there, run `pixi update summer4`, update the guide, and run
 `pixi run check`.
 
-Put your own code in `src/example_project` (installed in editable mode), and
-rename it to suit.
+Reusable project code lives in `src/tb_acf` (installed in editable mode).
 
 ## Coding agents
 

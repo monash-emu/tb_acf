@@ -16,7 +16,7 @@ ipykernel = ">=7.2.0,<8"
 [pypi-dependencies]
 # summer4 v0.3.0a1 (https://github.com/monash-emu/summer4/releases/tag/v0.3.0a1)
 summer4 = { git = "https://github.com/monash-emu/summer4.git", tag = "v0.3.0a1", extras = ["calibration", "pandas", "frames"] }
-example_project = { path = "src/example_project", editable = true }
+tb_acf = { path = "src/tb_acf", editable = true }
 arviz = { version = ">=1.0, <2", extras = ["plotly"] }
 plotly = ">=6.6.0, <7"
 ipywidgets = ">=8.1.8, <9"

@@ -52,7 +52,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 | Path | What goes there |
 |---|---|
 | `notebooks/` | Analyses and examples. Committed **without outputs**. |
-| `src/example_project/example_project/` | Reusable code (model builders, parameters, plotting), installed in editable mode: `import example_project` or `from example_project.model import build_model`. The outer `src/example_project/` holds its `pyproject.toml`. Rename to suit. |
+| `src/tb_acf/tb_acf/` | Reusable code (model helpers, inspection), installed in editable mode: `import tb_acf` or `from tb_acf import add_active_course`. The outer `src/tb_acf/` holds its `pyproject.toml`. |
 | `tests/` | pytest tests, run by `pixi run check`. `test_summer4_guide.py` keeps the guide honest. |
 | `docs/summer4-guide.md` | The summer4 reference for the pinned version. |
 | `tools/` | `summer4_api.py` (`pixi run api`), `check.py`, `clear_notebooks.py`. |
@@ -63,7 +63,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
   the work is done. For a quick look at a model, write a short script and
   `pixi run python` it rather than reasoning about what summer4 will do.
 - **Keep model code importable.** When a model grows past a notebook cell or two, move
-  its construction into a function in `src/example_project/example_project/` (for example
+  its construction into a function in `src/tb_acf/tb_acf/` (for example
   `build_model() -> FlowModel` in `model.py`) and add a test in `tests/` that compiles
   and runs it.
 - **Check results, not just that code runs.** Code that runs can still be wrong:
@@ -84,7 +84,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 
 ## Troubleshooting
 
-- **`ModuleNotFoundError` for `example_project` only in Jupyter**: the notebook kernel is
+- **`ModuleNotFoundError` for `tb_acf` only in Jupyter**: the notebook kernel is
   not this project's environment (it can happen after moving or copying `.pixi/`). Select
   the kernel at `.pixi/envs/default/bin/python`, or re-register it with
   `pixi run python -m ipykernel install --prefix .pixi/envs/default --name python3`.
