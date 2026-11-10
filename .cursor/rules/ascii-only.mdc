@@ -1,0 +1,11 @@
+---
+description: Use ASCII characters only in all generated text and code
+alwaysApply: true
+---
+
+# ASCII only
+
+Use plain ASCII characters only in code, comments and notebooks. Mathematical symbols can be provided using Markdown and can be incorporated in replies.
+
+Do not use Unicode punctuation, arrows, Greek letters, math symbols, or typographic dashes.
+Prefer ASCII substitutes (e.g. `->`, `x`, `lambda`, `-`, `...`).
