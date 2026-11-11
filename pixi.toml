@@ -17,9 +17,32 @@ ipykernel = ">=7.2.0,<8"
 # summer4 v0.3.0a1 (https://github.com/monash-emu/summer4/releases/tag/v0.3.0a1)
 summer4 = { git = "https://github.com/monash-emu/summer4.git", tag = "v0.3.0a1", extras = ["calibration", "pandas", "frames"] }
 tb_acf = { path = "src/tb_acf", editable = true }
+# JAX stack pinned exactly, to the versions monash-emu/summer4template#3 resolved and tested
+# (summer4 develops on JAX 0.6). summer4's pyproject.toml only sets lower bounds, so without
+# these pixi takes the newest releases: with JAX >= 0.11 and equinox 0.13.8, NUTS
+# chain_method="parallel" fails with a diffrax solver ("Closure-converted function called
+# with different dynamic arguments"). numpyro 0.20+ needs JAX >= 0.7.
+# To move them: change the pins, `pixi update jax jaxlib numpyro diffrax equinox`, `pixi run check`.
+jax = "==0.6.2"
+jaxlib = "==0.6.2"
+numpyro = "==0.19.0"
+diffrax = "==0.7.2"
+equinox = "==0.13.8"
 arviz = { version = ">=1.0, <2", extras = ["plotly"] }
 plotly = ">=6.6.0, <7"
 ipywidgets = ">=8.1.8, <9"
 nbformat = ">=5.10.4, <6"
 nbclient = ">=0.10, <1"
 pytest = ">=8, <10"
+
+# R, for refreshing the Ragonnet cohort CSVs in data/ (tools/extract_ragonnet_cohorts.py).
+# Its own environment, without the default feature, keeps R out of the main one.
+[feature.extract.dependencies]
+python = "3.13.*"
+r-base = ">=4.4"
+
+[feature.extract.tasks]
+extract-cohorts = { cmd = "python tools/extract_ragonnet_cohorts.py", description = "Download Ragonnet's load_data.R and rewrite the cohort CSVs in data/ (needs network): pixi run extract-cohorts [--ref REF]" }
+
+[environments]
+extract = { features = ["extract"], no-default-feature = true }
