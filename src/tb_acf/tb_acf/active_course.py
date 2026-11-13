@@ -7,7 +7,15 @@ separate idea.
 
 from __future__ import annotations
 
-from summer4 import ExitFlow, FlowModel, Param, Property, TraitChain, TransitionFlow
+from summer4 import (
+    ExitFlow,
+    FlowModel,
+    Param,
+    Property,
+    PropertyMap,
+    TraitChain,
+    TransitionFlow,
+)
 
 
 def consecutive(prop: Property) -> tuple[tuple[str, str], ...]:
@@ -20,6 +28,20 @@ def consecutive_rev(prop: Property) -> tuple[tuple[str, str], ...]:
     """Adjacent trait pairs in reverse: (t1, t0), (t2, t1), ..."""
     t = prop.traits
     return tuple((t[k + 1], t[k]) for k in range(len(t) - 1))
+
+
+def stratify_active(stage_prop: Property, focus: Property, extent: Property) -> PropertyMap:
+    """Compartment structure with ``stage_prop['active']`` split into a focus x extent grid.
+
+    Focus is stratified before extent, so active compartments are ordered row-major.
+    Use this for every model that carries the active course (population and cohort),
+    so they share exactly the same grid.
+    """
+    return (
+        PropertyMap.from_property(stage_prop)
+        .stratify(focus, where=stage_prop["active"])
+        .stratify(extent, where=stage_prop["active"])
+    )
 
 
 def add_active_course(
