@@ -15,7 +15,7 @@ ipykernel = ">=7.2.0,<8"
 
 [pypi-dependencies]
 # summer4 v0.3.0a1 (https://github.com/monash-emu/summer4/releases/tag/v0.3.0a1)
-summer4 = { git = "https://github.com/monash-emu/summer4.git", tag = "v0.3.0a1", extras = ["calibration", "pandas", "frames"] }
+summer4 = { git = "https://github.com/monash-emu/summer4.git", tag = "v0.3.0a3", extras = ["calibration", "pandas", "frames"] }
 tb_acf = { path = "src/tb_acf", editable = true }
 # JAX stack pinned exactly, to the versions monash-emu/summer4template#3 resolved and tested
 # (summer4 develops on JAX 0.6). summer4's pyproject.toml only sets lower bounds, so without
