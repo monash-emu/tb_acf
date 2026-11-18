@@ -1,9 +1,9 @@
 # Untreated active TB as a drift-diffusion landscape
 
-**Status:** agreed design, November 2026. Not yet implemented. It will replace the current
-parameterisation in `src/tb_acf/tb_acf/active_course.py` (four global progression and regression
-rates, a self-recovery rate and a TB death rate). It answers tasks B2 and B3 (entry) in `TASKS.md`
-and part of B1.
+**Status:** agreed design, November 2026, implemented in `src/tb_acf/tb_acf/active_course.py`
+(see "Implementation" in section 13). It replaced the earlier parameterisation (four global
+progression and regression rates, a self-recovery rate and a TB death rate). It answers tasks B2
+and B3 (entry) in `TASKS.md` and part of B1.
 
 This note describes how people move through the **active** stage of the model while their TB is
 untreated, from the moment they develop macroscopic pathology until they either recover or die.
@@ -478,14 +478,50 @@ grid size, and would reduce the coarse-grid error. It is worth considering when 
 6. **Possible extensions, only if the data require them:** an extent drift that changes along the
    row ($a_x$); a freely estimated healing rate ($\kappa$); a separate death rate out of column $n$.
 
-Implementation plan:
+### Implementation
 
-- Rewrite `add_active_course` to build these rates from the five parameters and $(m, n)$.
-- Add tests that:
-  - check every flow's edges;
-  - check that population is conserved apart from healing and death;
-  - check P(death) against the formula in section 10.1;
-  - check that results converge as $m$ and $n$ increase.
+The design is implemented in `src/tb_acf/tb_acf/active_course.py` and tested in
+`tests/test_active_course.py`. `notebooks/03-ActiveLandscape.ipynb` shows equilibrium
+distributions, and `notebooks/01-TBModel.ipynb` uses the landscape in both the cohort and the
+population models.
+
+| Symbol | Parameter name |
+|---|---|
+| $v_\text{low}$ | `extent_drift_low` |
+| $v_\text{high}$ | `extent_drift_high` |
+| $D_x$ | `extent_diffusion` |
+| $D_y$ | `focus_diffusion` |
+| $c$ | `focus_pull` |
+
+Flows are `extent_right`, `extent_left`, `focus_down` (towards the airways), `focus_up`, `healing`
+and `tb_death`. Rates that vary by row (or by column) are set with one `Overwrite` per row (or per
+column).
+
+Helpers:
+
+- `uniform_focus_split` gives the entry split across rows;
+- `infectiousness_weights` gives the $x\,y$ weight at each cell centre;
+- `point_start` puts a starting population at a point $(x_0, y_0)$, shared bilinearly between the
+  nearest cell centres, so that it means the same at any grid size.
+
+**Solver.** Rates grow with $n^2$ and $m^2$, so fine grids are stiff:
+
+- On a 6 x 6 grid, summer4's default adaptive Tsit5 solver is accurate and fastest.
+- From roughly 24 columns upwards it runs out of steps. Diffrax's implicit `Kvaerno5` (pass
+  `solver=diffrax.Kvaerno5(), rtol=..., atol=...`) needs about 100 steps whatever the grid size.
+- `solver="tsit5"` without tolerances means *fixed* steps of `dt`. That is unstable with these
+  rates and should not be used.
+
+**First calibration choices in `01-TBModel.ipynb`:**
+
+- The cohort model starts at the stand-in point $(x_0, y_0) = (0.5, 0.75)$.
+- $v_\text{high}$ varies between cohorts, normally distributed and integrated out on a grid. It
+  takes over from the cohort-level TB death rate of the earlier model.
+- $D_x = 0.13$ is fixed at the best value from a profile-likelihood check. Freeing it is possible,
+  but costs about ten times more per likelihood evaluation, because the gradient then has to go
+  through the ODE solves.
+- $v_\text{low}$, $D_y$ and $c$ are fixed at illustrative values until the smear-negative cohorts
+  and prevalence-survey data are added.
 
 ## 14. Decisions at a glance
 

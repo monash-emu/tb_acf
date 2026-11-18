@@ -1,21 +1,83 @@
-"""Untreated pathologically active TB course (focus x extent grid).
+"""Untreated active TB as a drift-diffusion landscape on a focus x extent grid.
 
-The ``active`` stage is people with macroscopic pathology. That does not
-necessarily mean they are symptomatic; clinical disease is a related but
-separate idea.
+The design, and the reasons for each choice, are in ``docs/active-tb-landscape.md``.
+
+The ``active`` stage is people with macroscopic pathology. That does not necessarily mean
+they are symptomatic; clinical disease is a related but separate idea.
+
+Two coordinates, each on [0, 1]:
+
+- extent ``x``: the load of macroscopic pathology, minimal (0) to far advanced (1);
+- focus ``y``: proximity to the airways, extrapulmonary (0) to airway (1).
+
+The grid has ``m`` focus rows by ``n`` extent columns (the traits of the ``focus`` and
+``extent`` properties, in declaration order). Cell centres are ``y_i = (i - 1/2) / m`` and
+``x_j = (j - 1/2) / n``. The grid size is a numerical resolution only: the parameters keep
+their meaning (per-year units) at any ``m`` and ``n``.
+
+Movement is drift plus diffusion along each axis, to adjacent cells only:
+
+- extent drift ``v_x(y) = v_low * (1 - y) + v_high * y`` (varies by row),
+- focus drift ``v_y(x) = c * x`` (varies by column, towards the airways),
+- constant diffusions ``D_x`` and ``D_y``.
+
+Rates use the upwind scheme, ``v+ = max(v, 0)`` and ``v- = max(-v, 0)``:
+
+====================  ============================  ===============================
+move                  rate                          where
+====================  ============================  ===============================
+right (more extent)   ``D_x n^2 + v_x+ n``          out of column n it is TB death
+left (less extent)    ``D_x n^2 + v_x- n``          not from column 1
+healing               ``(D_x + v_x-) n``            column 1 only, to recovered
+down a row (airways)  ``D_y m^2 + c x m``           not from row m
+up a row              ``D_y m^2``                   not from row 1
+====================  ============================  ===============================
+
+Entry from the incipient stage is into column 1, spread uniformly over the rows
+(``uniform_focus_split``).
 """
 
 from __future__ import annotations
 
+import numpy as np
 from summer4 import (
     ExitFlow,
     FlowModel,
+    Overwrite,
     Param,
     Property,
     PropertyMap,
     TraitChain,
     TransitionFlow,
 )
+
+EXTENT_DRIFT_LOW = "extent_drift_low"
+EXTENT_DRIFT_HIGH = "extent_drift_high"
+EXTENT_DIFFUSION = "extent_diffusion"
+FOCUS_DIFFUSION = "focus_diffusion"
+FOCUS_PULL = "focus_pull"
+
+# The one description of each landscape parameter: (symbol in docs/active-tb-landscape.md
+# as Markdown maths, meaning, units). Axis lengths are 1, so drifts are per year and
+# diffusions are (axis lengths squared) per year.
+PARAMETER_INFO = {
+    EXTENT_DRIFT_LOW: (r"$v_\text{low}$", "extent drift at the extrapulmonary end", "per year"),
+    EXTENT_DRIFT_HIGH: (r"$v_\text{high}$", "extent drift at the airway end", "per year"),
+    EXTENT_DIFFUSION: (r"$D_x$", "waxing and waning of extent", "per year"),
+    FOCUS_DIFFUSION: (r"$D_y$", "leakage between focus rows", "per year"),
+    FOCUS_PULL: (r"$c$", "pull towards the airways at maximal extent", "per year"),
+}
+
+LANDSCAPE_PARAMS = tuple(PARAMETER_INFO)
+
+
+def parameter_table(values: dict[str, float]) -> str:
+    """Markdown table of landscape parameter values, with their symbols and meanings."""
+    lines = ["| Parameter | Symbol | Value | Meaning |", "|---|---|---|---|"]
+    for name, value in values.items():
+        symbol, meaning, units = PARAMETER_INFO[name]
+        lines.append(f"| `{name}` | {symbol} | {value:g} | {meaning} ({units}) |")
+    return "\n".join(lines)
 
 
 def consecutive(prop: Property) -> tuple[tuple[str, str], ...]:
@@ -30,12 +92,18 @@ def consecutive_rev(prop: Property) -> tuple[tuple[str, str], ...]:
     return tuple((t[k + 1], t[k]) for k in range(len(t) - 1))
 
 
+def cell_centres(prop: Property) -> dict[str, float]:
+    """Coordinate on [0, 1] of each trait's cell centre: (k + 1/2) / number of traits."""
+    size = len(prop.traits)
+    return {t: (k + 0.5) / size for k, t in enumerate(prop.traits)}
+
+
 def stratify_active(stage_prop: Property, focus: Property, extent: Property) -> PropertyMap:
     """Compartment structure with ``stage_prop['active']`` split into a focus x extent grid.
 
-    Focus is stratified before extent, so active compartments are ordered row-major.
-    Use this for every model that carries the active course (population and cohort),
-    so they share exactly the same grid.
+    Focus is stratified before extent, so active compartments are ordered row by row
+    (rows = focus, columns = extent). Use this for every model that carries the active
+    course (population and cohort), so they share exactly the same grid.
     """
     return (
         PropertyMap.from_property(stage_prop)
@@ -44,64 +112,122 @@ def stratify_active(stage_prop: Property, focus: Property, extent: Property) -> 
     )
 
 
+def extent_drift(y: float):
+    """Extent drift (rate expression) in a row at focus ``y``."""
+    return Param(EXTENT_DRIFT_LOW) * (1.0 - y) + Param(EXTENT_DRIFT_HIGH) * y
+
+
+def positive_part(v):
+    """``max(v, 0)`` as a rate expression."""
+    return np.maximum(v, 0.0)
+
+
 def add_active_course(
     m: FlowModel,
     stage_prop: Property,
     focus: Property,
     extent: Property,
+    recovered: str = "recovered",
 ):
-    """Add untreated active-course flows on ``stage_prop['active']``.
+    """Add the untreated active-course flows on ``stage_prop['active']``.
 
-    Progress/regress along ``focus`` and ``extent``, self-recovery from the
-    lowest extent band, and TB death from the highest. Returns the TB-death
-    FlowRef.
+    Adds ``extent_right``, ``extent_left``, ``focus_down``, ``focus_up`` (moves between
+    adjacent cells), ``healing`` (column 1 to ``stage_prop[recovered]``) and ``tb_death``
+    (out of column n). Each flow names its moving property through a ``TraitChain`` and
+    leaves the other grid property free on both sides, so nobody changes row on an extent
+    move or column on a focus move. Rates that vary by row (or column) are set with one
+    ``Overwrite`` per row (or column). Returns the ``tb_death`` FlowRef.
     """
-    extent_low, extent_high = extent.traits[0], extent.traits[-1]
+    rows, cols = len(focus.traits), len(extent.traits)
+    y_centre, x_centre = cell_centres(focus), cell_centres(extent)
+    active = stage_prop["active"]
+    d_x, d_y, pull = Param(EXTENT_DIFFUSION), Param(FOCUS_DIFFUSION), Param(FOCUS_PULL)
 
-    m.add_flow(
-        TransitionFlow(
-            "progress_focus",
-            stage_prop["active"],
-            stage_prop["active"],
-            Param("prog_focus"),
-            pairing=TraitChain(focus, consecutive(focus)),
+    def by_row(rate_of_drift):
+        """One Overwrite per focus row, with the rate a function of that row's extent drift."""
+        return [Overwrite(rate_of_drift(extent_drift(y)), where=focus[f]) for f, y in y_centre.items()]
+
+    def right_rate(v):
+        return d_x * cols**2 + positive_part(v) * cols
+
+    def left_rate(v):
+        return d_x * cols**2 + positive_part(-v) * cols
+
+    def healing_rate(v):
+        return (d_x + positive_part(-v)) * cols
+
+    if cols > 1:
+        for name, pairs, rate in (
+            ("extent_right", consecutive(extent), right_rate),
+            ("extent_left", consecutive_rev(extent), left_rate),
+        ):
+            m.add_flow(
+                TransitionFlow(
+                    name, active, active, 0.0,
+                    pairing=TraitChain(extent, pairs), adjust=by_row(rate),
+                )
+            )
+    if rows > 1:
+        down = [Overwrite(d_y * rows**2 + pull * x * rows, where=extent[e]) for e, x in x_centre.items()]
+        m.add_flow(
+            TransitionFlow(
+                "focus_down", active, active, 0.0,
+                pairing=TraitChain(focus, consecutive(focus)), adjust=down,
+            )
         )
-    )
-    m.add_flow(
-        TransitionFlow(
-            "regress_focus",
-            stage_prop["active"],
-            stage_prop["active"],
-            Param("regress_focus"),
-            pairing=TraitChain(focus, consecutive_rev(focus)),
+        m.add_flow(
+            TransitionFlow(
+                "focus_up", active, active, d_y * rows**2,
+                pairing=TraitChain(focus, consecutive_rev(focus)),
+            )
         )
-    )
     m.add_flow(
         TransitionFlow(
-            "progress_extent",
-            stage_prop["active"],
-            stage_prop["active"],
-            Param("prog_extent"),
-            pairing=TraitChain(extent, consecutive(extent)),
-        )
-    )
-    m.add_flow(
-        TransitionFlow(
-            "regress_extent",
-            stage_prop["active"],
-            stage_prop["active"],
-            Param("regress_extent"),
-            pairing=TraitChain(extent, consecutive_rev(extent)),
-        )
-    )
-    m.add_flow(
-        TransitionFlow(
-            "self_recovery",
-            stage_prop["active"] & extent[extent_low],
-            stage_prop["recovered"],
-            Param("self_recovery_rate"),
+            "healing",
+            active & extent[extent.traits[0]],
+            stage_prop[recovered],
+            0.0,
+            adjust=by_row(healing_rate),
         )
     )
     return m.add_flow(
-        ExitFlow("tb_death", stage_prop["active"] & extent[extent_high], Param("mu_tb"))
+        ExitFlow("tb_death", active & extent[extent.traits[-1]], 0.0, adjust=by_row(right_rate))
     )
+
+
+def uniform_focus_split(focus: Property) -> dict[str, dict[str, float]]:
+    """``split=`` for entry into the active stage: equal shares across the focus rows."""
+    return {focus.name: {f: 1.0 / len(focus.traits) for f in focus.traits}}
+
+
+def infectiousness_weights(focus: Property, extent: Property) -> dict[tuple[str, str], float]:
+    """Relative infectiousness ``x * y`` at each cell centre, keyed by (focus, extent) trait."""
+    y_centre, x_centre = cell_centres(focus), cell_centres(extent)
+    return {(f, e): x * y for f, y in y_centre.items() for e, x in x_centre.items()}
+
+
+def point_start(
+    stage_prop: Property, focus: Property, extent: Property, x0: float, y0: float, total: float = 1.0
+) -> dict:
+    """Initial population at the point (x0, y0), shared over the nearest cell centres.
+
+    Bilinear interpolation between the (up to four) neighbouring cell centres, so the
+    starting state means the same thing at any grid size. Points outside the outermost
+    centres are clamped to them. Returns a dict for ``FlowModel.set_initial_population``.
+    """
+
+    def weights(prop: Property, coord: float) -> dict[str, float]:
+        size = len(prop.traits)
+        pos = min(max(coord * size - 0.5, 0.0), size - 1.0)
+        lo = int(np.floor(pos))
+        hi, frac = min(lo + 1, size - 1), pos - lo
+        w = {prop.traits[lo]: 1.0 - frac}
+        w[prop.traits[hi]] = w.get(prop.traits[hi], 0.0) + frac
+        return w
+
+    start = {}
+    for f, wf in weights(focus, y0).items():
+        for e, we in weights(extent, x0).items():
+            if wf * we > 0.0:
+                start[stage_prop["active"] & focus[f] & extent[e]] = total * wf * we
+    return start
