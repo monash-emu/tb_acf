@@ -143,6 +143,17 @@ and $D$. Using extent ($n$ columns, width $1/n$) as the example:
 - **Diffusion adds equal jumps in both directions** at rate $D n^2$. Because the jumps are equal,
   they add spread but no net movement. They scale with $n^2$ because random steps partly cancel:
   wandering a given distance by chance takes about $(\text{number of cells})^2$ jumps.
+  To see this, match the spread to the continuous model, in which the variance of position grows at
+  $2D$ per year. (The 2 is just the convention by which $D$ is defined, from the diffusion equation
+  $\partial p/\partial t = D\,\partial^2 p/\partial x^2$. It does not mean that moves alternate:
+  variance is the mean *squared* displacement, so every independent jump adds the same amount,
+  whichever way it goes.) A jump at rate $r$ in each direction moves a person $\pm h$, with $h = 1/n$. Each
+  jump adds $h^2$ to the variance, and jumps happen at total rate $2r$, so the variance grows at
+  $2 r h^2$. Setting $2 r h^2 = 2D$ gives $r = D/h^2 = D n^2$. For example, with $D = 0.05$, the
+  spread after one year should be $\sqrt{2 D} \approx 0.32$. At $n = 10$ there are 10 jumps a year
+  of 0.1 each, and $\sqrt{10} \times 0.1 = 0.32$. At $n = 20$ there are 40 jumps of 0.05 each, and
+  $\sqrt{40} \times 0.05 = 0.32$. Halving the cell width doubles the jumps needed for drift but
+  quadruples those needed for diffusion.
 - **Drift is added only in the direction it points** (the "upwind" scheme):
 
 $$\text{rate right} = D n^2 + v^+ n, \qquad \text{rate left} = D n^2 + v^- n.$$
