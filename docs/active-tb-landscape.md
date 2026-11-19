@@ -1,14 +1,12 @@
 # Untreated active TB as a drift-diffusion landscape
 
-**Status:** agreed design, November 2026, implemented in `src/tb_acf/tb_acf/active_course.py`
-(see "Implementation" in section 13). It replaced the earlier parameterisation (four global
-progression and regression rates, a self-recovery rate and a TB death rate). It answers tasks B2
-and B3 (entry) in `TASKS.md` and part of B1.
+**Status:** agreed design implemented in `src/tb_acf/tb_acf/active_course.py`
+(see "Implementation" in section 13). It answers tasks B2 and B3 (entry) in `TASKS.md` and part of B1.
 
-This note describes how people move through the **active** stage of the model while their TB is
-untreated, from the moment they develop macroscopic pathology until they either recover or die.
-It records each choice we made and the reason for it, including the alternatives we tried and
-rejected.
+This note describes how people move through the **active** stage of the model according to 
+the natural history of undetected TB, from the moment they develop macroscopic pathology 
+until they either recover or die. It records each choice we made and the reason for it, 
+including the alternatives we tried and rejected.
 
 ---
 
@@ -27,7 +25,7 @@ Out of scope here (see section 13):
 - how grid cells map to things that can be observed (smear, culture, CXR, symptoms);
 - the exact form of infectiousness.
 
-## 2. Priorities
+## 2. Principles
 
 In order:
 
@@ -39,17 +37,18 @@ In order:
    | Smear-positive | 41 | 41% at 1 year, 55% at 5 years, 71% at 10 years |
    | Smear-negative | 19 | 5% at 2 years, 14% at 5 years, 22% at 10 years |
 
-   Later, it must also reproduce prevalence surveys by disease category.
-2. **Few parameters.** Some parameters may not be identifiable. That is acceptable as long as the
-   model fits the data and the estimated effect of interventions (especially active case-finding)
-   is robust.
-3. **Respect clinical understanding.** In particular:
-   - disease follows different pathways (for example, extrapulmonary and indolent or aggressive
-     pulmonary disease);
-   - people mostly stay on their pathway;
+   Later, it will also need to reproduce prevalence surveys by disease category.
+2. **Parsimony.** Some parameters may not be identifiable. This is acceptable as long as the
+   model is able to capture the calibration data and the estimated effect of interventions 
+   (especially active case-finding) is robust.
+3. **Respect clinical understanding.** The approach should respect some limited but well understood
+   key aspects of the clinical understanding of TB, including:
+   - disease follows different **pathways** or trajectories
+     (for example, extrapulmonary, and indolent or aggressive pulmonary disease);
+     this requires limiting the degree to which pathways merge into one another;
    - disease can wax and wane;
    - severe extrapulmonary disease is uncommon but does occur (for example, miliary TB), while
-     severe pulmonary (cavitary) disease is common.
+     severe pulmonary (cavitary) disease is more common.
 4. **The number of compartments is not part of the model.** The design defines a continuous
    landscape. The number of compartments is only a numerical resolution, which can be increased
    without changing what the parameters mean.
@@ -69,14 +68,13 @@ coordinates (section 13).
 
 ### Layout and notation
 
-The grid is **$m$ rows (focus) by $n$ columns (extent)**. The layout follows the diagram of the ICE
+The grid is **$m$ rows (focus) by $n$ columns (extent)**. This orientation follows the diagram of the ICE
 framework (Coussens et al.):
 
 - non-infectious (extrapulmonary) is at the top and infectious (airway) at the bottom;
 - subclinical (minimal extent) is on the left and clinical (advanced extent) on the right.
 
-The existing code already stores compartments this way: focus is stratified before extent, so
-compartments are ordered row by row.
+Stratifying by focus before extent produces this orientation.
 
 ```
                       extent x  ->   (columns j = 1 ... n)
@@ -91,7 +89,7 @@ compartments are ordered row by row.
   i = 1 ... m)| <- ^ |      |      |      |      |  ->  | death
   row m  airway+------+------+------+------+------+------+
 
-   ^  = entry from the incipient stage (column 1 only)
+   ^  = progression from infection (column 1 only)
    <- = healing (out of column 1 only)
    -> = TB death (out of column n only)
    top and bottom edges are walls: nobody leaves the active stage through them
@@ -107,11 +105,12 @@ compartments are ordered row by row.
 
 ## 4. The central idea: drift and diffusion
 
-Each person is treated as a point $(x, y)$ that moves through the landscape under two influences:
+Each person is considered to occupy a point $(x, y)$ that moves through the landscape under two influences:
 
-- **Drift ($v$)**: a signed average speed, in axis-lengths per year. On extent, positive drift
-  moves people towards more extensive disease and negative drift towards less.
-- **Diffusion ($D$)**: random back-and-forth movement around that average, in axis-lengths
+- **Drift ($v$)**: a signed average speed, in complete disease axis-lengths per year.
+  For example, a value of one would imply that people transition across the complete disease 
+  spectrum over the course of one year on average.
+- **Diffusion ($D$)**: random back-and-forth movement around that average, also in axis-lengths
   squared per year. It is the "temperature" of the system. By chance alone, a person wanders
   about $\sqrt{2 D t}$ axis-lengths in $t$ years. Diffusion is what lets disease wax and wane, and
   what lets two people on the same pathway end differently.
@@ -128,7 +127,7 @@ where $dW_x$ and $dW_y$ are independent random increments (Brownian motion).
   separately from how much movement there is (temperature). Net movement is what the data
   constrain most directly.
 - **The number of parameters does not grow with the number of compartments.** Rates come from a
-  few smooth functions of position, never from cell-by-cell values.
+  few linear functions of position, never from cell-by-cell values.
 - **The model does not depend on the grid.** The parameters keep their meaning (per-year units)
   whatever $m$ and $n$ are, so the grid size is a numerical choice (section 11).
 
@@ -174,7 +173,7 @@ extent column, whatever $n$ is, and healing is only from that column.
 
 ### 5.2 Why the healing rate is $(D_x + v_x^-)\,n$
 
-There are two obvious ways to define healing from column 1, and neither works:
+There are two obvious ways to define healing from column 1, and neither can be generalised to any value of n:
 
 1. **Healing as the ordinary leftward move off the grid** ($D_x n^2 + v_x^- n$). This rate grows
    with $n^2$. On a fine grid, new entrants sitting next to the exit heal almost at once.

@@ -3,19 +3,23 @@
 The design, and the reasons for each choice, are in ``docs/active-tb-landscape.md``.
 
 The ``active`` stage is people with macroscopic pathology. That does not necessarily mean
-they are symptomatic; clinical disease is a related but separate idea.
+they are symptomatic, infectious or radiologically detectable,
+which are all handled separately conceptually.
 
-Two coordinates, each on [0, 1]:
+Two conceptual coordinates (which later map to compartments/strata), each on [0, 1]:
 
 - extent ``x``: the load of macroscopic pathology, minimal (0) to far advanced (1);
 - focus ``y``: proximity to the airways, extrapulmonary (0) to airway (1).
 
 The grid has ``m`` focus rows by ``n`` extent columns (the traits of the ``focus`` and
-``extent`` properties, in declaration order). Cell centres are ``y_i = (i - 1/2) / m`` and
-``x_j = (j - 1/2) / n``. The grid size is a numerical resolution only: the parameters keep
+``extent`` properties, in declaration order). Cell centres are therefore ``y_i = (i - 1/2) / m``
+and ``x_j = (j - 1/2) / n`` (numbering from one).
+The grid size is a numerical resolution only: the parameters keep
 their meaning (per-year units) at any ``m`` and ``n``.
 
-Movement is drift plus diffusion along each axis, to adjacent cells only:
+Movement incorporates both drift and diffusion along each axis,
+to vertically or horizontally adjacent compartments
+(no diagonal moves are allowed).
 
 - extent drift ``v_x(y) = v_low * (1 - y) + v_high * y`` (varies by row),
 - focus drift ``v_y(x) = c * x`` (varies by column, towards the airways),
