@@ -69,8 +69,11 @@ This needs design thinking before code. Write a short design note first.
   smear-positive cohorts only in where they start in the grid.
 - [ ] **C3. Free more natural-history parameters** (self-recovery, transitions within the
   grid). Depends on B2.
-- [ ] **C4. Cohort starting state.** Replace the current stand-in (highest focus and
-  extent) with a mapping chosen in B3.
+- [x] **C4. Cohort starting state.** Cohorts start from steady-state prevalence of untreated
+  TB restricted to a focus band (`occupancy_start`): open (smear-positive) at y >= 0.6,
+  closed (smear-negative) at 0.2 <= y < 0.6, extrapulmonary below 0.2 dropped. Thresholds
+  arbitrary; the implied open share (56-66% of pulmonary) is close to the three studies
+  reporting both (47-68%).
 
 ## D. Progression from infection to active TB
 

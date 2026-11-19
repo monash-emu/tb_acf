@@ -3,11 +3,13 @@
 import diffrax
 import numpy as np
 import pytest
-from summer4 import Compartments, FlowMass, FlowModel, OutputSet, Property
+from summer4 import Compartments, ExitFlow, FlowMass, FlowModel, OutputSet, Param, Property
 
 from tb_acf import (
     add_active_course,
+    focus_band_weights,
     infectiousness_weights,
+    occupancy_start,
     point_start,
     stratify_active,
     uniform_focus_split,
@@ -169,3 +171,49 @@ def test_point_start_and_entry_split():
     weights = infectiousness_weights(focus, extent)
     assert len(weights) == 24
     assert weights[("4", "6")] == (3.5 / 4) * (5.5 / 6)
+
+
+def test_focus_band_weights_count_straddling_rows_in_proportion():
+    focus, _ = grid(5, 1)
+    w = focus_band_weights(focus, 0.2, 0.7)  # rows cover [0, 0.2], [0.2, 0.4], ...
+    assert np.allclose(list(w.values()), [0.0, 1.0, 1.0, 0.5, 0.0])
+
+
+def cohort_model(k):
+    """k x k cohort model with background death, as in the notebook."""
+    model, stage, focus, extent = active_model(k, k)
+    model.add_flow(ExitFlow("death", stage.present(), Param("mu")))
+    return model.compile(), stage, focus, extent
+
+
+def test_occupancy_start_matches_time_integral_of_an_entry_cohort():
+    """(-Q)^-1 e equals the person-time an entry cohort spends in each cell, by row."""
+    params = {**PARAMS, "mu": 1.0 / 70.0}
+    compiled, stage, focus, extent = cohort_model(4)
+    y0 = np.asarray(occupancy_start(compiled, params, stage, focus, extent, 0.0, 1.0))
+    assert abs(y0.sum() - 1.0) < 1e-9 and y0.min() >= 0.0
+
+    start = np.zeros(compiled.pmap.size)
+    start[compiled.pmap.select(stage["active"] & extent["1"])] = 0.25
+    outputs = OutputSet()
+    outputs["by_focus"] = Compartments(where=stage["active"]).sum_by(focus)
+    run = compiled.run(params, start, save=outputs.plan(), t0=0.0, t1=500.0, dt=0.05)
+    rows = outputs.evaluate(run, params)["by_focus"].to_pandas().to_numpy()
+    person_time = (rows[:-1] + rows[1:]).sum(0) * 0.025
+    by_row = [y0[compiled.pmap.select(stage["active"] & focus[f])].sum() for f in focus.traits]
+    assert np.allclose(by_row, person_time / person_time.sum(), atol=1e-4)
+
+
+def test_occupancy_start_excludes_rows_outside_the_band_and_is_grid_stable():
+    params = {**PARAMS, "mu": 1.0 / 70.0}
+    mean_extent = []
+    for k in (5, 10):
+        compiled, stage, focus, extent = cohort_model(k)
+        y0 = np.asarray(occupancy_start(compiled, params, stage, focus, extent, 0.6, 1.0))
+        below = [f for f, y in zip(focus.traits, np.arange(k) / k) if y + 1.0 / k <= 0.6]
+        for f in below:
+            assert y0[compiled.pmap.select(stage["active"] & focus[f])].sum() == 0.0
+        assert y0[compiled.pmap.select(stage["recovered"])].sum() == 0.0
+        x = np.array([(int(e) - 0.5) / k for e in compiled.pmap.to_frame()["extent"].fill_null("0")])
+        mean_extent.append(float((y0 * x).sum()))  # mean extent at the start
+    assert abs(mean_extent[0] - mean_extent[1]) < 0.03

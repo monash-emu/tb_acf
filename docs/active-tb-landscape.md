@@ -471,11 +471,18 @@ grid size, and would reduce the coarse-grid error. It is worth considering when 
 
 ## 13. Open questions and next steps
 
-1. **Cohort start positions.** The historical cohorts were recruited at diagnosis, not at onset.
-   We need a mapping from smear-positive and smear-negative cohorts to starting cells, defined on
-   the coordinates so that it doesn't depend on the grid. It is probably mid-to-high extent, with
-   smear-negative cohorts in the indolent pulmonary rows rather than the extrapulmonary rows. This
-   is needed before fitting.
+1. **Cohort start positions.** *Decided:* the historical cohorts were prevalent cases of untreated
+   TB, and we can't reconstruct how they were found, so each cohort starts from the steady-state
+   prevalence that its own natural history produces, restricted to a band of focus. With constant
+   entry into column 1, prevalence in each cell is proportional to the expected time an entrant
+   spends there, $\tau = (-Q)^{-1} e$ ($Q$ the generator of the active cells, $e$ the entry
+   distribution). It depends only on the landscape parameters, so it is recomputed for each
+   parameter set rather than needing a population equilibrium first. Focus below $y = 0.2$ is
+   extrapulmonary and dropped (the cohorts were pulmonary); open (smear-positive) cohorts start at
+   $y \ge 0.6$, closed (smear-negative) ones at $0.2 \le y < 0.6$. Both thresholds are arbitrary.
+   They imply that 56-66% of pulmonary prevalence is open (for $v_\text{high}$ from -0.2 to 0.4),
+   against 47%, 48% and 68% in the three studies with both kinds of cohort (Baart De La Faille,
+   Magnusson, Furth).
 2. **Infectiousness.** The simplest form with no extra parameters is
    $\beta(x, y) = \beta_0\,x\,y$: infectiousness needs both load and airway access. Exponents
    ($x^a y^b$) can be added if the data require them.
@@ -513,6 +520,9 @@ Helpers:
 - `infectiousness_weights` gives the $x\,y$ weight at each cell centre;
 - `point_start` puts a starting population at a point $(x_0, y_0)$, shared bilinearly between the
   nearest cell centres, so that it means the same at any grid size.
+- `occupancy_start` gives a cohort's starting state: steady-state prevalence restricted to a focus
+  band (`focus_band_weights`, which counts rows straddling a threshold in proportion), normalised
+  to one person.
 
 **Solver.** Rates grow with $n^2$ and $m^2$, so fine grids are stiff:
 
@@ -524,12 +534,13 @@ Helpers:
 
 **First calibration choices in `01-TBModel.ipynb`:**
 
-- The cohort model starts at the stand-in point $(x_0, y_0) = (0.5, 0.75)$.
+- The smear-positive cohorts start from open prevalence ($y \ge 0.6$), recomputed for each
+  candidate $v_\text{high}$ (open question 1).
 - $v_\text{high}$ varies between cohorts, normally distributed and integrated out on a grid. It
   takes over from the cohort-level TB death rate of the earlier model.
-- $D_x = 0.13$ is fixed at the best value from a profile-likelihood check. Freeing it is possible,
-  but costs about ten times more per likelihood evaluation, because the gradient then has to go
-  through the ODE solves.
+- $D_x = 0.13$ is fixed at the best value from a profile-likelihood check (unchanged by the new
+  cohort start). Freeing it is possible, but costs about ten times more per likelihood
+  evaluation, because the gradient then has to go through the ODE solves.
 - $v_\text{low}$, $D_y$ and $c$ are fixed at illustrative values until the smear-negative cohorts
   and prevalence-survey data are added.
 
@@ -549,6 +560,7 @@ Helpers:
 | Each drift depends only on the other coordinate | Parsimony: 3 drift parameters instead of 6 | Full planes |
 | Constant $D_x \ne D_y$ | Fast waxing and waning against persistent pathways; avoids apparent drift from varying diffusion | Diffusion that varies with position; one shared temperature |
 | Uniform entry across focus | No parameters; defines the focus scale; free weights would trade off against the drifts | A Beta or other entry distribution with free parameters |
+| Cohorts start from steady-state prevalence in a focus band (open $y \ge 0.6$; closed $0.2 \le y < 0.6$) | Cohorts were prevalent untreated cases; detection back then is unknowable; no extra parameters | Starting at entry; a fixed point; modelling the detection process |
 | No frailty (person-level aggressiveness) | Already more structure than published TB models; one parameter fits the cohort curve shapes | A fixed frailty stratum |
 
 ## References

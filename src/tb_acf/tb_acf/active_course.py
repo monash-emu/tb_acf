@@ -39,10 +39,15 @@ up a row              ``D_y m^2``                   not from row 1
 
 Entry from the incipient stage is into column 1, spread uniformly over the rows
 (``uniform_focus_split``).
+
+Historical cohorts start from steady-state prevalence restricted to a band of focus
+(``occupancy_start``).
 """
 
 from __future__ import annotations
 
+import jax
+import jax.numpy as jnp
 import numpy as np
 from summer4 import (
     ExitFlow,
@@ -208,6 +213,60 @@ def infectiousness_weights(focus: Property, extent: Property) -> dict[tuple[str,
     """Relative infectiousness ``x * y`` at each cell centre, keyed by (focus, extent) trait."""
     y_centre, x_centre = cell_centres(focus), cell_centres(extent)
     return {(f, e): x * y for f, y in y_centre.items() for e, x in x_centre.items()}
+
+
+def focus_band_weights(focus: Property, lower: float, upper: float) -> dict[str, float]:
+    """Share of each focus row's height that lies in the band ``[lower, upper)`` of ``y``.
+
+    Row ``i`` (numbering from one) covers ``[(i - 1)/m, i/m]``. A row that straddles a
+    threshold is counted in proportion, so a band means the same thing at any grid size.
+    """
+    size = len(focus.traits)
+    return {
+        f: max(min(upper, (k + 1) / size) - max(lower, k / size), 0.0) * size
+        for k, f in enumerate(focus.traits)
+    }
+
+
+def occupancy_start(
+    compiled,
+    params: dict,
+    stage_prop: Property,
+    focus: Property,
+    extent: Property,
+    y_lower: float,
+    y_upper: float,
+):
+    """Initial state for a cohort drawn from prevalent untreated TB in a focus band.
+
+    With constant entry into column 1 (spread evenly over the rows, as in the population
+    model), steady-state prevalence in each active cell is proportional to the expected
+    time one entrant spends there, ``tau = (-Q)^-1 e``. Here ``Q`` is the generator of
+    the active cells (moves, healing, TB death and any other exits in ``compiled``) and
+    ``e`` the entry distribution. The cohort model is linear, so ``Q`` is the Jacobian of
+    its vector field. Prevalence does not depend on how much incidence there is, only on
+    the parameters of the active course, so this is computed for each parameter set.
+
+    Prevalence is then restricted to the band ``y_lower <= y < y_upper`` (with partial
+    rows, as in :func:`focus_band_weights`) and normalised to one person. Returns a
+    ``y0`` array for ``compiled.run``, in ``compiled.pmap`` order. JAX-traceable in
+    ``params``, so it can sit inside ``jax.vmap`` and a likelihood.
+    """
+    pmap = compiled.pmap
+    active = pmap.select(stage_prop["active"])
+    entry = np.zeros(pmap.size)
+    entry[pmap.select(stage_prop["active"] & extent[extent.traits[0]])] = 1.0 / len(focus.traits)
+    band = np.zeros(pmap.size)
+    for f, share in focus_band_weights(focus, y_lower, y_upper).items():
+        band[pmap.select(stage_prop["active"] & focus[f])] = share
+
+    def field(y):
+        return jnp.asarray(compiled.vector_field(0.0, y, params))
+
+    generator = jax.jacfwd(field)(jnp.zeros(pmap.size))[np.ix_(active, active)]
+    occupancy = jnp.linalg.solve(-generator, entry[active])
+    weighted = occupancy * band[active]
+    return jnp.zeros(pmap.size).at[active].set(weighted / weighted.sum())
 
 
 def point_start(
