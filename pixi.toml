@@ -4,8 +4,19 @@ name = "summer4template"
 platforms = ["osx-arm64", "linux-64"]
 version = "0.1.0"
 
+[activation.env]
+# XLA's older CPU runtime. JAX's default CPU runtime (the "thunk" runtime) dispatches each
+# kernel separately, which is slow for ODE solves: thousands of steps of tiny operations.
+# The older runtime compiles whole loops into native code. Measured on the population model:
+# a reverse-mode gradient through the default adaptive solve takes 9 ms instead of 41 ms,
+# with identical results. It reaches every `pixi run` and notebook kernels started from this
+# environment (numpyro.set_host_device_count keeps it when it adds its own flag). The option
+# exists in the pinned JAX 0.6.2; newer XLA releases are removing it, so revisit this when
+# the JAX pins move.
+XLA_FLAGS = "--xla_cpu_use_thunk_runtime=false"
+
 [tasks]
-api = { cmd = "python tools/summer4_api.py", description = "Look up the installed summer4 API: pixi run api [NAME | --search WORD | --source NAME | --where]" }
+api ={ cmd = "python tools/summer4_api.py", description = "Look up the installed summer4 API: pixi run api [NAME | --search WORD | --source NAME | --where]" }
 check = { cmd = "python tools/check.py", description = "Run the tests, then every notebook headless (--quick: tests only)" }
 clear-notebooks = { cmd = "python tools/clear_notebooks.py", description = "Clear outputs from every notebook before committing" }
 

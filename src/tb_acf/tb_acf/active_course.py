@@ -46,6 +46,8 @@ Historical cohorts start from steady-state prevalence restricted to a band of fo
 
 from __future__ import annotations
 
+from typing import Any
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -213,6 +215,18 @@ def infectiousness_weights(focus: Property, extent: Property) -> dict[tuple[str,
     """Relative infectiousness ``x * y`` at each cell centre, keyed by (focus, extent) trait."""
     y_centre, x_centre = cell_centres(focus), cell_centres(extent)
     return {(f, e): x * y for f, y in y_centre.items() for e, x in x_centre.items()}
+
+
+def infectiousness_pairs(focus: Property, extent: Property) -> list[tuple[Any, float]]:
+    """The ``x * y`` cell weights as ``ForceOfInfection(infectiousness=...)`` pairs.
+
+    summer4 multiplies every pair whose selector matches a compartment, so one factor per
+    focus row (``y``) and one per extent column (``x``) gives each active cell ``x * y``,
+    the same weights as :func:`infectiousness_weights` in one weighted sum (36 separate
+    ``Reduce`` terms on a 6 x 6 grid lower to about twice the operations).
+    """
+    y_centre, x_centre = cell_centres(focus), cell_centres(extent)
+    return [(focus[f], y) for f, y in y_centre.items()] + [(extent[e], x) for e, x in x_centre.items()]
 
 
 def focus_band_weights(focus: Property, lower: float, upper: float) -> dict[str, float]:
