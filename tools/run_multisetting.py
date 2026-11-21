@@ -4,16 +4,21 @@
     pixi run python tools/run_multisetting.py recovery --settings B C
     pixi run python tools/run_multisetting.py tune
     pixi run python tools/run_multisetting.py fit
+    pixi run python tools/run_multisetting.py all --config dev [--init dev] [--set grid=4 ...]
+
+``all`` runs the whole joint calibration in one process under a named Config ("dev" for
+fast iteration, "report" for reported results); see docs/multisetting-demo.md section 6.
 
 Each stage writes to results/multisetting/<stage>/ (JSON summaries, CSV tables, NetCDF3
 posteriors). The Stage 1 posterior is read from results/stage1/sg_1000x2500.
 
-Chains: 4, one CPU device each (chain_method="parallel"); no stage runs more.
+Chains: 4, one CPU device each (parallel chains through CachedPmap); no stage runs more.
 """
 
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import numpyro
 
@@ -22,7 +27,7 @@ numpyro.set_host_device_count(4)  # before JAX starts: one device per chain
 import argparse
 import json
 import time
-from pathlib import Path
+from dataclasses import asdict, dataclass, replace
 
 import jax
 import numpy as np
@@ -36,8 +41,92 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "results" / "multisetting"
 STAGE1 = ROOT / "results" / "stage1" / "sg_1000x2500"
 CHAINS = 4
-CHAIN_METHOD = "parallel"
+
+
+class CachedPmap:
+    """numpyro ``chain_method``: parallel chains (``jax.pmap``) without a recompile per run.
+
+    numpyro's ``chain_method="parallel"`` calls ``pmap(partial(...))`` on a new partial at every
+    ``MCMC.run``, so each ``sample_until`` chunk re-traces and recompiles the whole sampler
+    (measured: about 27 s per call on the 6 x 6 model, whether it draws 2 draws or 50). This
+    keeps one pmapped function per MCMC object and per everything numpyro reads while
+    tracing (collected fields, collection window, warm-up length), so later chunks reuse the
+    compiled program. A change of input structure (first run vs a warmed-up state) still
+    retraces, through pmap's own cache.
+    """
+
+    def __init__(self):
+        self._fns = {}
+
+    def __call__(self, fn):
+        mcmc = fn.func.__self__
+        key = (id(mcmc), fn.keywords["collect_fields"], fn.keywords["remove_sites"],
+               tuple(sorted(mcmc._collection_params.items())), mcmc.num_warmup, mcmc.num_samples,
+               mcmc.thinning)
+        if key not in self._fns:
+            self._fns[key] = jax.pmap(fn)
+        return self._fns[key]
+
+
+CHAIN_METHOD = CachedPmap()
 MAX_WARMUP = 800  # warmup_until doubles from num_warmup up to this
+
+
+@dataclass(frozen=True)
+class Config:
+    """One calibration pipeline configuration for the ``all`` stage (mode -> metric -> NUTS).
+
+    ``optimizer="newton"`` refines the best lhs points with :func:`newton_modes` and takes the
+    Laplace metric from its last Hessian (``laplace`` is then ignored). ``laplace`` picks how the starting metric's Hessian is taken: ``"fd"`` by central
+    differences of the ordinary reverse-mode gradient (2 x 8 gradients), ``"exact"`` by
+    jax.hessian through the DirectAdjoint twin (slow to compile and run).
+    ``grow_warmup`` doubles the warm-up with ``warmup_until`` until ``WarmupRule`` passes (up to
+    ``max_warmup``); otherwise there is one round of ``num_warmup``.
+    """
+
+    name: str
+    grid: int  # focus rows = extent columns; the synthetic data are simulated on the same grid
+    lhs_points: int
+    n_starts: int
+    optimizer: str  # "newton" (FD-Hessian Newton, here) or "adam" (wf.optimize)
+    opt_max_steps: int  # adam steps, or newton iterations
+    laplace: str
+    nuts: dict
+    num_warmup: int
+    grow_warmup: bool
+    max_warmup: int
+    chunk: int  # draws per chain between StopRule checks
+    rhat: float
+    ess: float
+    max_samples: int
+    n_runs: int  # posterior runs per setting
+
+
+CONFIGS = {
+    # Fast iteration while developing the model or trying settings.
+    "dev": Config("dev", grid=6, lhs_points=64, n_starts=4, optimizer="newton", opt_max_steps=30, laplace="fd",
+                  nuts={"dense_mass": True, "target_accept_prob": 0.9}, num_warmup=150,
+                  grow_warmup=False, max_warmup=150, chunk=25, rhat=1.05, ess=100.0,
+                  max_samples=2000, n_runs=50),
+    # Results to report (AGENTS.md: R-hat <= 1.01).
+    "report": Config("report", grid=6, lhs_points=256, n_starts=8, optimizer="adam", opt_max_steps=1500, laplace="exact",
+                     nuts={"dense_mass": True, "target_accept_prob": 0.9}, num_warmup=200,
+                     grow_warmup=True, max_warmup=800, chunk=100, rhat=1.01, ess=400.0,
+                     max_samples=4000, n_runs=200),
+}
+
+
+def parse_overrides(cfg: Config, items: list[str]) -> Config:
+    """``key=value`` overrides, e.g. ``num_warmup=100`` or ``nuts.target_accept_prob=0.95``."""
+    changes, nuts = {}, dict(cfg.nuts)
+    for item in items:
+        key, value = item.split("=", 1)
+        parsed = value if value in ("fd", "exact", "newton", "adam") else json.loads(value)
+        if key.startswith("nuts."):
+            nuts[key[5:]] = parsed
+        else:
+            changes[key] = parsed
+    return replace(cfg, nuts=nuts, **changes)
 
 
 def log(*a):
@@ -56,8 +145,8 @@ def save_idata(idata, out: Path) -> None:
         ds.to_netcdf(out / f"{group}.nc", engine="scipy")
 
 
-def setup():
-    focus, extent = grid()
+def setup(k: int = 6):
+    focus, extent = grid(k, k)
     s1 = ms.Stage1Summary.from_posterior(STAGE1)
     settings = {d.name: ms.build_setting(d, focus, extent) for d in ms.DESIGNS}
     return s1, settings
@@ -96,6 +185,109 @@ def laplace_summary(lm) -> dict:
             (names[a], names[b], float(R[a, b])) for a in range(len(d)) for b in range(a + 1, len(d)) if abs(R[a, b]) > 0.5
         ],
     }
+
+
+class FlatDensity:
+    """The posterior's log density and gradient on a flat unconstrained vector (jitted)."""
+
+    def __init__(self, post, cand):
+        from jax.flatten_util import ravel_pytree
+
+        z = cand.z
+        template = {s: np.asarray(z[s])[0] for s in sorted(z)}
+        self.flat0, self.unravel = ravel_pytree(template)
+        self.sites = tuple(sorted(template))
+        self.shapes = {s: tuple(np.shape(template[s])) for s in self.sites}
+        f = lambda v: post.log_density(self.unravel(v))
+        self.value = jax.jit(f)
+        self.value_and_grad = jax.jit(jax.value_and_grad(f))
+        self.post = post
+
+    def row(self, cand, i) -> np.ndarray:
+        from jax.flatten_util import ravel_pytree
+
+        return np.asarray(ravel_pytree({s: np.asarray(cand.z[s])[i] for s in self.sites})[0])
+
+    def hessian(self, x, h=1e-4) -> np.ndarray:
+        """Central differences of the reverse-mode gradient (2 x dim evaluations)."""
+        g = lambda v: np.asarray(self.value_and_grad(v)[1])
+        cols = [(g(x + h * e) - g(x - h * e)) / (2 * h) for e in np.eye(x.size)]
+        H = np.stack(cols, axis=1)
+        return 0.5 * (H + H.T)
+
+
+def clipped_covariance(hessian, min_var=1e-4, max_var=25.0):
+    """Inverse negative Hessian with variances clipped, as ``wf.laplace_metric`` does."""
+    vals, vecs = np.linalg.eigh(-hessian)
+    with np.errstate(divide="ignore"):
+        raw = np.where(vals > 0, 1.0 / np.where(vals > 0, vals, 1.0), np.inf)
+    var = np.clip(raw, min_var, max_var)
+    clipped = int(np.sum((vals <= 0) | (raw < min_var) | (raw > max_var)))
+    return (vecs * var) @ vecs.T, vals, clipped
+
+
+def laplace_from_hessian(fd: FlatDensity, x, hessian):
+    cov, vals, clipped = clipped_covariance(hessian)
+    point = {s: np.asarray(v) for s, v in fd.unravel(x).items()}
+    return wf.LaplaceMetric(sites=fd.sites, shapes=fd.shapes, mode=point, covariance=cov,
+                            eigenvalues=vals, clipped=clipped)
+
+
+def fd_laplace_metric(post, cand):
+    """``wf.laplace_metric`` at the best candidate, with a finite-difference Hessian.
+
+    Uses the posterior's own reverse-mode gradient, so no second adjoint, no
+    forward-over-reverse compile, and no DirectAdjoint twin.
+    """
+    fd = FlatDensity(post, cand)
+    x = fd.row(cand.best(1), 0)
+    return laplace_from_hessian(fd, x, fd.hessian(x))
+
+
+def newton_modes(post, cand, *, max_iter=30, tol=1e-4):
+    """Damped Newton ascent from each candidate, with finite-difference Hessians.
+
+    Each step is ``C g``, with ``C`` the clipped inverse negative Hessian (so it always goes
+    uphill), halved until the log density rises. Stops when the Newton decrement
+    ``g' C g / 2`` falls below ``tol``. Returns per start: final point, log density, iterations,
+    converged; and the Laplace metric at the best end (its Hessian is already computed).
+    """
+    fd = FlatDensity(post, cand)
+    ends = []
+    for i in range(int(np.asarray(cand.z[fd.sites[0]]).shape[0])):
+        x = fd.row(cand, i)
+        f, g = (np.asarray(a) for a in fd.value_and_grad(x))
+        converged, it = False, 0
+        for it in range(1, max_iter + 1):
+            if not np.isfinite(f):
+                break
+            H = fd.hessian(x)
+            C = clipped_covariance(H)[0]
+            step = C @ g
+            if 0.5 * g @ step < tol:
+                converged = True
+                break
+            x_new = None
+            # Newton direction first; if it never goes uphill (Hessian noise far from the
+            # mode), fall back to the gradient direction, capped at unit length.
+            for direction in (step, g / max(1.0, float(np.linalg.norm(g)))):
+                for alpha in 0.5 ** np.arange(16):
+                    f_try = float(fd.value(x + alpha * direction))
+                    if np.isfinite(f_try) and f_try > f:
+                        x_new = x + alpha * direction
+                        break
+                if x_new is not None:
+                    break
+            if x_new is None:
+                break  # no uphill step found
+            x = x_new
+            f, g = (np.asarray(a) for a in fd.value_and_grad(x))
+        ends.append(dict(x=x, log_density=float(f), iterations=it, converged=converged, hessian=H))
+    best = max(ends, key=lambda e: e["log_density"] if np.isfinite(e["log_density"]) else -np.inf)
+    lm = laplace_from_hessian(fd, best["x"], best["hessian"])
+    z = {s: np.stack([np.asarray(fd.unravel(e["x"])[s]) for e in ends]) for s in fd.sites}
+    starts = wf.Candidates.from_z(post, z)
+    return ends, lm, starts
 
 
 def pipeline_to_mode(post, hess_post, m_design=256, n_starts=16, max_steps=1000, seed=0):
@@ -353,6 +545,116 @@ def posterior_runs(p, models, out: Path, n_runs: int) -> None:
     log(f"posterior runs: {n_runs} draws per setting -> {out / 'posterior_runs_quantiles.csv'}")
 
 
+def recovery_tables(p, s1, settings):
+    """Per-setting recovery rows and hyperparameter summaries from a posterior dataset."""
+    q = lambda x: np.quantile(x, [0.05, 0.5, 0.95])
+    rows = []
+    for n, st in settings.items():
+        for par, site in (("contact_rate", f"contact_rate_{n}"), ("extent_drift_high", f"extent_drift_high_{n}")):
+            x = p[site].values.ravel()
+            a, b, c = q(x)
+            t = st.design.truth[par]
+            rows.append(dict(setting=n, parameter=par, truth=t, q5=a, median=b, q95=c, in_90=bool(a <= t <= c), sd=float(x.std())))
+    hyper = {}
+    for k, prior in (("v_high_mean", (s1.v_mean_loc, s1.v_mean_scale)),
+                     ("v_high_between_sd", (float(np.exp(s1.log_between_sd_loc)), None))):
+        x = p[k].values.ravel()
+        hyper[k] = {"posterior_q5_50_95": list(map(float, q(x))), "posterior_sd": float(x.std()), "stage1_prior": prior}
+    return pd.DataFrame(rows), hyper
+
+
+def stage_all(args):
+    """The whole joint calibration in one process, timed phase by phase.
+
+    lhs -> evaluate -> optimize -> Laplace metric -> NUTS warm-up -> sample_until -> recovery
+    -> posterior runs. Nothing is read from earlier stages, so a model change is picked up.
+    """
+    cfg = parse_overrides(CONFIGS[args.config], args.set)
+    out = OUT / (args.out or cfg.name)
+    out.mkdir(parents=True, exist_ok=True)
+    log(f"config: {json.dumps(asdict(cfg))}")
+    times, t = {}, time.time()
+
+    def phase(name):
+        nonlocal t
+        times[name] = round(time.time() - t, 1)
+        log(f"[{name}] {times[name]} s")
+        t = time.time()
+
+    s1, settings = setup(cfg.grid)
+    post, models = joint_posterior(s1, settings)
+    phase("setup")
+    init = None
+    if args.init and cfg.optimizer == "newton":
+        prev = wf.Candidates.load(OUT / args.init / "mode.npz")
+        if set(prev.sites) == set(wf.lhs(post, 2, seed=0).sites):
+            init = prev
+    if init is not None:
+        log(f"starting from the mode saved in {args.init}; no lhs")
+        starts_in = init
+    else:
+        if args.init:
+            log(f"--init {args.init}: sites differ or optimizer is not newton; running lhs")
+        design = wf.evaluate(post, wf.lhs(post, cfg.lhs_points, seed=args.seed))
+        starts_in = design.best(cfg.n_starts)
+    phase("lhs+evaluate")
+    if cfg.optimizer == "newton":
+        ends, lm, starts = newton_modes(post, starts_in, max_iter=cfg.opt_max_steps)
+        ld = np.array([e["log_density"] for e in ends])
+        converged = sum(e["converged"] for e in ends)
+        iterations = [e["iterations"] for e in ends]
+        best = starts.take(np.array([int(np.nanargmax(ld))]))
+        phase("optimize")
+    else:
+        run = wf.optimize(post, starts_in, max_steps=cfg.opt_max_steps, seed=args.seed)
+        ld = run.candidates.to_frame()["log_density"].to_numpy(float)
+        converged, iterations = int(np.asarray(run.converged).sum()), None
+        best = run.candidates.best(1)
+        phase("optimize")
+        lm = (fd_laplace_metric(post, run.candidates) if cfg.laplace == "fd"
+              else wf.laplace_metric(hessian_twin(s1, settings), run.candidates))
+    best.save(out / "mode.npz")  # for --init on a later run (load() needs the .npz in the name)
+    phase("laplace")
+
+    setting = wf.NutsSetting(cfg.name, cfg.nuts, laplace=True, num_warmup=cfg.num_warmup)
+    make = setting.make_mcmc(post.numpyro_model(), num_samples=cfg.chunk, num_chains=CHAINS,
+                             chain_method=CHAIN_METHOD, metric=lm)
+    warm = wf.warmup_until(make, cfg.num_warmup, wf.WarmupRule(), carry_metric=True, seed=args.seed,
+                           max_warmup=cfg.max_warmup if cfg.grow_warmup else cfg.num_warmup,
+                           warn=cfg.grow_warmup, init_params=best.init_params(CHAINS, seed=args.seed))
+    phase("warmup")
+    stop = wf.StopRule(rhat=cfg.rhat, ess=cfg.ess, max_samples=cfg.max_samples, per_element=True)
+    mrun = wf.sample_until(warm.mcmc, stop, seed=args.seed, extra_fields=("num_steps", "accept_prob"))
+    phase("sampling")
+
+    stats, summ = mcmc_stats(mrun, warm, times["warmup"], times["sampling"])
+    save_idata(mrun.idata, out)
+    summ.to_csv(out / "summary.csv")
+    p = mrun.idata["posterior"]
+    rec_df, hyper = recovery_tables(p, s1, settings)
+    rec_df.to_csv(out / "recovery.csv", index=False)
+    phase("summaries")
+    if cfg.n_runs:
+        posterior_runs(p, models, out, cfg.n_runs)
+    phase("posterior_runs")
+
+    mode = {"converged": int(converged), "starts": cfg.n_starts, "iterations": iterations,
+            "end_log_density_range": [float(np.nanmin(ld)), float(np.nanmax(ld))],
+            "starts_within_0.1_of_best": int((ld > np.nanmax(ld) - 0.1).sum()),
+            "laplace": laplace_summary(lm)}
+    result = {"config": asdict(cfg), "seconds": times, "total_seconds": round(sum(times.values()), 1),
+              "mode": mode, "mcmc": stats, "hyperparameters": hyper}
+    (out / "fit.json").write_text(json.dumps(result, indent=2, default=str))
+    log(summ.to_string())
+    log(rec_df.round(3).to_string(index=False))
+    log("mode:", json.dumps({k: v for k, v in mode.items() if k != "laplace"}),
+        f"laplace cond {mode['laplace']['condition_number']:.0f}")
+    log("mcmc:", {k: stats[k] for k in ("draws_per_chain", "max_rhat", "min_ess_bulk", "min_ess_tail", "divergences",
+                                         "mean_grad_evals_per_draw", "mean_accept_prob")},
+        "warmup:", {k: stats["warmup_rounds"][-1].get(k) for k in ("num_warmup", "divergence_frac", "failed")})
+    log("seconds:", times, "total", result["total_seconds"])
+
+
 def stage_runs(args):
     """Posterior runs from a saved fit (results/multisetting/fit/posterior.nc)."""
     import xarray as xr
@@ -381,9 +683,18 @@ def main():
     f.add_argument("--seed", type=int, default=0)
     pr = sub.add_parser("runs")
     pr.add_argument("--n-runs", type=int, default=200)
+    a = sub.add_parser("all", help="the whole joint calibration in one process, under a named config")
+    a.add_argument("--config", choices=sorted(CONFIGS), default="dev")
+    a.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE",
+                   help="override config fields, e.g. num_warmup=100 nuts.target_accept_prob=0.95")
+    a.add_argument("--out", help="output folder under results/multisetting (default: the config name)")
+    a.add_argument("--seed", type=int, default=0)
+    a.add_argument("--init", metavar="RUN", help="start the optimiser from RUN's saved mode (a folder under "
+                   "results/multisetting), skipping the lhs; falls back to the lhs if the sites differ")
     args = ap.parse_args()
     log(f"XLA_FLAGS={os.environ.get('XLA_FLAGS')!r}, devices={len(jax.devices())}")
-    {"geometry": stage_geometry, "recovery": stage_recovery, "tune": stage_tune, "fit": stage_fit, "runs": stage_runs}[args.stage](args)
+    {"geometry": stage_geometry, "recovery": stage_recovery, "tune": stage_tune, "fit": stage_fit,
+     "runs": stage_runs, "all": stage_all}[args.stage](args)
 
 
 if __name__ == "__main__":

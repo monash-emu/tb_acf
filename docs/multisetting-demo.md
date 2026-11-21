@@ -174,12 +174,101 @@ diag+laplace, 4 chains, `warmup_until` from 200 to at most 800, then
   C's is 599 (observed 590, true 435), with far-advanced share 0.125 (observed 0.119, true
   0.162). TB mortality medians are about 69 for A (true 65) and 94 for B (true 95).
 
-## 6. Known problems
+## 6. Development and reporting configurations
 
-- **Slow warm-up.** The joint fit spent 41 of its 47 minutes in warm-up that never passed
-  `WarmupRule`, while the sampling that followed had no divergences. The diagonal metric
-  also cannot represent the −0.93 correlations, which costs about 58 gradients per draw
-  against about 6 for the dense metric in the single-setting fits.
+`tools/run_multisetting.py all` runs the whole joint calibration in one process under a
+named configuration (`Config` in the runner): `dev` for fast iteration, `report` for results
+to report. Nothing is read from earlier stages, so a model change is picked up.
+
+```bash
+pixi run python tools/run_multisetting.py all --config dev                  # results/multisetting/dev
+pixi run python tools/run_multisetting.py all --config dev --init dev       # start from dev's saved mode
+pixi run python tools/run_multisetting.py all --config dev --set grid=4 nuts.target_accept_prob=0.95 --out try1
+```
+
+`--set KEY=VALUE` overrides any field (`nuts.<name>` for a NUTS option), `--out` names the
+output folder, and `--init RUN` starts the optimiser from the mode a previous run saved
+(`mode.npz`) and skips the Latin hypercube; it falls back to the hypercube if the sites
+differ (for example after adding a setting).
+
+| | dev | report |
+|---|---|---|
+| Grid | 6 × 6 | 6 × 6 |
+| Mode | 64-point lhs, Newton from the best 4 | 256-point lhs, Adam (`wf.optimize`) from the best 8, 1500 steps |
+| Starting metric | Laplace, finite-difference Hessian from Newton's last step | Laplace, exact (`jax.hessian` through DirectAdjoint) |
+| NUTS | dense, target acceptance 0.9 | dense, target acceptance 0.9 |
+| Warm-up | one round of 150 | `warmup_until` from 200, doubling to 800 |
+| Stop | R-hat ≤ 1.05, ESS ≥ 100, checked every 25 draws | R-hat ≤ 1.01, ESS ≥ 400, every 100 draws |
+| Posterior runs | 50 per setting | 200 per setting |
+
+The `report` configuration has not been run yet.
+
+### 6.1 What made dev fast
+
+Each row was measured on a full dev run unless it says otherwise. The machine was shared
+with other projects' builds, so times vary by perhaps 10%.
+
+- **Recompiling every chunk.** numpyro's `chain_method="parallel"` wraps a new function in
+  `jax.pmap` on every `MCMC.run`, so every `sample_until` chunk re-traced and recompiled the
+  sampler: about 27 s per chunk on the 6 × 6 model, whether it drew 2 draws or 50.
+  `CachedPmap` (in the runner) is a `chain_method` callable that keeps one pmapped function
+  per MCMC object and per everything numpyro reads while tracing. Repeat chunks now cost
+  nothing extra, and the draws are identical. Every stage of the runner uses it.
+- **Mode finding.** Adam took 244 s for 4 starts × 500 steps and left 2 unconverged (the
+  joint posterior's condition number is about 1e4). A damped Newton method with a
+  finite-difference Hessian (`newton_modes`, 2 × 8 gradients per step for the 8 parameters) converged all 4
+  starts to the same mode in 79 s. From a saved mode (`--init`) it takes about 20 s, mostly
+  compiling the gradient.
+- **Laplace metric.** The finite-difference Hessian matches the exact one: condition
+  number 11,627 against 11,629, standard deviations equal to 4 digits. It comes free from
+  Newton's last step, against about 11 s through the DirectAdjoint twin (and minutes in the
+  geometry stage).
+- **Warm-up.** One round of 150 instead of rounds doubling from 200 to 800 that never pass
+  `WarmupRule` (section 5.4). The rule still reports 1.7–2.7% divergences in the second half
+  of warm-up, but sampling had 0–1 divergences in every dev run.
+- **Dense metric.** A dense metric started from Laplace needs about 27 gradients per draw,
+  against 58 for the diagonal one.
+
+Tried and rejected:
+- the fixed Laplace metric (step size only): 6 divergences in sampling;
+- a 100-iteration warm-up: the step size came out smaller, so 40 gradients per draw, and
+  the run was slower overall (323 s against 288 s);
+- implicit solvers (Kvaerno3 and 5): 40–100 times slower per gradient;
+- looser tolerances, and a save spacing of 1 year instead of 0.2: no change;
+- vectorised chains: 7 times slower per gradient;
+- JAX's persistent compilation cache: it stored nothing for these programs.
+
+### 6.2 Dev timings
+
+| Run | Total | Setup + lhs | Mode | Warm-up | Sampling | Draws per chain | Max R-hat | Min ESS |
+|---|---|---|---|---|---|---|---|---|
+| Before (diagonal metric, Adam, warm-up doubling, stop 1.01/400) | 48 min | — | — | 41 min | 7 min | 250 | 1.007 | 533 |
+| dev, first version (Adam, 50-draw chunks) | 13.0 min | 40 s | 244 s | 215 s | 262 s | 200 | 1.023 | 190 |
+| dev, 6 × 6, fresh | 6.4 min | 45 s | 79 s | 146 s | 109 s | 100 | 1.023 | 133 |
+| dev, 6 × 6, `--init` | 4.8 min | 8 s | 21 s | 145 s | 108 s | 100 | 1.023 | 133 |
+| dev, 4 × 4, fresh | 2.9 min | 26 s | 30 s | 62 s | 51 s | 175 | 1.026 | 112 |
+| dev, 4 × 4, `--init` | 2.2 min | 7 s | 16 s | 53 s | 51 s | 175 | 1.026 | 112 |
+
+Every dev run recovers A and B and misses C, as the long fit does. Of the 6 × 6 run's 4.8
+minutes, about 55 s is two NUTS compiles (warm-up and sampling are different programs). The
+rest is gradients: about 30 ms each inside NUTS against 25 ms called directly.
+
+**The 4 × 4 grid is a different model.** A gradient costs 5.7 ms on 4 × 4, 12.1 ms on 5 × 5
+and 24.6 ms on 6 × 6, because the extent rates scale with n² and the solver's steps are
+limited by stability. But the population outputs have not settled with the grid: setting
+A's true prevalence is 651, 487 and 391 per 100k on 4 × 4, 5 × 5 and 6 × 6. `--set grid=4`
+regenerates the synthetic data on the same grid, so recovery stays self-consistent, which
+makes it good for pipeline and settings work. Model changes should be checked on the grid
+you mean to use. The Stage 1 prior is unchanged by `grid`, so on 4 × 4 it comes from a
+cohort model of a different resolution.
+
+## 7. Known problems
+
+- **Warm-up never passes `WarmupRule`.** Every fit, single-setting or joint, dense or
+  diagonal, has 1.7–10% divergences in the second half of warm-up, against the rule's 1%,
+  while sampling has almost none. The long fit in section 5.4 spent 41 of its 47 minutes
+  doubling its warm-up because of this. The dev configuration runs one fixed round instead
+  (section 6). The cause has not been found.
 - **summer4 `Candidates.save`/`load` mismatch.** `save(path)` writes `path.npz` and
   `path.json`, but `load(path)` reads `path` and `path.json`. They only agree when the path
   already ends in `.npz`, so the runner saves to `joint_mode_candidates.npz`.
