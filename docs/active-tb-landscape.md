@@ -102,6 +102,7 @@ Stratifying by focus before extent produces this orientation.
 | $(i, j)$ | Cell in row $i = 1 \ldots m$ and column $j = 1 \ldots n$ |
 | $y_i = (i - \tfrac12)/m$, $x_j = (j - \tfrac12)/n$ | Cell centres |
 | $v^+ = \max(v, 0)$, $v^- = \max(-v, 0)$ | Positive and negative parts of a signed drift $v$ (exactly one is non-zero) |
+| $B(z) = z/(e^z - 1)$, $B(0) = 1$ | Bernoulli function, used by the Scharfetter-Gummel rates; $B(-z) = B(z) + z$ |
 
 ## 4. The central idea: drift and diffusion
 
@@ -154,22 +155,31 @@ and $D$. Using extent ($n$ columns, width $1/n$) as the example:
   of 0.1 each, and $\sqrt{10} \times 0.1 = 0.32$. At $n = 20$ there are 40 jumps of 0.05 each, and
   $\sqrt{40} \times 0.05 = 0.32$. Halving the cell width doubles the jumps needed for drift but
   quadruples those needed for diffusion.
-- **Drift is added only in the direction it points** (the "upwind" scheme):
+- **Drift and diffusion are combined by the Scharfetter-Gummel scheme.** With the grid Peclet
+  number $\text{Pe}_n = v/(D n)$:
 
-$$\text{rate right} = D n^2 + v^+ n, \qquad \text{rate left} = D n^2 + v^- n.$$
+$$\text{rate right} = D n^2\,B(-\text{Pe}_n), \qquad \text{rate left} = D n^2\,B(\text{Pe}_n).$$
 
-There is a version with no $\max$: split the drift evenly between the two directions
-($D n^2 \pm v n/2$). That reproduces $v$ and $D$ more exactly, but gives a negative (invalid) rate
-whenever $|v| > 2 D n$, which happens on coarse grids with strong drift. The upwind form is always
-valid. Its cost is some extra spread on coarse grids, which shrinks as the grid is refined
-(section 11).
+Since $B(-z) = B(z) + z$, the difference is exactly $v n$, so the drift is reproduced exactly. Both
+rates are positive for any $v$ and $D$, and smooth in $v$. With no drift both are $D n^2$; with
+strong drift the rate against it falls towards zero and the rate with it approaches $v n$. The
+scheme is exact for constant drift between two cells (Scharfetter & Gummel 1969).
+
+Two simpler schemes were used or considered first. Splitting the drift evenly between the two
+directions ($D n^2 \pm v n/2$) gives a negative (invalid) rate whenever $|v| > 2 D n$, which
+happens on coarse grids with strong drift. The upwind scheme ($D n^2 + v^\pm n$, adding drift only
+in the direction it points) is always valid, but adds extra spread of about $|v|/(2n)$ on coarse
+grids. It also has a kink where $v$ crosses zero, and with $v_x$ varying by row, the model's
+likelihood had a kink at every value of $v_\text{high}$ that put one row's drift at zero. Those
+gradient jumps made NUTS diverge; the Scharfetter-Gummel rates removed them. The focus drift
+$c\,x$ is never negative, so focus moves keep the upwind form, which has no kink there.
 
 ## 5. Edges: entry, healing and death
 
 | Edge | What happens | Rate out of the edge cell |
 |---|---|---|
-| Left edge of extent | Entry from the incipient stage is into column 1. Healing leaves from column 1. Nobody wanders through the edge. | Healing: $(D_x + v_x^-)\,n$ |
-| Right edge of extent | Death. This is the ordinary rightward move continued off the grid. | Death: $D_x n^2 + v_x^+ n$ (same as the rightward rate) |
+| Left edge of extent | Entry from the incipient stage is into column 1. Healing leaves from column 1. Nobody wanders through the edge. | Healing: $D_x n\,B(v_x/D_x)$ |
+| Right edge of extent | Death. This is the ordinary rightward move continued off the grid. | Death: $D_x n^2\,B(-\text{Pe}_n)$ (same as the rightward rate) |
 | Top and bottom edges of focus | Walls: nobody leaves the active stage through them. | None |
 
 **Healing and death need no parameters of their own.** Both follow from the extent drift and
@@ -182,7 +192,7 @@ ill and then recovers comes back down to minimal *active* pathology and leaves w
 in. (Their scarring and residual damage are not active pathology.) So entry is into the lowest
 extent column, whatever $n$ is, and healing is only from that column.
 
-### 5.2 Why the healing rate is $(D_x + v_x^-)\,n$
+### 5.2 Why the healing rate is $D_x n\,B(v_x/D_x)$
 
 There are two obvious ways to define healing from column 1, and neither can be generalised to any value of n:
 
@@ -196,10 +206,17 @@ The amount of healing stays fixed only if the rate grows **in proportion to $n$*
 a share of people proportional to its width $1/n$, so the exit rate must scale with $n$ to keep
 the healing flux the same. This is a "partially absorbing" boundary (Erban & Chapman 2007).
 
-The rate is the ordinary leftward rate with one power of $n$ removed from the diffusion part:
-$(D_x + v_x^-)\,n$. The drift part already scales with $n$ and is kept unchanged. On a one-column
-grid ($n = 1$) it equals the ordinary leftward rate exactly. So it is the "end of the rate
-landscape" in a form that does not depend on the grid, and it adds no parameter.
+The ordinary leftward rate is $D_x n^2 B(v_x/(D_x n))$: the Scharfetter-Gummel flux across one
+cell, of width $1/n$. The healing rate is that flux taken across a unit length instead, divided by
+the cell width: $D_x n\,B(v_x/D_x)$. On a one-column grid ($n = 1$) it equals the ordinary leftward
+rate exactly. So it is the "end of the rate landscape" in a form that does not depend on the grid,
+and it adds no parameter. With no drift it is $D_x n$; with drift towards healing it approaches
+$v_x^- n$; with drift away from healing it falls towards zero.
+
+(Under the earlier upwind scheme the healing rate was $(D_x + v_x^-)\,n$, the leftward rate with
+one power of $n$ removed from its diffusion part. It has a kink at $v_x = 0$ and heals more at
+any non-zero drift: the two agree at $v_x = 0$, the gap grows to $D_x n$ in either tail, and at
+$v_x/D_x = 0.6$ the upwind rate is 37% higher.)
 
 The caveat is that healing is now tied to the same parameters as progression. Section 12 discusses
 what that implies for identifiability.
@@ -213,7 +230,7 @@ death. A single parameter already fits the shape of the cohort curves, so it is 
 
 ### 5.4 Evidence: alternatives tested
 
-We tested the options on a single extent axis, with entry into column 1, using the upwind scheme.
+We tested the options on a single extent axis, with entry into column 1, using the upwind scheme (the first three rows), then repeated the adopted treatment with the Scharfetter-Gummel rates.
 The results are the probability of eventually dying and the mean time spent in the active stage.
 
 | Edge treatment | Parameters | P(death) at $n$ = 3 / 12 / 96 | Mean duration (yr) at $n$ = 3 / 12 / 96 |
@@ -221,9 +238,12 @@ The results are the probability of eventually dying and the mean time spent in t
 | Healing = ordinary leftward move off the edge | $v = 0.3$, $D = 0.03$ | 0.77 / 0.50 (n = 10) / 0.11 (n = 80) | falls with $n$ |
 | Fixed rate 1/yr from columns 1 and $n$ | $v = 0.3$, $D = 0.06$ | 0.48 / 0.77 / 0.96 | 1.5 / 4.5 / 21.8 |
 | Rate $\kappa n$ from columns 1 and $n$ | $v = 0.3$, $D = 0.06$, $\kappa = 0.3$ | 0.500 / 0.500 / 0.500 | 1.67 / 1.67 / 1.67 |
-| **Adopted:** healing $(D + v^-)n$, death by rightward move | $v = 0.1$, $D = 0.05$ | 0.718 / 0.704 / 0.699 | 4.37 / 4.07 / 3.98 |
-| **Adopted** | $v = 0.3$, $D = 0.03$ | 0.910 / 0.909 / 0.909 | 2.73 / 2.73 / 2.73 |
-| **Adopted** | $v = -0.1$, $D = 0.1$ | 0.267 / 0.237 / 0.227 | 2.21 / 1.77 / 1.64 |
+| Upwind: healing $(D + v^-)n$, death by rightward move | $v = 0.1$, $D = 0.05$ | 0.718 / 0.704 / 0.699 | 4.37 / 4.07 / 3.98 |
+| Upwind | $v = 0.3$, $D = 0.03$ | 0.910 / 0.909 / 0.909 | 2.73 / 2.73 / 2.73 |
+| Upwind | $v = -0.1$, $D = 0.1$ | 0.267 / 0.237 / 0.227 | 2.21 / 1.77 / 1.64 |
+| **Adopted:** Scharfetter-Gummel, healing $D n B(v/D)$, death by rightward move | $v = 0.1$, $D = 0.05$ | 0.881 / 0.881 / 0.881 | 6.13 / 5.31 / 5.04 |
+| **Adopted** | $v = 0.3$, $D = 0.03$ | 1.000 / 1.000 / 1.000 | 3.29 / 3.12 / 3.02 |
+| **Adopted** | $v = -0.1$, $D = 0.1$ | 0.269 / 0.269 / 0.269 | 2.74 / 2.13 / 1.96 |
 
 Two other options were considered and rejected:
 
@@ -359,15 +379,18 @@ hierarchical structure on the TB death rate.
 Ignore movement between rows. The probability that someone entering a row eventually dies then
 depends only on that row's **Peclet number**, $\text{Pe} = v_x/D_x$:
 
-$$P(\text{death}) = \frac{\text{Pe}}{\text{Pe} + 1 - e^{-\text{Pe}}} \quad (\text{Pe} \ge 0), \qquad
-P(\text{death}) = \frac{\text{Pe}}{1 - (1 - \text{Pe})\,e^{-\text{Pe}}} \quad (\text{Pe} < 0).$$
+$$P(\text{death}) = \frac{1}{1 + e^{-\text{Pe}}}.$$
 
-(The derivation is in the appendix.) The formula matches the fine-grid ($n = 96$) results:
+(The derivation is in the appendix.) Because the Scharfetter-Gummel scheme is exact for constant
+drift, the grid gives this value at any $n$, not only in the limit. At $n = 96$:
 
 | Pe | 10 | 3 | 2 | 0 | -1 |
 |---|---|---|---|---|---|
-| Formula | 0.909 | 0.759 | 0.698 | 0.500 | 0.225 |
-| Grid | 0.909 | 0.760 | 0.699 | 0.500 | 0.227 |
+| Formula | 1.000 | 0.953 | 0.881 | 0.500 | 0.269 |
+| Grid | 1.000 | 0.953 | 0.881 | 0.500 | 0.269 |
+
+(Under the earlier upwind scheme, with healing $(D + v^-)n$, the values were 0.909, 0.759, 0.698,
+0.500 and 0.225: the extra healing lowered the fatality of every row with non-zero drift.)
 
 At fixed Pe, changing $D_x$ only rescales time: doubling it halves every duration without changing
 who dies. So:
@@ -380,7 +403,7 @@ who dies. So:
 
 ### 10.2 Illustrative 2-D results
 
-These runs used an 18 x 18 grid, $v_\text{low} = -0.15$, $v_\text{high} = 0.45$ (watershed at
+These runs used the earlier upwind scheme, which heals more (section 5.2), so the P(death) values below are lower than the current scheme gives; they have not been re-run. They used an 18 x 18 grid, $v_\text{low} = -0.15$, $v_\text{high} = 0.45$ (watershed at
 $y^* = 0.25$), $D_x = 0.05$, $D_y = 0.003$ and uniform entry. The values are illustrative, not
 fitted. The outcomes below are for people entering at three points on the focus axis:
 
@@ -440,16 +463,15 @@ checking that results stop changing as it is refined. This gives:
 - **Coordinate-based quantities carry over.** Screening sensitivity per cell (task B4) and
   infectiousness can be defined once as functions of $(x, y)$ and used at any resolution.
 
-The probability of dying and the mean duration are stable even on coarse grids. The *timing* of
-events is less so, because the upwind scheme adds extra spread on coarse grids. For example, with
-$v = 0.3$ and $D = 0.03$, cumulative deaths at 2 years are 0.35, 0.26 and 0.22 at $n$ = 3, 12 and
-96. Two consequences:
+On a single row, the probability of dying is exact at any grid size and the mean duration is
+stable even on coarse grids (section 5.4). The *timing* of events is less so. For example, with
+$v = 0.3$ and $D = 0.03$, cumulative deaths at 2 years are 0.282, 0.204 and 0.218 at $n$ = 3, 12
+and 96 (0.35, 0.26 and 0.22 under the upwind scheme). On the full grid, cumulative deaths from the
+same starting point differ by up to 0.058 between 6 x 6 and 12 x 12 grids (0.046 under the upwind
+scheme), roughly halving with each doubling. Two consequences:
 
 - **There is a minimum useful grid.** Expect to need $n$ of roughly 12-24 for accurate timing.
 - **A coarse-grid fit is a warm start, not an exact match.**
-
-The Scharfetter-Gummel scheme (below) is exact for constant drift, keeps all rates valid at any
-grid size, and would reduce the coarse-grid error. It is worth considering when implementing.
 
 ## 12. Identifiability and calibration
 
@@ -551,8 +573,8 @@ Helpers:
 | Two coordinates: extent (load) and focus (airway proximity) | Separates load from access to the airways; pathways are rows | Focus as bacillary load |
 | Continuous drift-diffusion landscape; grid is numerical only | Interpretable parameters; parameter count fixed; same model at any resolution | A free rate for each transition; a fixed number of compartments |
 | Adjacent moves only | Simplicity and identifiability | Diagonal moves |
-| Upwind scheme ($v^+$, $v^-$) | Rates always valid | Splitting drift evenly (fails on coarse grids) |
-| Entry into column 1; healing from column 1 at $(D_x + v_x^-)n$ | Clinical meaning of minimal pathology; doesn't depend on the grid; no parameter | Healing as the leftward move off the edge; a fixed rate; healing that fades with extent; a band defined as a fraction of the axis; a free healing parameter |
+| Scharfetter-Gummel rates on the extent axis | Rates always valid; exact for constant drift; smooth in the drift (no kinks in the likelihood) | Splitting drift evenly (fails on coarse grids); upwind (extra spread, kinks where a row's drift crosses zero) |
+| Entry into column 1; healing from column 1 at $D_x n\,B(v_x/D_x)$ | Clinical meaning of minimal pathology; doesn't depend on the grid; no parameter | Healing as the leftward move off the edge; a fixed rate; healing that fades with extent; a band defined as a fraction of the axis; a free healing parameter |
 | Death as the rightward move out of column $n$ | No entry there; no parameter | A separate death rate |
 | Focus edges are walls | Nobody leaves the active stage through focus | n/a |
 | $v_x = v_\text{low}(1-y) + v_\text{high}\,y$ | Pathways with different fates; two fatality targets need two degrees of freedom | Fixing the intercept at zero; fixing the watershed position |
@@ -592,7 +614,13 @@ $v$ and diffusion $D$ (no movement between rows). It satisfies the backward equa
 $$D\,u'' + v\,u' = 0,$$
 
 with $u(1) = 1$ at the death edge. At the healing edge, the partially absorbing condition is
-$D\,u'(0) = \kappa\,u(0)$, with $\kappa = D + v^-$; this is the continuous form of the healing rate
-$(D + v^-)\,n$. The general solution is $u(x) = A + B\,e^{-\text{Pe}\,x}$ with
-$\text{Pe} = v/D$. Applying the two conditions and evaluating at the entry point $x = 0$ gives the
-formulas in section 10.1. As $\text{Pe} \to 0$ both formulas tend to $1/2$.
+$D\,u'(0) = \kappa\,u(0)$, with $\kappa = D\,B(\text{Pe})$ and $\text{Pe} = v/D$; this is the
+continuous form of the healing rate $D n\,B(v/D)$. The general solution is
+$u(x) = A + C\,e^{-\text{Pe}\,x}$. The two conditions give
+
+$$u(0) = \frac{v/\kappa}{1 + v/\kappa - e^{-\text{Pe}}},$$
+
+and $v/\kappa = \text{Pe}/B(\text{Pe}) = e^{\text{Pe}} - 1$, so $u(0) = 1/(1 + e^{-\text{Pe}})$, the
+formula in section 10.1. (With the upwind healing, $\kappa = D + v^-$, the same expression gives
+$\text{Pe}/(\text{Pe} + 1 - e^{-\text{Pe}})$ for $\text{Pe} \ge 0$ and
+$\text{Pe}/(1 - (1 - \text{Pe})e^{-\text{Pe}})$ for $\text{Pe} < 0$.)

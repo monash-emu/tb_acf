@@ -90,15 +90,18 @@ def test_first_flow_values_are_hand_computed_rates():
     model, stage, *_ = active_model(3, 4)
     model.set_initial_population({stage["active"]: 12.0})
     run = model.compile().run(PARAMS, t0=0.0, t1=0.01, dt=0.01)
-    first = lambda name: np.round(np.asarray(run[name].values.data)[0], 6)
+    first = lambda name: np.asarray(run[name].values.data)[0]
     # Rows at y = 1/6, 1/2, 5/6 have extent drift -0.05, 0.15, 0.35; D_x n^2 = 0.05 * 16 = 0.8
+    # Scharfetter-Gummel: D n^2 B(-/+Pe), Pe = v / (D n); healing D n B(v / D)
     v = np.array([-0.05, 0.15, 0.35])
-    right = 0.8 + np.maximum(v, 0) * 4
-    left = 0.8 + np.maximum(-v, 0) * 4
+    bern = lambda z: z / np.expm1(z)
+    right = 0.8 * bern(-v / 0.2)
+    left = 0.8 * bern(v / 0.2)
+    assert np.allclose(right - left, v * 4)  # the drift is exact
     # Extent edges are ordered column by column, with rows inside
     assert np.allclose(first("extent_right"), np.tile(right, 3))
     assert np.allclose(first("extent_left"), np.tile(left, 3))
-    assert np.allclose(first("healing"), (0.05 + np.maximum(-v, 0)) * 4)
+    assert np.allclose(first("healing"), 0.05 * 4 * bern(v / 0.05))
     assert np.allclose(first("tb_death"), right)
     # Focus moves: D_y m^2 = 0.027; pull c * x * m at x = 1/8, 3/8, 5/8, 7/8
     x = (np.arange(4) + 0.5) / 4
@@ -119,16 +122,13 @@ def test_population_changes_only_by_tb_death():
 
 
 def p_death_formula(pe):
-    if abs(pe) < 1e-12:
-        return 0.5
-    if pe > 0:
-        return pe / (pe + 1.0 - np.exp(-pe))
-    return pe / (1.0 - (1.0 - pe) * np.exp(-pe))
+    """Scharfetter-Gummel is exact for constant drift: P(death) = 1 / (1 + exp(-Pe)) at any n."""
+    return 1.0 / (1.0 + np.exp(-pe))
 
 
 @pytest.mark.parametrize("v, d", [(0.3, 0.03), (0.1, 0.05), (0.0, 0.1), (-0.1, 0.1)])
 def test_single_row_fate_matches_peclet_formula(v, d):
-    """One focus row, entry into column 1: P(death) depends only on Pe = v / D.
+    """One focus row, entry into column 1: P(death) depends only on Pe = v / D, at any n.
 
     A fine extent grid is stiff (rates scale with n^2), so this uses an implicit solver;
     the default explicit one runs out of steps.
@@ -154,7 +154,8 @@ def test_cohort_curve_barely_depends_on_grid_size():
         model.set_initial_population(point_start(stage, focus, extent, x0=0.5, y0=0.75))
         run = model.compile().run(PARAMS, t0=0.0, t1=10.0, dt=1.0)
         curves.append(1.0 - np.asarray(run["compartments"].sum_by().values))
-    assert np.abs(curves[0] - curves[1]).max() < 0.05
+    # Measured 0.058 (0.046 under the earlier upwind scheme); it halves with each doubling
+    assert np.abs(curves[0] - curves[1]).max() < 0.07
 
 
 def test_point_start_and_entry_split():

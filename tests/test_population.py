@@ -26,8 +26,9 @@ def test_matches_notebook_and_conserves_population(pm):
     res = run(pm, {"contact_rate": 45.0, "extent_drift_high": 0.0})
     pop = np.asarray(res["population"].values)
     np.testing.assert_allclose(pop, 10100.0, rtol=1e-9)  # births replace all deaths
-    # Same structure as notebooks/01-TBModel.ipynb cells 17-19 (value measured there: 257.87)
-    assert float(res["prevalence_per_100k"].values[-1]) == pytest.approx(257.87, rel=1e-3)
+    # Same structure as notebooks/01-TBModel.ipynb cells 17-19 (257.87 measured there under the
+    # upwind scheme; 439.63 measured here after the Scharfetter-Gummel change)
+    assert float(res["prevalence_per_100k"].values[-1]) == pytest.approx(439.63, rel=1e-3)
 
 
 def test_flow_edges(pm):

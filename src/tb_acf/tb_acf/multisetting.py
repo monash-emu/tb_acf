@@ -61,23 +61,24 @@ class SettingDesign:
 
 
 # extent_drift_high sits near the 15th, 50th and 85th percentiles of a new cohort under
-# Stage 1 (about Normal(0.079, 0.147)); contact rates give endemic prevalence of a few
-# hundred per 100k.
+# Stage 1 (about Normal(0.074, 0.144)); contact rates give prevalence of about 400 per 100k
+# at the end of each window (391, 421 and 435). Prevalence climbs steeply with contact rate
+# here (A: 100 at 40, 1260 at 70), so these sit above the near-extinction region.
 DESIGNS = (
     SettingDesign(
-        "A", {"contact_rate": 70.0, "extent_drift_high": -0.07}, 100.0,
+        "A", {"contact_rate": 50.0, "extent_drift_high": -0.07}, 100.0,
         (TargetSpec("prevalence_per_100k", (100.0,), 0.15),
          TargetSpec("tb_mortality_per_100k", (96.0, 97.0, 98.0, 99.0, 100.0), 0.20)),
         seed=1, note="one prevalence survey, five years of vital registration",
     ),
     SettingDesign(
-        "B", {"contact_rate": 45.0, "extent_drift_high": 0.08}, 80.0,
+        "B", {"contact_rate": 40.0, "extent_drift_high": 0.08}, 80.0,
         (TargetSpec("prevalence_per_100k", (70.0, 80.0), 0.15),
          TargetSpec("tb_mortality_per_100k", (76.0, 77.0, 78.0, 79.0, 80.0), 0.20)),
         seed=2, note="earlier window; two prevalence surveys, five years of vital registration",
     ),
     SettingDesign(
-        "C", {"contact_rate": 55.0, "extent_drift_high": 0.23}, 110.0,
+        "C", {"contact_rate": 38.0, "extent_drift_high": 0.23}, 110.0,
         (TargetSpec("prevalence_per_100k", (110.0,), 0.15),
          TargetSpec("far_advanced_share", (110.0,), 0.12)),
         seed=3, note="later window; one survey with CXR grading, no vital registration",
@@ -154,18 +155,34 @@ def build_setting(design: SettingDesign, focus: Property, extent: Property) -> S
     return Setting(design, pm, pd.DataFrame(rows), TargetSet(tuple(targets)), run_kwargs)
 
 
-def setting_model(setting: Setting, v_high_prior: NormalPrior, outputs=None) -> BayesianModel:
+def setting_model(setting: Setting, v_high_prior: NormalPrior, outputs=None, solver=None) -> BayesianModel:
     """Single-setting BayesianModel: contact_rate and extent_drift_high free.
 
     ``outputs`` restricts the targets to those outputs (default: all of the setting's).
+    ``solver`` replaces the default solver, e.g. :func:`hessian_solver` for a Laplace metric.
     """
     targets = setting.targets
     if outputs is not None:
         targets = TargetSet(tuple(t for t in targets.targets if t.key.removeprefix("log_") in outputs))
     priors = [LogNormal("contact_rate", **CONTACT_PRIOR), v_high_prior]
     fixed = {**FIXED_PARAMS, "contact_rate": 60.0, "extent_drift_high": 0.08}
+    run_kwargs = setting.run_kwargs if solver is None else {**setting.run_kwargs, "solver": solver}
     return BayesianModel(setting.pm.compiled, fixed, priors, targets, outputs=setting.pm.outputs,
-                         run_kwargs=setting.run_kwargs)
+                         run_kwargs=run_kwargs)
+
+
+def hessian_solver():
+    """The default solver with diffrax's DirectAdjoint, for second derivatives.
+
+    The default adjoint (RecursiveCheckpointAdjoint) is reverse-mode only, so jax.hessian
+    (forward over reverse, as in summer4's laplace_metric) fails through it. DirectAdjoint
+    supports both modes at a higher cost, so use it for the Laplace step only.
+    """
+    import diffrax
+    from summer4.solvers import Diffrax
+
+    return Diffrax(diffrax.Tsit5(), stepsize_controller=diffrax.PIDController(rtol=1e-6, atol=1e-9),
+                   adjoint=diffrax.DirectAdjoint())
 
 
 def multisetting_model(models: dict[str, BayesianModel], stage1: Stage1Summary):

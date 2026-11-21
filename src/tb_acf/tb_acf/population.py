@@ -151,7 +151,6 @@ def build_population_model(
     outputs["active"] = Compartments(where=stage["active"]).sum_by()
     outputs["population"] = Compartments().sum_by()
     outputs["active_prevalence"] = outputs.ref("active") / outputs.ref("population")
-    outputs["stages"] = Compartments().sum_by(stage)
     # Survey-style quantities for synthetic targets
     outputs["prevalence_per_100k"] = 1e5 * outputs.ref("active_prevalence")
     outputs["tb_mortality_per_100k"] = 1e5 * outputs.ref("tb_deaths") / outputs.ref("population")

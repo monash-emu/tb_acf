@@ -25,14 +25,18 @@ to vertically or horizontally adjacent compartments
 - focus drift ``v_y(x) = c * x`` (varies by column, towards the airways),
 - constant diffusions ``D_x`` and ``D_y``.
 
-Rates use the upwind scheme, ``v+ = max(v, 0)`` and ``v- = max(-v, 0)``:
+Extent moves use the Scharfetter-Gummel scheme, with the Bernoulli function
+``B(z) = z / (exp(z) - 1)`` and the grid Peclet number ``Pe = v_x / (D_x n)``. Every rate is
+positive and smooth in the drift (the upwind ``max(v, 0)`` put kinks in the likelihood
+wherever a row's drift crossed zero), and ``right - left = v_x n`` exactly. Focus drift is
+never negative, so focus moves keep the upwind form:
 
 ====================  ============================  ===============================
 move                  rate                          where
 ====================  ============================  ===============================
-right (more extent)   ``D_x n^2 + v_x+ n``          out of column n it is TB death
-left (less extent)    ``D_x n^2 + v_x- n``          not from column 1
-healing               ``(D_x + v_x-) n``            column 1 only, to recovered
+right (more extent)   ``D_x n^2 B(-Pe)``            out of column n it is TB death
+left (less extent)    ``D_x n^2 B(Pe)``             not from column 1
+healing               ``D_x n B(v_x / D_x)``        column 1 only, to recovered
 down a row (airways)  ``D_y m^2 + c x m``           not from row m
 up a row              ``D_y m^2``                   not from row 1
 ====================  ============================  ===============================
@@ -133,6 +137,21 @@ def positive_part(v):
     return np.maximum(v, 0.0)
 
 
+# Keeps r / sinh(r) away from 0 / 0 at zero drift; B is then off by about BERNOULLI_EPS**2 / 6.
+BERNOULLI_EPS = 1e-4
+
+
+def bernoulli(z):
+    """``B(z) = z / (exp(z) - 1)`` (``B(0) = 1``) as a smooth rate expression.
+
+    Written as ``exp(-z/2) * r / sinh(r)`` with ``r = sqrt((z/2)^2 + eps^2)``: ``u / sinh(u)``
+    is even, so replacing ``|z/2|`` by ``r`` changes it by ``O(eps^2)`` and removes the
+    singular form at ``z = 0`` without a branch (rate expressions have no ``where``).
+    """
+    r = np.sqrt((z / 2.0) ** 2 + BERNOULLI_EPS**2)
+    return np.exp(-z / 2.0) * r / np.sinh(r)
+
+
 def add_active_course(
     m: FlowModel,
     stage_prop: Property,
@@ -158,14 +177,16 @@ def add_active_course(
         """One Overwrite per focus row, with the rate a function of that row's extent drift."""
         return [Overwrite(rate_of_drift(extent_drift(y)), where=focus[f]) for f, y in y_centre.items()]
 
+    # Scharfetter-Gummel: the exact flux for constant drift and diffusion across one cell
+    # (width 1/n), and for healing across a unit length (so its rate scales with n).
     def right_rate(v):
-        return d_x * cols**2 + positive_part(v) * cols
+        return d_x * cols**2 * bernoulli(-v / (d_x * cols))
 
     def left_rate(v):
-        return d_x * cols**2 + positive_part(-v) * cols
+        return d_x * cols**2 * bernoulli(v / (d_x * cols))
 
     def healing_rate(v):
-        return (d_x + positive_part(-v)) * cols
+        return d_x * cols * bernoulli(v / d_x)
 
     if cols > 1:
         for name, pairs, rate in (
