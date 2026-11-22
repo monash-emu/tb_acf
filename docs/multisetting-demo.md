@@ -6,6 +6,9 @@ meant to run fairly quickly and show the pipeline and the multi-setting method. 
 meant to be publication ready. Every number here was measured on the Mac mini (4 chains,
 one CPU device each) and is written after the run that produced it.
 
+An illustrated overview of the workflow, the changes and the results is in
+[`multisetting-overview.html`](multisetting-overview.html).
+
 Code: [`src/tb_acf/tb_acf/multisetting.py`](../src/tb_acf/tb_acf/multisetting.py) (designs,
 synthetic data, models) and [`tools/run_multisetting.py`](../tools/run_multisetting.py) (the
 pipeline, stage by stage). Results are written to `results/multisetting/<stage>/`, which is
@@ -27,7 +30,7 @@ period and targets.
   observations) with a hierarchical model. Its posterior gives the mean of
   `extent_drift_high` across cohorts (`v_high_mean`) and the between-cohort SD
   (`v_high_between_sd`). The current fit (`results/stage1/sg_1000x2500`, written by
-  `tools/run_stage1.py`, which is not committed yet) has 1000 warm-up and 2500 draws × 4
+  `tools/run_stage1.py`) has 1000 warm-up and 2500 draws × 4
   chains. It took 29 s, with 0 divergences, max R-hat 1.0005 and min bulk ESS 7300:
   - `v_high_mean` 0.0743 ± 0.0229;
   - `v_high_between_sd` median 0.138 (log-scale SD 0.129).
@@ -184,6 +187,7 @@ to report. Nothing is read from earlier stages, so a model change is picked up.
 pixi run python tools/run_multisetting.py all --config dev                  # results/multisetting/dev
 pixi run python tools/run_multisetting.py all --config dev --init dev       # start from dev's saved mode
 pixi run python tools/run_multisetting.py all --config dev --set grid=4 nuts.target_accept_prob=0.95 --out try1
+pixi run python tools/run_multisetting.py all --config dev --set start=equilibrium --out dev_eq   # section 6.3
 ```
 
 `--set KEY=VALUE` overrides any field (`nuts.<name>` for a NUTS option), `--out` names the
@@ -200,6 +204,7 @@ differ (for example after adding a setting).
 | Warm-up | one round of 150 | `warmup_until` from 200, doubling to 800 |
 | Stop | R-hat ≤ 1.05, ESS ≥ 100, checked every 25 draws | R-hat ≤ 1.01, ESS ≥ 400, every 100 draws |
 | Posterior runs | 50 per setting | 200 per setting |
+| Start | seed (`start=equilibrium` available, section 6.3) | seed |
 
 The `report` configuration has not been run yet.
 
@@ -262,16 +267,127 @@ makes it good for pipeline and settings work. Model changes should be checked on
 you mean to use. The Stage 1 prior is unchanged by `grid`, so on 4 × 4 it comes from a
 cohort model of a different resolution.
 
+### 6.3 Equilibrium start (`start=equilibrium`)
+
+By default each setting starts from the seed at time 0 (100 active cases in 10,000, which is
+1,000 per 100k) and is solved to the end of its window. The seed is above equilibrium, so
+prevalence decays towards it with a relaxation time of about 25 years, and most of the
+80–110-year solve is that transient. At the survey times the truth is within 1% of
+equilibrium for A and C, and 4–7% above it for B (431 against 405 per 100k at year 70).
+
+With `start=equilibrium` (`build_setting(..., start="equilibrium")`, `Config.start`), each
+setting is at its own endemic equilibrium one year before its first observation, and only
+the window is solved: A 95–100, B 69–80, C 109–110.
+- **How the equilibrium is found.** `ms.equilibrium_state` takes 25 implicit-Euler steps
+  from the seed, with the step doubling from half a year (pseudo-transient continuation).
+  It follows the dynamics, so it lands on the endemic equilibrium where TB persists and on
+  the disease-free state where it dies out, as a long solve does.
+  - The gradient comes from the implicit function theorem (`lax.custom_root`).
+  - Over contact rate 20–150 × drift −0.4 to 0.4 it converged everywhere to
+    |dy/dt| < 1e-11. With 15 steps it reaches only 7e-5.
+  - The tests check it against a 300-year solve and the gradient against finite
+    differences.
+- **The model runs.** `ms.EquilibriumStartModel` is a `BayesianModel` whose `_resolve_y0`
+  returns that equilibrium for each draw. summer4 has no public hook for a y0 that depends
+  on the parameters, and its `posterior_runs` doesn't call this one, so the runner does its
+  own posterior runs for this start.
+- **The data change.** The synthetic observations are simulated with the same start, so
+  they differ from the seed-start data, and B's log-likelihood at the truth moves from
+  34.86 to 34.53. Fits under the two starts aren't comparable.
+
+Gradient cost, on 6 × 6:
+
+| | Seed | Equilibrium |
+|---|---|---|
+| Per setting, value and gradient (A, B, C) | 8.3, 6.6, 9.1 ms | 2.9, 3.2, 2.6 ms |
+| Joint, called directly | 26.7 ms | 8.3 ms |
+| Joint, 4 devices in parallel (one round) | 27.7 ms | 6.6 ms |
+| Inside NUTS, after compiling | 24 ms | 6 ms |
+| Compiling the joint gradient | 17 s | 26 s |
+
+**Inlined in NUTS, the equilibrium start is slower end to end, because compiling
+dominates.** In the warm-up, about 4,000 gradients per chain cost 25 s at 6 ms each; the
+other 140 s or so is compiling. Sampling is the same: 12–33 s of computing, the rest
+compiling. With the seed start, compiling is about 50 s of each phase.
+
+**Why the compile is slow.** Compiled on its own, one setting's value and gradient takes
+4.1 s with the equilibrium start against 2.7 s from the seed (`lower` 2.5 against 1.7 s;
+17,000 StableHLO lines against 10,000). The equilibrium itself is the smaller part (6,900
+lines). The window solve with its adjoint is the larger (10,000 lines), as it is for the
+seed run. NUTS then inlines the gradient in several places (the initial point, the
+step-size search, the tree-building loop, the step-size resets at each window), for each
+of the 3 settings. That multiplies the difference to about 140 s against 50 s per phase.
+
+**The fix: the likelihood behind a host callback** (`likelihood="callback"`,
+`ms.CallbackLikelihood`). Each setting's value and gradient is compiled once, on its own
+(about 8 s each). Inside NUTS, Newton and the lhs, the likelihood is a `pure_callback` with
+a custom VJP that returns the stored gradient, so those programs no longer contain the
+model and compile in seconds. Each call costs a host round trip, and every call runs on
+CPU device 0:
+
+| | Seed, inlined | Seed, callbacks | Equilibrium, inlined | Equilibrium, callbacks |
+|---|---|---|---|---|
+| Warm-up of 150, with compile | about 146 s | about 185 s | about 165 s | 38–45 s |
+| First sampling chunk's compile | about 50 s | seconds | about 120 s | seconds |
+| Per gradient in NUTS | 24 ms | 35 ms | 6 ms | 8–10 ms |
+
+With the seed start, the callbacks save the compile but slow each gradient by half, as
+the 4 chains' calls queue on one device. Pinning each calling thread to its own device
+didn't help: calls come from 6–7 threads, and each new device recompiles the gradient. So
+callbacks only pay off where the gradient is slow to compile and quick to run.
+
+**`dev_eq`** (`--config dev_eq`) is dev with the equilibrium start and callbacks. Dev runs
+(6 × 6):
+
+| Run | Total | Setup | lhs | Mode | Warm-up | Sampling | Draws per chain | Max R-hat | Min ESS |
+|---|---|---|---|---|---|---|---|---|---|
+| seed, fresh | 6.4 min | 45 s (with lhs) | — | 79 s | 146 s | 109 s | 100 | 1.023 | 133 |
+| seed, `--init` | 4.8 min | 8 s (with lhs) | — | 21 s | 145 s | 108 s | 100 | 1.023 | 133 |
+| equilibrium, inlined, fresh | 8.3 min | 31 s | 82 s | 79 s | 165 s | 130 s | 75 | 1.028 | 135 |
+| equilibrium, inlined, `--init` | 7.0 min | 32 s | 14 s | 47 s | 170 s | 148 s | 200 | 1.047 | 113 |
+| `dev_eq`, fresh | 3.1 min | 56 s | 2 s | 35 s | 45 s | 35 s | 125 | 1.036 | 149 |
+| `dev_eq`, `--init` | 2.3 min | 59 s | 0.3 s | 0.4 s | 36 s | 28 s | 125 | 1.036 | 149 |
+
+Setup is now the largest part. It's mostly compiling each setting's gradient (about 8 s
+each) and the equilibrium used to simulate its truth. Recovery is the same as with the
+seed start: A and B inside their 90% intervals, C outside. Both `dev_eq` runs reached the
+same posterior: 0 divergences in sampling, 27.5 gradients per draw.
+
 ## 7. Known problems
 
-- **Warm-up never passes `WarmupRule`.** Every fit, single-setting or joint, dense or
-  diagonal, has 1.7–10% divergences in the second half of warm-up, against the rule's 1%,
-  while sampling has almost none. The long fit in section 5.4 spent 41 of its 47 minutes
-  doubling its warm-up because of this. The dev configuration runs one fixed round instead
-  (section 6). The cause has not been found.
+- **Warm-up never passes `WarmupRule`, mostly because of an adaptation artefact.** Every
+  fit has 1.7–10% divergences in the second half of warm-up, against the rule's 1%, while
+  sampling has almost none. The long fit in section 5.4 spent 41 of its 47 minutes doubling
+  its warm-up because of this, so the dev configuration runs one fixed round (section 6). A
+  per-iteration trace (4×4 grid, dev settings, warm-ups of 150 and 300;
+  `tools/warmup_trace.py`) shows where they come from:
+  - **Step-size restarts.** At the end of every slow adaptation window (iterations 100, 150
+    and 250), numpyro installs the new mass matrix and re-runs its step-size search. The
+    search picks about 2–3.6 against a working step of about 0.3, and the next transition
+    diverges on its first leapfrog step in every chain. The same happens at iterations 0–1.
+    In a 150-iteration warm-up the restart at 100 falls in the half `WarmupRule` checks, and
+    its 4 divergences out of 300 draws already make 1.3%, so a short warm-up fails the rule
+    by construction. In longer warm-ups the windows grow, so the restarts weigh less.
+  - **Dual-averaging overshoot.** The rest come at about 1 per 100 iterations per chain,
+    where the step size jumps (0.05–0.6 between neighbouring iterations) before it settles.
+    Several land in the same place, A's tail with a high contact rate (57–62) and low drift
+    (−0.12 to −0.16), so A's curved contact-rate/drift ridge contributes. That's about 0.9%
+    of the warm-up draws, close to the rule's 1% threshold.
+
+  None of this points to a pathology in the posterior. Possible fixes: count divergences in
+  `WarmupRule` without the first draw after each window boundary (a summer4 change); use a
+  report-config rule with `max_divergence_frac` of about 0.02; reparameterise A's ridge.
 - **summer4 `Candidates.save`/`load` mismatch.** `save(path)` writes `path.npz` and
   `path.json`, but `load(path)` reads `path` and `path.json`. They only agree when the path
   already ends in `.npz`, so the runner saves to `joint_mode_candidates.npz`.
 - **Tuning was cut short** (section 5.3), so the metric choice rests on one pilot.
 - Section 10.2 of `active-tb-landscape.md` still has illustrative numbers measured under
   the upwind rates.
+- **The setup phase now dominates `dev_eq`** (about 56 s of 3.1 min): compiling each
+  setting's gradient for the callbacks and the equilibrium used for its synthetic truth.
+- **The extent grid isn't converged.** At the same parameters the 10×10 grid's equilibrium
+  prevalence is 20–25% below the 6×6 grid's (for example 1,504 against 1,952 per 100k at
+  contact rate 60, drift 0.2). The 6×6 grid is a modelling choice, not a converged
+  discretisation. On 10×10 the equilibrium start costs 12–45 ms per setting against 77–106 ms
+  from the seed (prototype, `tools/equilibrium_prototype.py`), with the window solve
+  now the larger part.

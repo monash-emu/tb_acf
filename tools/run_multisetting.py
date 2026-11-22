@@ -5,6 +5,7 @@
     pixi run python tools/run_multisetting.py tune
     pixi run python tools/run_multisetting.py fit
     pixi run python tools/run_multisetting.py all --config dev [--init dev] [--set grid=4 ...]
+    pixi run python tools/run_multisetting.py all --config dev_eq   # equilibrium start, likelihood via callbacks
 
 ``all`` runs the whole joint calibration in one process under a named Config ("dev" for
 fast iteration, "report" for reported results); see docs/multisetting-demo.md section 6.
@@ -82,6 +83,13 @@ class Config:
     jax.hessian through the DirectAdjoint twin (slow to compile and run).
     ``grow_warmup`` doubles the warm-up with ``warmup_until`` until ``WarmupRule`` passes (up to
     ``max_warmup``); otherwise there is one round of ``num_warmup``.
+    ``start`` is how each setting starts (``ms.START_MODES``): ``"seed"`` runs from the seed at
+    time 0, ``"equilibrium"`` from the setting's equilibrium just before its observations. The
+    synthetic data are simulated the same way, so fits under the two starts aren't comparable.
+    ``likelihood="callback"`` compiles each setting's likelihood gradient once and calls it
+    from NUTS, Newton and the lhs through a host callback, so their programs compile in
+    seconds; it pays off when the likelihood is slow to compile but quick to run (the
+    equilibrium start). The exact Laplace metric still goes through the inline twin.
     """
 
     name: str
@@ -100,6 +108,8 @@ class Config:
     ess: float
     max_samples: int
     n_runs: int  # posterior runs per setting
+    start: str = "seed"
+    likelihood: str = "inline"  # "inline", or "callback" (ms.CallbackLikelihood)
 
 
 CONFIGS = {
@@ -114,6 +124,8 @@ CONFIGS = {
                      grow_warmup=True, max_warmup=800, chunk=100, rhat=1.01, ess=400.0,
                      max_samples=4000, n_runs=200),
 }
+# dev with the equilibrium start, its likelihood behind callbacks (docs section 6.3)
+CONFIGS["dev_eq"] = replace(CONFIGS["dev"], name="dev_eq", start="equilibrium", likelihood="callback")
 
 
 def parse_overrides(cfg: Config, items: list[str]) -> Config:
@@ -121,7 +133,7 @@ def parse_overrides(cfg: Config, items: list[str]) -> Config:
     changes, nuts = {}, dict(cfg.nuts)
     for item in items:
         key, value = item.split("=", 1)
-        parsed = value if value in ("fd", "exact", "newton", "adam") else json.loads(value)
+        parsed = value if value in ("fd", "exact", "newton", "adam", "inline", "callback", *ms.START_MODES) else json.loads(value)
         if key.startswith("nuts."):
             nuts[key[5:]] = parsed
         else:
@@ -145,16 +157,19 @@ def save_idata(idata, out: Path) -> None:
         ds.to_netcdf(out / f"{group}.nc", engine="scipy")
 
 
-def setup(k: int = 6):
+def setup(k: int = 6, start: str = "seed"):
     focus, extent = grid(k, k)
     s1 = ms.Stage1Summary.from_posterior(STAGE1)
-    settings = {d.name: ms.build_setting(d, focus, extent) for d in ms.DESIGNS}
+    settings = {d.name: ms.build_setting(d, focus, extent, start) for d in ms.DESIGNS}
     return s1, settings
 
 
-def joint_posterior(s1, settings, solver=None):
+def joint_posterior(s1, settings, solver=None, likelihood="inline"):
+    """The joint posterior and the per-setting BayesianModels. ``likelihood="callback"`` scores
+    each setting through an ``ms.CallbackLikelihood`` (the returned models stay BayesianModels)."""
     models = {n: ms.setting_model(st, s1.new_setting_prior(), solver=solver) for n, st in settings.items()}
-    return wf.NumpyroPosterior(ms.multisetting_model(models, s1), seed=0), models
+    scorers = models if likelihood == "inline" else {n: ms.CallbackLikelihood(bm) for n, bm in models.items()}
+    return wf.NumpyroPosterior(ms.multisetting_model(scorers, s1), seed=0), models
 
 
 def hessian_twin(s1, settings):
@@ -524,16 +539,42 @@ def stage_fit(args):
                                          "warmup_seconds", "sampling_seconds")})
 
 
-def posterior_runs(p, models, out: Path, n_runs: int) -> None:
+OUTPUTS_TO_RUN = ("prevalence_per_100k", "tb_mortality_per_100k", "far_advanced_share")
+QUANTILES = (0.025, 0.25, 0.5, 0.75, 0.975)
+
+
+def equilibrium_runs(st, draws: dict) -> pd.DataFrame:
+    """summer4's ``posterior_runs`` would start from the seed, so for an equilibrium start: vmap
+    :func:`ms.simulate` over the draws and take the same quantiles (same CSV layout)."""
+    def one(c, v):
+        res = ms.simulate(st.pm, {"contact_rate": c, "extent_drift_high": v}, st.run_kwargs, "equilibrium", check=False)
+        return {o: res[o].values for o in OUTPUTS_TO_RUN}
+    vals = jax.jit(jax.vmap(one))(np.asarray(draws["contact_rate"]), np.asarray(draws["extent_drift_high"]))
+    times = np.asarray(ms.simulate(st.pm, st.design.truth, st.run_kwargs, "equilibrium")[OUTPUTS_TO_RUN[0]].times.values)
+    cols = {}
+    for o in OUTPUTS_TO_RUN:
+        x = np.asarray(vals[o]).reshape(len(draws["contact_rate"]), -1)
+        for q in QUANTILES:
+            cols[f"{o}|{q}"] = np.quantile(x, q, axis=0)
+    return pd.DataFrame({"time": times, **cols})
+
+
+def posterior_runs(p, models, out: Path, n_runs: int, settings=None) -> None:
     """Prevalence, mortality and far-advanced share per setting, from n_runs thinned draws."""
     rows = []
     idx = np.linspace(0, p.sizes["chain"] * p.sizes["draw"] - 1, n_runs).astype(int)
     for n, bm in models.items():
         draws = {"contact_rate": p[f"contact_rate_{n}"].values.ravel()[idx],
                  "extent_drift_high": p[f"extent_drift_high_{n}"].values.ravel()[idx]}
+        if settings is not None and settings[n].start == "equilibrium":
+            f = equilibrium_runs(settings[n], draws)
+            f.insert(0, "scenario", "baseline")
+            f.insert(0, "setting", n)
+            rows.append(f)
+            continue
         pr = bm.posterior_runs(draws, n=None)
         for scenario, frame in pr.quantiles().items():
-            keep = [c for c in frame.columns if c[0] in ("prevalence_per_100k", "tb_mortality_per_100k", "far_advanced_share")]
+            keep = [c for c in frame.columns if c[0] in OUTPUTS_TO_RUN]
             f = frame[keep].copy()
             f.columns = [f"{a}|{b}" for a, b in f.columns]
             f = f.reset_index().rename(columns={f.index.name or "index": "time"})
@@ -581,8 +622,8 @@ def stage_all(args):
         log(f"[{name}] {times[name]} s")
         t = time.time()
 
-    s1, settings = setup(cfg.grid)
-    post, models = joint_posterior(s1, settings)
+    s1, settings = setup(cfg.grid, cfg.start)
+    post, models = joint_posterior(s1, settings, likelihood=cfg.likelihood)
     phase("setup")
     init = None
     if args.init and cfg.optimizer == "newton":
@@ -635,7 +676,7 @@ def stage_all(args):
     rec_df.to_csv(out / "recovery.csv", index=False)
     phase("summaries")
     if cfg.n_runs:
-        posterior_runs(p, models, out, cfg.n_runs)
+        posterior_runs(p, models, out, cfg.n_runs, settings)
     phase("posterior_runs")
 
     mode = {"converged": int(converged), "starts": cfg.n_starts, "iterations": iterations,
