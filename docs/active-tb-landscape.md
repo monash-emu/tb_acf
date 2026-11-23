@@ -38,20 +38,18 @@ In order:
    | Smear-negative | 19 | 5% at 2 years, 14% at 5 years, 22% at 10 years |
 
    Later, it will also need to reproduce prevalence surveys by disease category.
+   This implies that disease must follow different **pathways** or trajectories
+   (for example, extrapulmonary, and indolent or aggressive pulmonary disease);
+   this requires limiting the degree to which pathways merge into one another.
 2. **Parsimony.** Some parameters may not be identifiable. This is acceptable as long as the
    model is able to capture the calibration data and the estimated effect of interventions 
    (especially active case-finding) is robust.
 3. **Respect clinical understanding.** The approach should respect some limited but well understood
    key aspects of the clinical understanding of TB, including:
-   - disease follows different **pathways** or trajectories
-     (for example, extrapulmonary, and indolent or aggressive pulmonary disease);
-     this requires limiting the degree to which pathways merge into one another;
    - disease can wax and wane;
-   - severe extrapulmonary disease is uncommon but does occur (for example, miliary TB), while
-     severe pulmonary (cavitary) disease is more common.
-4. **The number of compartments is not part of the model.** The design defines a continuous
-   landscape. The number of compartments is only a numerical resolution, which can be increased
-   without changing what the parameters mean.
+   - disease can become more or less infectious or pulmonary-based;
+   - severe extrapulmonary disease is uncommon but does occur (for example, miliary TB), while severe pulmonary (cavitary) disease is more common.
+4. **The number of compartments is not a conceptual ingredient of the model.** The design defines a continuous landscape. The number of compartments is only a numerical resolution, which can be increased without changing what the parameters mean.
 
 ## 3. The two dimensions
 
@@ -132,11 +130,84 @@ where $dW_x$ and $dW_y$ are independent random increments (Brownian motion).
 - **The model does not depend on the grid.** The parameters keep their meaning (per-year units)
   whatever $m$ and $n$ are, so the grid size is a numerical choice (section 11).
 
-### 4.1 From drift and diffusion to compartment rates
+### 4.1 Two layers: the continuous model and its compartmental approximation
+
+The landscape exists in two forms, and most of what follows is easier to read with them kept apart.
+
+1. **The target: a continuous drift-diffusion model.** People occupy points in the unit square and
+   move as in the equation above. The density of people, $p(x, y, t)$, then follows an
+   advection-diffusion (Fokker-Planck) equation,
+
+   $$\frac{\partial p}{\partial t} = -\frac{\partial (v_x p)}{\partial x} - \frac{\partial (v_y p)}{\partial y}
+   + D_x \frac{\partial^2 p}{\partial x^2} + D_y \frac{\partial^2 p}{\partial y^2},$$
+
+   together with what happens at the edges of the square (section 5). This is the model we mean.
+   Its parameters are the ones we interpret and put priors on, and it can be analysed on its own
+   terms, with no grid involved: the Peclet number (section 4.2), the probability of death on a
+   row (section 10.1 and the appendix) and the watershed row all come from this layer.
+2. **The implementation: a compartmental model.** summer4 works with compartments and flows, so we
+   cut the square into an $m \times n$ grid of cells and choose a rate for each move between
+   neighbouring cells. These rates approximate the continuous model; they are never exactly it.
+   How close the approximation is depends on the grid size and on the formulae used for the rates
+   (the *discretisation scheme*). Different schemes approximate the same continuous model with
+   different errors.
+
+Two consequences follow.
+
+- **An implementation is judged by convergence.** Results should stop changing as the grid is
+  refined (section 11). Where a grid result differs from the continuous one, the difference is
+  approximation error, not a property of the disease.
+- **The scheme is a numerical choice, not an epidemiological one.** We use the Scharfetter-Gummel
+  scheme on the extent axis (section 4.4) mainly for practical reasons to do with calibration: its
+  rates are valid for any parameter values, and they change smoothly with the parameters, which
+  NUTS needs. That it is also exact in some important respects (section 4.4) is also an advantage.
+
+An epidemiologically familiar compartmental structure fits this framework. An Erlang chain (the linear chain trick) of $n$ compartments, each left at rate $v n$, is the simplest scheme (upwind, section 4.4) applied to drift with no diffusion.
+The Erlang delay has mean $1/v$ and variance $1/(n v^2)$, and all of that variance comes from the discretisation: it shrinks to zero as $n$ grows. In an Erlang chain
+$n$ is chosen to give the spread wanted. Here the spread is specified by $D$, and the
+discretisation should add as little of its own as possible.
+
+### 4.2 The Peclet number
+
+Drift moves a person a distance proportional to time ($v t$), but diffusion spreads them by an
+amount proportional only to the square root of time ($\sqrt{2 D t}$). So diffusion dominates over
+short distances and drift over long ones. To compare them over a distance $L$, compare how long
+each takes to cover it: about $L/|v|$ by drift and $L^2/D$ by diffusion. The ratio of the two
+times, with the sign of the drift, is the **Peclet number**:
+
+$$\text{Pe} = \frac{v\,L}{D}.$$
+
+- $|\text{Pe}| \ll 1$: diffusion covers $L$ long before drift does, so movement over that distance
+  looks like a random walk.
+- $|\text{Pe}| \gg 1$: drift gets there first, so movement looks like steady travel in one
+  direction.
+- The sign gives the direction of travel.
+
+Equivalently, drift and diffusion are matched over the crossover distance $D/|v|$, and Pe is $L$
+measured in units of that distance. Pe is not a distance: it can be any size even though no one
+travels further than the unit axis.
+
+**Pe only has a meaning for a stated length $L$.** We use two lengths on the extent axis:
+
+| Name | Length $L$ | Value | What it describes |
+|---|---|---|---|
+| Row Peclet number, Pe | The whole axis, 1 (from the healing edge to the death edge) | $v_x/D_x$ | The disease: a row's fate (section 10.1) and its healing rate (section 5.2). No grid is involved. |
+| Grid Peclet number, $\text{Pe}_n$ | One cell, $1/n$ | $v_x/(D_x n) = \text{Pe}/n$ | The numerics: whether a scheme's rates are valid and how much spread it adds (section 4.4). |
+
+The row Peclet number belongs to the continuous model. The grid Peclet number is the continuous
+model's parameters seen at the scale of one cell, so it is the single number that says how hard
+the model is to represent on a given grid. Refining the grid pushes $\text{Pe}_n$ towards 0, and
+every reasonable scheme converges, because at a small enough scale all movement looks diffusive.
+
+For example, with $v_x = 0.1$ and $D_x = 0.05$: the row Pe is 2, so 88% of people entering the
+row die (section 10.1); the crossover distance is 0.5, half the axis; and at $n = 10$, $\text{Pe}_n
+= 0.2$, so at the scale of one cell movement is mostly random.
+
+### 4.3 Drift and diffusion as jumps between cells
 
 On the grid, people can only move to an adjacent cell: left or right on extent, up or down on
 focus. There are no diagonal moves. Each move has a rate chosen so that the grid reproduces $v$
-and $D$. Using extent ($n$ columns, width $1/n$) as the example:
+and $D$. Using extent ($n$ columns, width $h = 1/n$) as the example:
 
 - **Drift alone is an Erlang chain.** If people move right at rate $v n$ from each of $n$
   compartments, the mean time to cross all of them is $n \times 1/(v n) = 1/v$, whatever $n$ is.
@@ -146,33 +217,80 @@ and $D$. Using extent ($n$ columns, width $1/n$) as the example:
   wandering a given distance by chance takes about $(\text{number of cells})^2$ jumps.
   To see this, match the spread to the continuous model, in which the variance of position grows at
   $2D$ per year. (The 2 is just the convention by which $D$ is defined, from the diffusion equation
-  $\partial p/\partial t = D\,\partial^2 p/\partial x^2$. It does not mean that moves alternate:
-  variance is the mean *squared* displacement, so every independent jump adds the same amount,
-  whichever way it goes.) A jump at rate $r$ in each direction moves a person $\pm h$, with $h = 1/n$. Each
-  jump adds $h^2$ to the variance, and jumps happen at total rate $2r$, so the variance grows at
-  $2 r h^2$. Setting $2 r h^2 = 2D$ gives $r = D/h^2 = D n^2$. For example, with $D = 0.05$, the
-  spread after one year should be $\sqrt{2 D} \approx 0.32$. At $n = 10$ there are 10 jumps a year
-  of 0.1 each, and $\sqrt{10} \times 0.1 = 0.32$. At $n = 20$ there are 40 jumps of 0.05 each, and
+  $\partial p/\partial t = D\,\partial^2 p/\partial x^2$. Variance is the mean *squared*
+  displacement, so every independent jump adds the same amount, whichever way it goes.) A jump at
+  rate $r$ in each direction moves a person $\pm h$. Each jump adds $h^2$ to the variance, and
+  jumps happen at total rate $2r$, so the variance grows at $2 r h^2$. Setting $2 r h^2 = 2D$ gives
+  $r = D/h^2 = D n^2$. For example, with $D = 0.05$, the spread after one year should be
+  $\sqrt{2 D} \approx 0.32$. At $n = 10$ there are 10 jumps a year of 0.1 each, and
+  $\sqrt{10} \times 0.1 = 0.32$. At $n = 20$ there are 40 jumps of 0.05 each, and
   $\sqrt{40} \times 0.05 = 0.32$. Halving the cell width doubles the jumps needed for drift but
   quadruples those needed for diffusion.
-- **Drift and diffusion are combined by the Scharfetter-Gummel scheme.** With the grid Peclet
-  number $\text{Pe}_n = v/(D n)$:
 
-$$\text{rate right} = D n^2\,B(-\text{Pe}_n), \qquad \text{rate left} = D n^2\,B(\text{Pe}_n).$$
+### 4.4 Combining drift and diffusion: the discretisation scheme
 
-Since $B(-z) = B(z) + z$, the difference is exactly $v n$, so the drift is reproduced exactly. Both
-rates are positive for any $v$ and $D$, and smooth in $v$. With no drift both are $D n^2$; with
-strong drift the rate against it falls towards zero and the rate with it approaches $v n$. The
-scheme is exact for constant drift between two cells (Scharfetter & Gummel 1969).
+With both drift and diffusion, every cell boundary has a rightward and a leftward flow, and the
+drift has to be shared between them. Three constraints shape how.
 
-Two simpler schemes were used or considered first. Splitting the drift evenly between the two
-directions ($D n^2 \pm v n/2$) gives a negative (invalid) rate whenever $|v| > 2 D n$, which
-happens on coarse grids with strong drift. The upwind scheme ($D n^2 + v^\pm n$, adding drift only
-in the direction it points) is always valid, but adds extra spread of about $|v|/(2n)$ on coarse
-grids. It also has a kink where $v$ crosses zero, and with $v_x$ varying by row, the model's
-likelihood had a kink at every value of $v_\text{high}$ that put one row's drift at zero. Those
-gradient jumps made NUTS diverge; the Scharfetter-Gummel rates removed them. The focus drift
-$c\,x$ is never negative, so focus moves keep the upwind form, which has no kink there.
+- **The difference between the two rates must be $v n$.** That is what reproduces the drift.
+- **The formula must work for either sign of $v$.** Extent drift changes sign across the rows (at
+  the watershed, section 10.1), and calibration explores parameter values in which any row's drift
+  may be positive or negative. The same formula is used for every row, so it cannot assume a
+  direction.
+- **No rate may be negative.** In a compartmental model a flow is its rate times the stock of its
+  *source* compartment. A negative rightward rate out of cell $j$ would move people from cell
+  $j+1$ into cell $j$ in proportion to the number in cell $j$, not cell $j+1$, and could drive
+  cell $j+1$ below zero. Movement against a direction has to be represented by a larger flow in
+  the opposite direction, which is proportional to the right stock.
+
+The schemes differ in what they do to the spread. With jumps of $h = 1/n$ at rates $r_R$ and
+$r_L$, the variance grows at $(r_R + r_L)/n^2$ per year, so the grid behaves as if the diffusion
+were $D_\text{eff} = (r_R + r_L)/(2n^2)$. The continuous model has $D_\text{eff} = D$. In terms of
+the grid Peclet number:
+
+| Scheme | Rate right | Rate left | Rates valid when | $D_\text{eff}/D$ |
+|---|---|---|---|---|
+| Even split | $D n^2 + v n/2$ | $D n^2 - v n/2$ | $\lvert\text{Pe}_n\rvert \le 2$ | 1 |
+| Drift added to the rightward rate only | $D n^2 + v n$ | $D n^2$ | $\text{Pe}_n \ge -1$ | $1 + \text{Pe}_n/2$ |
+| Upwind | $D n^2 + v^+ n$ | $D n^2 + v^- n$ | Always | $1 + \lvert\text{Pe}_n\rvert/2$ |
+| Scharfetter-Gummel | $D n^2\,B(-\text{Pe}_n)$ | $D n^2\,B(\text{Pe}_n)$ | Always | $\tfrac{\text{Pe}_n}{2}\coth\tfrac{\text{Pe}_n}{2} \approx 1 + \text{Pe}_n^2/12$ |
+
+- **Even split** has no extra spread, but a rate goes negative once drift is strong relative to
+  diffusion at the cell scale, which happens on coarse grids.
+- **Upwind** adds the drift only to the flow in the direction it points. The positive and negative
+  parts, $v^+ = \max(v, 0)$ and $v^- = \max(-v, 0)$, are how one formula does this for either sign:
+  exactly one of them is non-zero. When the sign of $v$ is known in advance, upwind is just the
+  usual way of writing a flow in the direction it goes. Its rates are always valid, but it adds
+  spread of $|v|/(2n)$, a fraction $|\text{Pe}_n|/2$ of $D$ (10% at $\text{Pe}_n = 0.2$). It
+  also has a kink where $v$ crosses zero. With $v_x$ varying by row, the model's likelihood had a
+  kink at every value of $v_\text{high}$ that put one row's drift at zero. Those gradient jumps
+  made NUTS diverge.
+- **Scharfetter-Gummel** (Scharfetter & Gummel 1969) uses the Bernoulli function
+  $B(z) = z/(e^z - 1)$. Since $B(-z) = B(z) + z$, the difference between the rates is exactly
+  $v n$. Both rates are positive for any $v$ and $D$, and smooth in $v$. With no drift both are
+  $D n^2$; with strong drift the rate against it falls towards zero and the rate with it approaches
+  $v n$. Their ratio is $e^{\text{Pe}_n}$, so $\text{Pe}_n$ is the log of how lopsided the two
+  flows across each cell boundary are. The rates are the exact flux between two cells for constant
+  drift and diffusion, which is why the probability of death on a row comes out exact at any $n$
+  (section 10.1). The timing of events is still only approximate on coarse grids (section 11), and
+  the extra spread, about $\text{Pe}_n^2/12$ of $D$ (0.3% at $\text{Pe}_n = 0.2$), is far
+  smaller than upwind's.
+
+Both axes use Scharfetter-Gummel. On the focus axis the drift $c\,x$ is never negative, so upwind
+would have no kink there, and the focus moves first kept the upwind form ($D_y m^2 + c\,x\,m$
+down, $D_y m^2$ up). But its extra spread, $c\,x/(2m)$, is not small next to a small $D_y$. With
+$c = 0.3$ and $D_y = 0.003$ it is $0.025\,x$ at $m = 6$, several times $D_y$ in the right-hand
+columns, so a coarse grid leaked between pathways much faster than $D_y$ alone implies. The focus
+moves were switched to Scharfetter-Gummel for that reason, and for consistency with extent: down
+$D_y m^2\,B(-\text{Pe}_y)$ and up $D_y m^2\,B(\text{Pe}_y)$, with $\text{Pe}_y = c\,x/(D_y m)$. The
+switch raised steady-state prevalence in the 6 x 6 population model by 4% (458.9 against 439.6
+per 100,000 at the test parameters), because fewer people leak out of the infectious rows.
+
+As diffusion goes to zero, the Scharfetter-Gummel rates become the upwind rates with no diffusion
+term: the rate with the drift tends to $v n$ and the rate against it to zero. The written form,
+$D n^2 B(\mp\text{Pe}_n)$, divides by $D$, so the focus rates are computed in the equivalent form
+$a\coth(a/b) \pm a$, with $a = v m/2$ and $b = D_y m^2$, which stays finite at $D_y = 0$ and gives
+that limit exactly (`scharfetter_gummel_pair` in `active_course.py`).
 
 ## 5. Edges: entry, healing and death
 
@@ -184,6 +302,19 @@ $c\,x$ is never negative, so focus moves keep the upwind form, which has no kink
 
 **Healing and death need no parameters of their own.** Both follow from the extent drift and
 diffusion.
+
+**The edges belong to the continuous model too.** Drift and diffusion say how people move inside
+the square. They say nothing about what happens when someone reaches an edge, so a full
+specification needs boundary conditions as well. In the language of the continuous model, the
+death edge is *absorbing* (anyone reaching it leaves), the healing edge is *partially absorbing*
+(people reaching it leave at a finite rate), the focus edges are *reflecting* (no flow through
+them), and entry is a source at the healing edge. These are separate assumptions from the drift and
+diffusion and do not conflict with them. But results depend on them: the probability of death on a
+row (section 10.1) comes from the drift, the diffusion *and* these two edges. The edges are also
+what make the whole axis the natural length for the row Peclet number (section 4.2): it is the
+distance between healing and death. As with the moves between cells, putting the edges on the grid
+is a further approximation, and section 5.2 explains how the healing rate is chosen so that it does
+not depend on $n$.
 
 ### 5.1 Why entry and healing are both in column 1
 
@@ -317,7 +448,9 @@ other**.
 
 A further simplification is possible if needed: $D_y = 0$. Rows would then change only through the
 pull towards the airways, which grows with extent, and never back towards the extrapulmonary end.
-This is kept as a fallback in case $D_y$ is not identified.
+This is kept as a fallback in case $D_y$ is not identified. Setting $D_y = 0$ needs no change to
+the code: the focus rates then take their zero-diffusion limit (section 4.4), $c\,x\,m$ down and
+nothing up.
 
 ## 8. Entry across focus: uniform
 
@@ -347,14 +480,14 @@ $x_j$:
 
 | Move | Rate | Where |
 |---|---|---|
-| Right (more extent) | $D_x n^2 + v_x^+(y_i)\,n$ | Out of column $n$ it is TB death |
-| Left (less extent) | $D_x n^2 + v_x^-(y_i)\,n$ | Not from column 1 |
-| Heal | $\big(D_x + v_x^-(y_i)\big)\,n$ | Column 1 only; to the recovered stage |
-| Down a row (towards the airways) | $D_y m^2 + c\,x_j\,m$ | Not from row $m$ |
-| Up a row (away from the airways) | $D_y m^2$ | Not from row 1 |
+| Right (more extent) | $D_x n^2\,B\big(-v_x(y_i)/(D_x n)\big)$ | Out of column $n$ it is TB death |
+| Left (less extent) | $D_x n^2\,B\big(v_x(y_i)/(D_x n)\big)$ | Not from column 1 |
+| Heal | $D_x n\,B\big(v_x(y_i)/D_x\big)$ | Column 1 only; to the recovered stage |
+| Down a row (towards the airways) | $D_y m^2\,B\big(-v_y(x_j)/(D_y m)\big)$ | Not from row $m$ |
+| Up a row (away from the airways) | $D_y m^2\,B\big(v_y(x_j)/(D_y m)\big)$ | Not from row 1 |
 | Entry | inflow $\times\ 1/m$ | Into each cell of column 1 |
 
-Since $v_y = c\,x \ge 0$, only its positive part ever appears.
+Here $v_y(x_j) = c\,x_j$, which is never negative.
 
 ### 9.2 Parameters
 
@@ -574,7 +707,7 @@ Helpers:
 | Two coordinates: extent (load) and focus (airway proximity) | Separates load from access to the airways; pathways are rows | Focus as bacillary load |
 | Continuous drift-diffusion landscape; grid is numerical only | Interpretable parameters; parameter count fixed; same model at any resolution | A free rate for each transition; a fixed number of compartments |
 | Adjacent moves only | Simplicity and identifiability | Diagonal moves |
-| Scharfetter-Gummel rates on the extent axis | Rates always valid; exact for constant drift; smooth in the drift (no kinks in the likelihood) | Splitting drift evenly (fails on coarse grids); upwind (extra spread, kinks where a row's drift crosses zero) |
+| Scharfetter-Gummel rates on both axes | Rates always valid; exact for constant drift; smooth in the drift (no kinks in the likelihood); little extra spread, which matters most on focus, where $D_y$ is small | Splitting drift evenly (fails on coarse grids); upwind (extra spread, which swamped $D_y$ on coarse grids; kinks where a row's drift crosses zero) |
 | Entry into column 1; healing from column 1 at $D_x n\,B(v_x/D_x)$ | Clinical meaning of minimal pathology; doesn't depend on the grid; no parameter | Healing as the leftward move off the edge; a fixed rate; healing that fades with extent; a band defined as a fraction of the axis; a free healing parameter |
 | Death as the rightward move out of column $n$ | No entry there; no parameter | A separate death rate |
 | Focus edges are walls | Nobody leaves the active stage through focus | n/a |

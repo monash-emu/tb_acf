@@ -25,11 +25,12 @@ to vertically or horizontally adjacent compartments
 - focus drift ``v_y(x) = c * x`` (varies by column, towards the airways),
 - constant diffusions ``D_x`` and ``D_y``.
 
-Extent moves use the Scharfetter-Gummel scheme, with the Bernoulli function
-``B(z) = z / (exp(z) - 1)`` and the grid Peclet number ``Pe = v_x / (D_x n)``. Every rate is
-positive and smooth in the drift (the upwind ``max(v, 0)`` put kinks in the likelihood
-wherever a row's drift crossed zero), and ``right - left = v_x n`` exactly. Focus drift is
-never negative, so focus moves keep the upwind form:
+Moves on both axes use the Scharfetter-Gummel scheme, with the Bernoulli function
+``B(z) = z / (exp(z) - 1)`` and the grid Peclet numbers ``Pe = v_x / (D_x n)`` (extent) and
+``Pe_y = v_y / (D_y m)`` (focus). Every rate is positive and smooth in the drift (the upwind
+``max(v, 0)`` put kinks in the likelihood wherever a row's drift crossed zero), the two
+directions differ by exactly the drift (``right - left = v_x n``, ``down - up = v_y m``), and the
+extra spread from the grid is far smaller than upwind's (docs/active-tb-landscape.md, 4.4).
 
 ====================  ============================  ===============================
 move                  rate                          where
@@ -37,8 +38,8 @@ move                  rate                          where
 right (more extent)   ``D_x n^2 B(-Pe)``            out of column n it is TB death
 left (less extent)    ``D_x n^2 B(Pe)``             not from column 1
 healing               ``D_x n B(v_x / D_x)``        column 1 only, to recovered
-down a row (airways)  ``D_y m^2 + c x m``           not from row m
-up a row              ``D_y m^2``                   not from row 1
+down a row (airways)  ``D_y m^2 B(-Pe_y)``          not from row m
+up a row              ``D_y m^2 B(Pe_y)``           not from row 1
 ====================  ============================  ===============================
 
 Entry from the incipient state is into column 1, spread uniformly over the rows
@@ -115,11 +116,6 @@ def extent_drift(y: float):
     return Param(EXTENT_DRIFT_EXTRAPUL) * (1.0 - y) + Param(EXTENT_DRIFT_AIRWAY) * y
 
 
-def positive_part(v):
-    """``max(v, 0)`` as a rate expression."""
-    return np.maximum(v, 0.0)
-
-
 # Keeps r / sinh(r) away from 0 / 0 at zero drift; B is then off by about BERNOULLI_EPS**2 / 6.
 BERNOULLI_EPS = 1e-4
 
@@ -133,6 +129,28 @@ def bernoulli(z):
     """
     r = np.sqrt((z / 2.0) ** 2 + BERNOULLI_EPS**2)
     return np.exp(-z / 2.0) * r / np.sinh(r)
+
+
+# Rate floor (per year) in ``scharfetter_gummel_pair``, standing in for 0 / 0 when there is neither
+# drift nor diffusion; and a diffusion floor so that zero diffusion gives tanh(inf), not 0 / 0.
+SG_RATE_EPS = 1e-10
+SG_DIFFUSION_TINY = 1e-30
+
+
+def scharfetter_gummel_pair(drift_rate, diffusion_rate):
+    """Scharfetter-Gummel rates with and against the drift, finite at zero diffusion.
+
+    With ``a = v / (2h)`` (half the drift rate ``v/h``) and ``b = D / h^2`` (the diffusion rate),
+    ``b B(-Pe) = a coth(a/b) + a`` and ``b B(Pe) = a coth(a/b) - a``, with ``Pe = 2a/b = v h / D``
+    (docs/active-tb-landscape.md, 4.4). Written this way the rates do not overflow for small ``D``,
+    and at ``D = 0`` they are the upwind rates with no diffusion (``v/h`` and 0 for ``v > 0``), the
+    fallback of section 7. ``|a|`` is replaced by ``sqrt(a^2 + eps^2)`` as in ``bernoulli``.
+    Returns ``(rate with the drift's positive direction, rate against it)``.
+    """
+    a = drift_rate / 2.0
+    r = np.sqrt(a**2 + SG_RATE_EPS**2)
+    s = r / np.tanh(r / (diffusion_rate + SG_DIFFUSION_TINY))
+    return s + a, s - a
 
 
 def add_active_course(
@@ -183,19 +201,26 @@ def add_active_course(
                 )
             )
     if rows > 1:
-        down = [Overwrite(d_y * rows**2 + pull * x * rows, where=extent[e]) for e, x in x_centre.items()]
-        m.add_flow(
-            TransitionFlow(
-                "focus_down", active, active, 0.0,
-                pairing=TraitChain(focus, consecutive(focus)), adjust=down,
+        # Scharfetter-Gummel on focus too, with focus drift v_y = c x constant down a column:
+        # down D_y m^2 B(-Pe_y), up D_y m^2 B(Pe_y), Pe_y = c x / (D_y m), in the form that is
+        # finite at D_y = 0
+        def by_column(which):
+            """One Overwrite per extent column: the down (0) or up (1) focus rate."""
+            return [
+                Overwrite(scharfetter_gummel_pair(pull * x * rows, d_y * rows**2)[which], where=extent[e])
+                for e, x in x_centre.items()
+            ]
+
+        for name, pairs, which in (
+            ("focus_down", consecutive(focus), 0),
+            ("focus_up", consecutive_rev(focus), 1),
+        ):
+            m.add_flow(
+                TransitionFlow(
+                    name, active, active, 0.0,
+                    pairing=TraitChain(focus, pairs), adjust=by_column(which),
+                )
             )
-        )
-        m.add_flow(
-            TransitionFlow(
-                "focus_up", active, active, d_y * rows**2,
-                pairing=TraitChain(focus, consecutive_rev(focus)),
-            )
-        )
     m.add_flow(
         TransitionFlow(
             "healing",

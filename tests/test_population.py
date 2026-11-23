@@ -35,8 +35,8 @@ def test_matches_notebook_and_conserves_population(population_model):
     pop = np.asarray(res["population"].values)
     np.testing.assert_allclose(pop, 10100.0, rtol=1e-9)  # births replace all deaths
     # Same structure as the population model of notebook 01 at bd2f213, cells 17-19 (257.87 measured there under the
-    # upwind scheme; 439.63 measured here after the Scharfetter-Gummel change)
-    assert float(res["prevalence_per_100k"].values[-1]) == pytest.approx(439.63, rel=1e-3)
+    # upwind scheme; 439.63 after the Scharfetter-Gummel change on extent; 458.90 with it on focus too)
+    assert float(res["prevalence_per_100k"].values[-1]) == pytest.approx(458.90, rel=1e-3)
 
 
 def test_flow_edges(population_model):

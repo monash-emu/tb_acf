@@ -1,12 +1,15 @@
-"""Regression tests: the code reproduces reference values recorded before the restructure.
+"""Regression tests: the code reproduces recorded reference values.
 
-``tests/golden/reference_values.json`` was written from commit bd2f213 (the last commit before the
-code was reorganised into the cohort stage and the sim stage). Every value here is a number the
-model or the calibration produced then; refactoring must leave them unchanged. If a deliberate
-model change moves them, regenerate the file and say so in the commit message.
+``tests/golden/reference_values.json`` was first written from commit bd2f213 (the last commit
+before the code was reorganised into the cohort stage and the sim stage), to show that the
+restructure changed no results. It has since been re-recorded from the current code by
+``tests/golden/make_reference_values.py`` after a deliberate model change: focus moves switched
+from upwind to Scharfetter-Gummel rates. Refactoring must leave the values unchanged. If a
+deliberate model change moves them, re-run that script and say so in the commit message.
 
 Names: some names changed after bd2f213 (``RENAMES``), so reference names are translated, and
-vectors laid out in alphabetical order of site names are reordered before comparing.
+vectors laid out in alphabetical order of site names are reordered before comparing. The
+re-recorded file uses the current names, for which both steps do nothing.
 
 Tolerances: deterministic model quantities (curves, likelihoods, gradients, equilibria) to
 ``RTOL``; the Newton optimiser and the Laplace covariance to looser ones, since a change in the

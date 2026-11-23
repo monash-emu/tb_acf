@@ -103,10 +103,25 @@ def test_first_flow_values_are_hand_computed_rates():
     assert np.allclose(first("extent_left"), np.tile(left, 3))
     assert np.allclose(first("healing"), 0.05 * 4 * bern(v / 0.05))
     assert np.allclose(first("tb_death"), right)
-    # Focus moves: D_y m^2 = 0.027; pull c * x * m at x = 1/8, 3/8, 5/8, 7/8
+    # Focus moves, also Scharfetter-Gummel: D_y m^2 = 0.027, focus drift c x at x = 1/8 ... 7/8,
+    # Pe_y = c x / (D_y m) with D_y m = 0.009
     x = (np.arange(4) + 0.5) / 4
-    assert np.allclose(first("focus_down"), np.tile(0.027 + 0.3 * x * 3, 2))
-    assert np.allclose(first("focus_up"), 0.027)
+    down = 0.027 * bern(-0.3 * x / 0.009)
+    up = 0.027 * bern(0.3 * x / 0.009)
+    assert np.allclose(down - up, 0.3 * x * 3)  # the drift is exact
+    assert np.allclose(first("focus_down"), np.tile(down, 2))
+    assert np.allclose(first("focus_up"), np.tile(up, 2))
+
+
+def test_focus_rates_at_zero_diffusion_are_the_upwind_limit():
+    """With D_y = 0 (the fallback of section 7) focus moves are pure drift: c x m down, 0 up."""
+    model, state, *_ = active_model(3, 4)
+    model.set_initial_population({state["active"]: 12.0})
+    run = model.compile().run({**PARAMS, "focus_diffusion": 0.0}, t0=0.0, t1=0.01, dt=0.01)
+    first = lambda name: np.asarray(run[name].values.data)[0]
+    x = (np.arange(4) + 0.5) / 4
+    assert np.allclose(first("focus_down"), np.tile(0.3 * x * 3, 2))
+    assert np.allclose(first("focus_up"), 0.0, atol=1e-9)
 
 
 def test_population_changes_only_by_tb_death():
