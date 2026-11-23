@@ -13,20 +13,20 @@ floating-point digit can grow along a trajectory.
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
 import jax
 import jax.numpy as jnp
-import nbformat
 import numpy as np
-import numpyro
 import pytest
 from numpyro.infer import MCMC, NUTS
 
 from summer4.epi.calibration import workflow as wf
 from tb_acf import multisetting as ms
+from tb_acf.cohort_stage.data import load_cohorts
+from tb_acf.cohort_stage.fit import hierarchical_model
+from tb_acf.cohort_stage.model import CohortLikelihood, build_cohort_model
 from tb_acf.inspect import flow_edge_label_pairs
 from tb_acf.population import FIXED_PARAMS, build_population_model, grid
 
@@ -44,47 +44,35 @@ def close(actual, expected, rtol=RTOL, atol=ATOL):
 
 @pytest.fixture(scope="module")
 def cohort():
-    """The cohort-stage namespace (temporary: notebook 01's cells, as tools/run_stage1.py runs them)."""
-    nb = nbformat.read(ROOT / "notebooks" / "01-TBModel.ipynb", as_version=4)
-    ns = {"display": print}
-    cwd = os.getcwd()
-    os.chdir(ROOT / "notebooks")
-    try:
-        for i in (1, 3, 5, 9, 11):
-            exec(compile(nb.cells[i].source, f"cell[{i}]", "exec"), ns)
-    finally:
-        os.chdir(cwd)
-    return ns
+    data = load_cohorts("positive")
+    return CohortLikelihood(build_cohort_model(*grid(6, 6)), data)
 
 
 def test_cohort_data(cohort):
     ref = REF["cohort_stage"]
-    assert [int(i) for i in cohort["cohort_ids"]] == ref["cohort_ids"]
-    assert int(cohort["observed_mask"].sum()) == ref["n_observations"]
-    close(np.where(cohort["observed_mask"], cohort["log_observed"], 0.0).sum(), ref["log_observed_masked_sum"])
+    data = cohort.data
+    assert [int(i) for i in data.cohort_ids] == ref["cohort_ids"]
+    assert data.n_observations == ref["n_observations"]
+    close(np.where(data.observed_mask, data.log_observed, 0.0).sum(), ref["log_observed_masked_sum"])
 
 
 def test_cohort_curves_and_start(cohort):
     ref = REF["cohort_stage"]
-    close(cohort["grid_log_curves"](), ref["grid_log_curves"])
-    close(cohort["cohort_curve"](0.08), ref["cohort_curve_0.08"])
-    close(cohort["open_cohort_start"]({**cohort["nh_fixed"], "extent_drift_high": 0.08}), ref["open_start_0.08"])
+    close(cohort.grid_log_curves(), ref["grid_log_curves"])
+    close(cohort.curve(0.08), ref["cohort_curve_0.08"])
+    close(cohort.model.smear_positive_start(cohort.model.params(0.08)), ref["open_start_0.08"])
 
 
 def test_cohort_loglik_and_gradient(cohort):
     for case in REF["cohort_stage"]["loglik"]:
-        f = lambda x: cohort["cohort_loglik"]({"v_high_mean": x[0], "v_high_between_sd": x[1], "cohort_sd": x[2]})
+        f = lambda x: cohort.loglik({"v_high_mean": x[0], "v_high_between_sd": x[1], "cohort_sd": x[2]})
         v, g = jax.value_and_grad(f)(jnp.asarray(case["point"]))
         close(v, case["value"])
         close(g, case["grad"], rtol=1e-7)
 
 
 def test_cohort_short_nuts(cohort):
-    def model():
-        p = cohort["sample_cohort_hyperparameters"]()
-        numpyro.factor("cohorts", cohort["cohort_loglik"](p))
-
-    mcmc = MCMC(NUTS(model), num_warmup=30, num_samples=30, num_chains=1, chain_method="sequential", progress_bar=False)
+    mcmc = MCMC(NUTS(hierarchical_model(cohort)), num_warmup=30, num_samples=30, num_chains=1, chain_method="sequential", progress_bar=False)
     mcmc.run(jax.random.PRNGKey(0))
     samples = mcmc.get_samples()
     for name, values in REF["cohort_stage"]["short_nuts_seed0_30x30"].items():
