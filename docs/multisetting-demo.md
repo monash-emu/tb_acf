@@ -7,7 +7,8 @@ meant to be publication ready. Every number here was measured on the Mac mini (4
 one CPU device each) and is written after the run that produced it.
 
 An illustrated overview of the workflow, the changes and the results is in
-[`multisetting-overview.html`](multisetting-overview.html).
+[`multisetting-overview.html`](multisetting-overview.html). The demo itself, run step by step with the
+`dev_eq` configuration, is [`notebooks/04-MultiSetting.ipynb`](../notebooks/04-MultiSetting.ipynb).
 
 Code: [`src/tb_acf/tb_acf/multisetting.py`](../src/tb_acf/tb_acf/multisetting.py) (designs,
 synthetic data, models) and [`tools/run_multisetting.py`](../tools/run_multisetting.py) (the
