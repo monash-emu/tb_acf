@@ -14,16 +14,16 @@ import numpy as np
 from summer4.epi.calibration import workflow as wf
 
 
-def laplace_summary(lm) -> dict:
-    C = lm.covariance
+def laplace_summary(laplace) -> dict:
+    C = laplace.covariance
     d = np.sqrt(np.diag(C))
     R = C / np.outer(d, d)
-    names = list(lm.element_names)
+    names = list(laplace.element_names)
     return {
-        "sd_unconstrained": dict(zip(names, map(float, lm.std))),
-        "eigenvalues": list(map(float, lm.eigenvalues)),
-        "condition_number": float(lm.eigenvalues.max() / lm.eigenvalues.min()),
-        "clipped": int(lm.clipped),
+        "sd_unconstrained": dict(zip(names, map(float, laplace.std))),
+        "eigenvalues": list(map(float, laplace.eigenvalues)),
+        "condition_number": float(laplace.eigenvalues.max() / laplace.eigenvalues.min()),
+        "clipped": int(laplace.clipped),
         "strong_correlations": [
             (names[a], names[b], float(R[a, b])) for a in range(len(d)) for b in range(a + 1, len(d)) if abs(R[a, b]) > 0.5
         ],
@@ -127,10 +127,10 @@ def newton_modes(post, cand, *, max_iter=30, tol=1e-4):
             f, g = (np.asarray(a) for a in fd.value_and_grad(x))
         ends.append(dict(x=x, log_density=float(f), iterations=it, converged=converged, hessian=H))
     best = max(ends, key=lambda e: e["log_density"] if np.isfinite(e["log_density"]) else -np.inf)
-    lm = laplace_from_hessian(fd, best["x"], best["hessian"])
+    laplace = laplace_from_hessian(fd, best["x"], best["hessian"])
     z = {s: np.stack([np.asarray(fd.unravel(e["x"])[s]) for e in ends]) for s in fd.sites}
     starts = wf.Candidates.from_z(post, z)
-    return ends, lm, starts
+    return ends, laplace, starts
 
 
 def pipeline_to_mode(post, hess_post, m_design=256, n_starts=16, max_steps=1000, seed=0):
@@ -146,7 +146,7 @@ def pipeline_to_mode(post, hess_post, m_design=256, n_starts=16, max_steps=1000,
     gfin = np.all(np.stack([np.all(np.isfinite(np.asarray(v)).reshape(m_design, -1), axis=1) for v in grads.values()]), axis=0)
     run = wf.optimize(post, design.best(n_starts), max_steps=max_steps, seed=seed)
     ends = run.candidates.to_frame()
-    lm = wf.laplace_metric(hess_post, run.candidates)
+    laplace = wf.laplace_metric(hess_post, run.candidates)
     best = {k: float(np.asarray(v)) for k, v in run.best_params.items()}
     ld = ends["log_density"].to_numpy(float)
     summary = {
@@ -159,7 +159,7 @@ def pipeline_to_mode(post, hess_post, m_design=256, n_starts=16, max_steps=1000,
         "end_log_density_range": [float(np.nanmin(ld)), float(np.nanmax(ld))],
         "starts_within_0.1_of_best": int((ld > np.nanmax(ld) - 0.1).sum()),
         "map": best,
-        "laplace": laplace_summary(lm),
+        "laplace": laplace_summary(laplace),
         "seconds": time.time() - t0,
     }
-    return summary, run, lm, ends
+    return summary, run, laplace, ends

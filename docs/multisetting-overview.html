@@ -180,9 +180,9 @@ Stage 2 calibrates the settings jointly, with Stage 1's answer as the prior on h
       <p class="flow-head">Stage 1: historical cohorts</p>
       <div class="step">41 smear-positive untreated cohorts, 177 observations</div>
       <div class="arrow" aria-hidden="true">↓</div>
-      <div class="step">Hierarchical cohort model <span class="where">notebook 01, tools/run_stage1.py</span></div>
+      <div class="step">Hierarchical cohort model <span class="where">notebook 01, tools/run_cohort_stage.py</span></div>
       <div class="arrow" aria-hidden="true">↓</div>
-      <div class="step">Posterior of <code>v_high_mean</code>, <code>v_high_between_sd</code> <span class="where">Stage1Summary → priors</span></div>
+      <div class="step">Posterior of <code>airway_drift_mean</code>, <code>airway_drift_between_sd</code> <span class="where">CohortStageSummary → priors</span></div>
     </div>
     <div class="flow-col">
       <p class="flow-head">Stage 2: settings</p>
@@ -208,30 +208,30 @@ Stage 2 calibrates the settings jointly, with Stage 1's answer as the prior on h
 
 <h3>Stage 1</h3>
 <p>The hierarchical cohort model in <code>notebooks/01-TBModel.ipynb</code> fits each cohort's
-<code>extent_drift_high</code> (the drift towards far-advanced disease at the top of the pulmonary-focus axis)
-as a draw from a population distribution. <code>tools/run_stage1.py</code> runs the notebook's own cells and saves
-the posterior to <code>results/stage1/sg_1000x2500</code>: 1000 warm-up and 2500 draws × 4 chains, 29 s, no divergences,
-max R-hat 1.0005. It gives <code>v_high_mean</code> 0.0743 ± 0.0229 and a between-cohort SD with median 0.138.</p>
+<code>extent_drift_airway</code> (the drift towards far-advanced disease at the top of the pulmonary-focus axis)
+as a draw from a population distribution. <code>tools/run_cohort_stage.py</code> runs the notebook's own cells and saves
+the posterior to <code>results/cohort_stage/sg_1000x2500</code>: 1000 warm-up and 2500 draws × 4 chains, 29 s, no divergences,
+max R-hat 1.0005. It gives <code>airway_drift_mean</code> 0.0743 ± 0.0229 and a between-cohort SD with median 0.138.</p>
 
 <h3>Stage 2</h3>
-<p>Each setting is one population with its own <code>contact_rate</code> and <code>extent_drift_high</code>, its own time
+<p>Each setting is one population with its own <code>contact_rate</code> and <code>extent_drift_airway</code>, its own time
 window and its own targets, so each has its own model build and its own <code>BayesianModel</code>. There's no
 vmap across settings, because real settings will differ in period and data. The joint model samples:</p>
 <ul>
-  <li><code>v_high_mean</code> and <code>v_high_between_sd</code>, with Stage 1's posterior summarised as Normal and log-Normal priors;</li>
-  <li>per setting, <code>contact_rate_s</code> (log-Normal, median 60) and a non-centred offset <code>v_high_z_s ~ N(0, 1)</code>, with
-  <code>extent_drift_high_s = v_high_mean + v_high_between_sd × v_high_z_s</code>.</li>
+  <li><code>airway_drift_mean</code> and <code>airway_drift_between_sd</code>, with Stage 1's posterior summarised as Normal and log-Normal priors;</li>
+  <li>per setting, <code>contact_rate_s</code> (log-Normal, median 60) and a non-centred offset <code>airway_drift_z_s ~ N(0, 1)</code>, with
+  <code>extent_drift_airway_s = airway_drift_mean + airway_drift_between_sd × airway_drift_z_s</code>.</li>
 </ul>
 
 <h3>Running it</h3>
-<pre><code>pixi run python tools/run_stage1.py --warmup 1000 --samples 2500 --chains 4 --out results/stage1/sg_1000x2500
-pixi run python tools/run_multisetting.py all --config dev                 # seed start, about 6 min
-pixi run python tools/run_multisetting.py all --config dev_eq              # equilibrium start, about 3 min
-pixi run python tools/run_multisetting.py all --config dev_eq --init dev_eq   # reuse the saved mode
-pixi run python tools/run_multisetting.py all --config dev --set grid=4 nuts.target_accept_prob=0.95 --out try1</code></pre>
+<pre><code>pixi run python tools/run_cohort_stage.py --warmup 1000 --samples 2500 --chains 4 --out results/cohort_stage/sg_1000x2500
+pixi run python tools/run_sim_stage.py all --config dev                 # seed start, about 6 min
+pixi run python tools/run_sim_stage.py all --config dev_eq              # equilibrium start, about 3 min
+pixi run python tools/run_sim_stage.py all --config dev_eq --init dev_eq   # reuse the saved mode
+pixi run python tools/run_sim_stage.py all --config dev --set grid=4 nuts.target_accept_prob=0.95 --out try1</code></pre>
 <p>On the shared machine every run goes through the queue: <code>devq build -- pixi run python …</code>. Each run writes
 <code>summary.csv</code>, <code>recovery.csv</code>, <code>posterior.nc</code>, <code>posterior_runs_quantiles.csv</code> and
-<code>fit.json</code> (configuration, seconds per phase, mode, sampler statistics) to <code>results/multisetting/&lt;name&gt;/</code>.</p>
+<code>fit.json</code> (configuration, seconds per phase, mode, sampler statistics) to <code>results/sim_stage/&lt;name&gt;/</code>.</p>
 
 <div class="tablebox"><table>
   <thead><tr><th></th><th>dev</th><th>dev_eq</th><th>report</th></tr></thead>
@@ -252,7 +252,7 @@ pixi run python tools/run_multisetting.py all --config dev --set grid=4 nuts.tar
 <p>The three settings are synthetic. Their parameters were picked so the demo exercises the parts of the
 method that matter, not to mimic any real place.</p>
 <ul>
-  <li><strong>Natural history from Stage 1.</strong> Each setting's true <code>extent_drift_high</code> sits near the
+  <li><strong>Natural history from Stage 1.</strong> Each setting's true <code>extent_drift_airway</code> sits near the
   15th, 50th and 85th percentile of a new cohort under the Stage 1 posterior (about Normal(0.074, 0.144)),
   so the settings span the plausible range.</li>
   <li><strong>Transmission set for a realistic burden.</strong> Contact rates were chosen so true prevalence is about
@@ -292,7 +292,7 @@ observation, and its data are simulated that way. The designs are the same; the 
         differences disagreed with autodiff gradients by up to 135. The new rates are smooth, keep the drift exact and give
         a single row's death probability exactly σ(v/D) at any grid size; the worst gradient gap is now 0.01.</td></tr>
     <tr><td>Stage 1 re-fitted under the new rates</td>
-        <td>The settings' prior has to come from the same model. <code>v_high_mean</code> moved from 0.0788 to 0.0743.</td></tr>
+        <td>The settings' prior has to come from the same model. <code>airway_drift_mean</code> moved from 0.0788 to 0.0743.</td></tr>
     <tr><td>Designs re-tuned</td><td>The same contact rates now gave 700–1550 per 100k; they were lowered to 50, 40 and 38.</td></tr>
     <tr><td>Population model as a function (<code>population.py</code>), multi-setting helpers (<code>multisetting.py</code>)</td>
         <td>Each setting needs its own build; the notebook's model had to be importable and tested.</td></tr>
@@ -421,7 +421,7 @@ misleading data. The long fit (stop at R-hat 1.01, ESS 400):</p>
   <li><strong>Geometry.</strong> Contact rate and drift trade off strongly within each setting (correlation about −0.92 in the joint model), and the
   joint posterior's condition number is about 1e4. The dense metric started from the Laplace approximation handles this; the identity metric ran to
   maximum tree depth.</li>
-  <li><strong>Pooling.</strong> The hyperparameters barely move from the Stage 1 prior (<code>v_high_mean</code> median 0.068 against 0.074): three settings
+  <li><strong>Pooling.</strong> The hyperparameters barely move from the Stage 1 prior (<code>airway_drift_mean</code> median 0.068 against 0.074): three settings
   add little to 41 cohorts. C's drift shrinks only slightly towards the mean, since two other settings say little about the between-setting spread.</li>
   <li><strong>Posterior runs</strong> reproduce the observations, including C's: prevalence median 599 against an observed 590 (true 435).</li>
 </ul>
@@ -443,7 +443,7 @@ misleading data. The long fit (stop at R-hat 1.01, ESS 400):</p>
 
 <footer>
   Details and every measurement: <code>docs/multisetting-demo.md</code>. The demo run step by step, with plots: <code>notebooks/04-MultiSetting.ipynb</code>. Code: <code>src/tb_acf/tb_acf/multisetting.py</code>,
-  <code>tools/run_multisetting.py</code>, <code>tools/run_stage1.py</code>.
+  <code>tools/run_sim_stage.py</code>, <code>tools/run_cohort_stage.py</code>.
 </footer>
 </main>
 </div>

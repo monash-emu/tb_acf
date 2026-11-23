@@ -16,19 +16,19 @@ from tb_acf import (
 )
 from tb_acf.active_course import (
     EXTENT_DIFFUSION,
-    EXTENT_DRIFT_HIGH,
-    EXTENT_DRIFT_LOW,
+    EXTENT_DRIFT_AIRWAY,
+    EXTENT_DRIFT_EXTRAPUL,
     FOCUS_DIFFUSION,
-    FOCUS_PULL,
+    AIRWAY_PULL,
 )
 from tb_acf.inspect import flow_edge_label_pairs
 
 PARAMS = {
-    EXTENT_DRIFT_LOW: -0.15,
-    EXTENT_DRIFT_HIGH: 0.45,
+    EXTENT_DRIFT_EXTRAPUL: -0.15,
+    EXTENT_DRIFT_AIRWAY: 0.45,
     EXTENT_DIFFUSION: 0.05,
     FOCUS_DIFFUSION: 0.003,
-    FOCUS_PULL: 0.3,
+    AIRWAY_PULL: 0.3,
 }
 
 
@@ -40,10 +40,10 @@ def grid(m, n):
 
 def active_model(m, n):
     focus, extent = grid(m, n)
-    stage = Property("stage", ["active", "recovered"])
-    model = FlowModel(stratify_active(stage, focus, extent))
-    add_active_course(model, stage, focus, extent)
-    return model, stage, focus, extent
+    state = Property("state", ["active", "recovered"])
+    model = FlowModel(stratify_active(state, focus, extent))
+    add_active_course(model, state, focus, extent)
+    return model, state, focus, extent
 
 
 def cell(label):
@@ -56,9 +56,9 @@ def cell(label):
 def test_population_and_cohort_share_active_grid():
     focus, extent = grid(3, 3)
     population = Property(
-        "stage", ["mtb_naive", "incipient", "contained", "cleared", "active", "recovered"]
+        "state", ["mtb_naive", "incipient", "contained", "cleared", "active", "recovered"]
     )
-    cohort = Property("stage", ["active", "recovered"])
+    cohort = Property("state", ["active", "recovered"])
     labels = lambda s: [lab for lab in stratify_active(s, focus, extent).labels() if "active" in lab]
     assert len(labels(population)) == 9
     assert labels(population) == labels(cohort)
@@ -81,14 +81,14 @@ def test_flow_edges_move_one_cell_along_one_axis():
             (r0, c0), (r1, c1) = cell(src), cell(dest)
             assert (r1 - r0, c1 - c0) == (d_row, d_col), (name, src, dest)
     assert [cell(s) for s, d in flow_edge_label_pairs(compiled, "healing")] == [(1, 1), (2, 1), (3, 1)]
-    assert {d for _, d in flow_edge_label_pairs(compiled, "healing")} == {"stage=recovered"}
+    assert {d for _, d in flow_edge_label_pairs(compiled, "healing")} == {"state=recovered"}
     assert [cell(s) for s, d in flow_edge_label_pairs(compiled, "tb_death")] == [(1, 4), (2, 4), (3, 4)]
 
 
 def test_first_flow_values_are_hand_computed_rates():
     """One person per cell, so each edge's flow equals its rate (3 rows x 4 columns)."""
-    model, stage, *_ = active_model(3, 4)
-    model.set_initial_population({stage["active"]: 12.0})
+    model, state, *_ = active_model(3, 4)
+    model.set_initial_population({state["active"]: 12.0})
     run = model.compile().run(PARAMS, t0=0.0, t1=0.01, dt=0.01)
     first = lambda name: np.asarray(run[name].values.data)[0]
     # Rows at y = 1/6, 1/2, 5/6 have extent drift -0.05, 0.15, 0.35; D_x n^2 = 0.05 * 16 = 0.8
@@ -110,8 +110,8 @@ def test_first_flow_values_are_hand_computed_rates():
 
 
 def test_population_changes_only_by_tb_death():
-    model, stage, focus, extent = active_model(4, 5)
-    model.set_initial_population(point_start(stage, focus, extent, x0=0.4, y0=0.6))
+    model, state, focus, extent = active_model(4, 5)
+    model.set_initial_population(point_start(state, focus, extent, x0=0.4, y0=0.6))
     outputs = OutputSet()
     outputs["total"] = Compartments().sum_by()
     outputs["cum_tb_deaths"] = FlowMass("tb_death").sum_by().cumulative_integral()
@@ -133,15 +133,15 @@ def test_single_row_fate_matches_peclet_formula(v, d):
     A fine extent grid is stiff (rates scale with n^2), so this uses an implicit solver;
     the default explicit one runs out of steps.
     """
-    model, stage, focus, extent = active_model(1, 48)
-    model.set_initial_population({stage["active"] & extent["1"]: 1.0})
-    params = {**PARAMS, EXTENT_DRIFT_LOW: v, EXTENT_DRIFT_HIGH: v, EXTENT_DIFFUSION: d}
+    model, state, focus, extent = active_model(1, 48)
+    model.set_initial_population({state["active"] & extent["1"]: 1.0})
+    params = {**PARAMS, EXTENT_DRIFT_EXTRAPUL: v, EXTENT_DRIFT_AIRWAY: v, EXTENT_DIFFUSION: d}
     run = model.compile().run(
         params, t0=0.0, t1=80.0, dt=1.0, solver=diffrax.Kvaerno5(), rtol=1e-6, atol=1e-9
     )
     assert run.solver.ok
     left = float(np.asarray(run["compartments"].sum_by().values)[-1])
-    recovered = float(np.asarray(run["compartments"].select(stage["recovered"]).sum_by().values)[-1])
+    recovered = float(np.asarray(run["compartments"].select(state["recovered"]).sum_by().values)[-1])
     assert left - recovered < 1e-4  # everyone has healed or died
     assert abs((1.0 - left) - p_death_formula(v / d)) < 0.005
 
@@ -150,8 +150,8 @@ def test_cohort_curve_barely_depends_on_grid_size():
     """Cumulative TB deaths from the same starting point on 6 x 6 and 12 x 12 grids."""
     curves = []
     for k in (6, 12):
-        model, stage, focus, extent = active_model(k, k)
-        model.set_initial_population(point_start(stage, focus, extent, x0=0.5, y0=0.75))
+        model, state, focus, extent = active_model(k, k)
+        model.set_initial_population(point_start(state, focus, extent, x0=0.5, y0=0.75))
         run = model.compile().run(PARAMS, t0=0.0, t1=10.0, dt=1.0)
         curves.append(1.0 - np.asarray(run["compartments"].sum_by().values))
     # Measured 0.058 (0.046 under the earlier upwind scheme); it halves with each doubling
@@ -160,12 +160,12 @@ def test_cohort_curve_barely_depends_on_grid_size():
 
 def test_point_start_and_entry_split():
     focus, extent = grid(4, 6)
-    stage = Property("stage", ["active", "recovered"])
-    start = point_start(stage, focus, extent, x0=0.5, y0=0.625, total=2.0)
+    state = Property("state", ["active", "recovered"])
+    start = point_start(state, focus, extent, x0=0.5, y0=0.625, total=2.0)
     assert abs(sum(start.values()) - 2.0) < 1e-12
     # y0 = 0.625 is the centre of row 3 of 4; x0 = 0.5 is halfway between columns 3 and 4 of 6
     assert sorted(start.values()) == [1.0, 1.0]
-    corner = point_start(stage, focus, extent, x0=0.0, y0=1.0)
+    corner = point_start(state, focus, extent, x0=0.0, y0=1.0)
     assert list(corner.values()) == [1.0]  # clamped to the outermost centre
     split = uniform_focus_split(focus)[focus.name]
     assert set(split) == set(focus.traits) and abs(sum(split.values()) - 1.0) < 1e-12
@@ -182,39 +182,39 @@ def test_focus_band_weights_count_straddling_rows_in_proportion():
 
 def cohort_model(k):
     """k x k cohort model with background death, as in the notebook."""
-    model, stage, focus, extent = active_model(k, k)
-    model.add_flow(ExitFlow("death", stage.present(), Param("mu")))
-    return model.compile(), stage, focus, extent
+    model, state, focus, extent = active_model(k, k)
+    model.add_flow(ExitFlow("death", state.present(), Param("background_mortality_rate")))
+    return model.compile(), state, focus, extent
 
 
 def test_occupancy_start_matches_time_integral_of_an_entry_cohort():
     """(-Q)^-1 e equals the person-time an entry cohort spends in each cell, by row."""
-    params = {**PARAMS, "mu": 1.0 / 70.0}
-    compiled, stage, focus, extent = cohort_model(4)
-    y0 = np.asarray(occupancy_start(compiled, params, stage, focus, extent, 0.0, 1.0))
+    params = {**PARAMS, "background_mortality_rate": 1.0 / 70.0}
+    compiled, state, focus, extent = cohort_model(4)
+    y0 = np.asarray(occupancy_start(compiled, params, state, focus, extent, 0.0, 1.0))
     assert abs(y0.sum() - 1.0) < 1e-9 and y0.min() >= 0.0
 
     start = np.zeros(compiled.pmap.size)
-    start[compiled.pmap.select(stage["active"] & extent["1"])] = 0.25
+    start[compiled.pmap.select(state["active"] & extent["1"])] = 0.25
     outputs = OutputSet()
-    outputs["by_focus"] = Compartments(where=stage["active"]).sum_by(focus)
+    outputs["by_focus"] = Compartments(where=state["active"]).sum_by(focus)
     run = compiled.run(params, start, save=outputs.plan(), t0=0.0, t1=500.0, dt=0.05)
     rows = outputs.evaluate(run, params)["by_focus"].to_pandas().to_numpy()
     person_time = (rows[:-1] + rows[1:]).sum(0) * 0.025
-    by_row = [y0[compiled.pmap.select(stage["active"] & focus[f])].sum() for f in focus.traits]
+    by_row = [y0[compiled.pmap.select(state["active"] & focus[f])].sum() for f in focus.traits]
     assert np.allclose(by_row, person_time / person_time.sum(), atol=1e-4)
 
 
 def test_occupancy_start_excludes_rows_outside_the_band_and_is_grid_stable():
-    params = {**PARAMS, "mu": 1.0 / 70.0}
+    params = {**PARAMS, "background_mortality_rate": 1.0 / 70.0}
     mean_extent = []
     for k in (5, 10):
-        compiled, stage, focus, extent = cohort_model(k)
-        y0 = np.asarray(occupancy_start(compiled, params, stage, focus, extent, 0.6, 1.0))
+        compiled, state, focus, extent = cohort_model(k)
+        y0 = np.asarray(occupancy_start(compiled, params, state, focus, extent, 0.6, 1.0))
         below = [f for f, y in zip(focus.traits, np.arange(k) / k) if y + 1.0 / k <= 0.6]
         for f in below:
-            assert y0[compiled.pmap.select(stage["active"] & focus[f])].sum() == 0.0
-        assert y0[compiled.pmap.select(stage["recovered"])].sum() == 0.0
+            assert y0[compiled.pmap.select(state["active"] & focus[f])].sum() == 0.0
+        assert y0[compiled.pmap.select(state["recovered"])].sum() == 0.0
         x = np.array([(int(e) - 0.5) / k for e in compiled.pmap.to_frame()["extent"].fill_null("0")])
         mean_extent.append(float((y0 * x).sum()))  # mean extent at the start
     assert abs(mean_extent[0] - mean_extent[1]) < 0.03

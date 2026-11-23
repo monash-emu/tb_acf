@@ -1,7 +1,7 @@
 """What a setting is: its own model build, time window, targets and observations.
 
 Each setting is one population with its own transmission (``contact_rate``) and its own
-natural history (``extent_drift_high``). Like real settings, they differ in time window and
+natural history (``extent_drift_airway``). Like real settings, they differ in time window and
 in which data they have, so each gets its own model build and its own ``BayesianModel``:
 there is no batching across settings. Targets are survey-style quantities, all fitted on
 the log scale (relative survey error).
@@ -43,7 +43,7 @@ EQUILIBRIUM_LEAD = 1.0  # years at equilibrium before the first observation
 
 
 # Prior for each setting's contact rate: wide on the log scale, median 60, 95% about 18-200.
-# (Notebook 01's Uniform(5, 80) truncated the posterior when extent_drift_high is low.)
+# (Notebook 01's Uniform(5, 80) truncated the posterior when extent_drift_airway is low.)
 CONTACT_PRIOR = dict(loc=float(np.log(60.0)), scale=0.6)
 
 
@@ -57,7 +57,7 @@ class TargetSpec:
 @dataclass(frozen=True)
 class SettingDesign:
     name: str
-    truth: dict  # contact_rate, extent_drift_high
+    truth: dict  # contact_rate, extent_drift_airway
     t1: float  # end of the setting's time window (seed start: all start at 0 from the same seed)
     targets: tuple[TargetSpec, ...]
     seed: int  # for the observation noise
@@ -67,7 +67,7 @@ class SettingDesign:
 @dataclass
 class Setting:
     design: SettingDesign
-    pm: PopulationModel
+    population_model: PopulationModel
     observations: pd.DataFrame
     targets: TargetSet
     run_kwargs: dict = field(default_factory=dict)
@@ -83,17 +83,17 @@ def window_start(design: SettingDesign) -> float:
     return min(t for spec in design.targets for t in spec.times) - EQUILIBRIUM_LEAD
 
 
-def simulate(pm: PopulationModel, params: dict, run_kwargs: dict, start: str = "seed", check: bool = True):
+def simulate(population_model: PopulationModel, params: dict, run_kwargs: dict, start: str = "seed", check: bool = True):
     """Run one setting at ``params`` (merged into FIXED_PARAMS) and evaluate its outputs.
 
     ``check=False`` skips the host-side solver check, so it can be traced (jit, vmap).
     """
     p = {**FIXED_PARAMS, **params}
-    y0 = _equilibrium_state_jit(pm.compiled, p, EQUILIBRIUM_ITERATIONS) if start == "equilibrium" else None
-    run = pm.compiled.run(p, y0, save=pm.outputs.plan(), **run_kwargs)
+    y0 = _equilibrium_state_jit(population_model.compiled, p, EQUILIBRIUM_ITERATIONS) if start == "equilibrium" else None
+    run = population_model.compiled.run(p, y0, save=population_model.outputs.plan(), **run_kwargs)
     if check and not bool(run.solver.ok):
         raise RuntimeError(f"solve failed at {params}")
-    return pm.outputs.evaluate(run, p)
+    return population_model.outputs.evaluate(run, p)
 
 
 def run_kwargs_for(design: SettingDesign, start: str) -> dict:
@@ -109,9 +109,9 @@ def build_setting(design: SettingDesign, focus: Property, extent: Property, star
     ``start`` is ``"seed"`` or ``"equilibrium"`` (see the module docstring); the observations
     are simulated with the same start the model is fitted with.
     """
-    pm = build_population_model(focus, extent)
+    population_model = build_population_model(focus, extent)
     run_kwargs = run_kwargs_for(design, start)
-    res = simulate(pm, design.truth, run_kwargs, start)
+    res = simulate(population_model, design.truth, run_kwargs, start)
     rng = np.random.default_rng(design.seed)
     rows, targets = [], []
     for spec in design.targets:
@@ -122,11 +122,11 @@ def build_setting(design: SettingDesign, focus: Property, extent: Property, star
                  for t, v, o in zip(times, true, obs)]
         targets.append(Target(f"log_{spec.output}", times=times, values=np.log(obs),
                               likelihood=NormalLikelihood(spec.log_sd, "sum")))
-    return Setting(design, pm, pd.DataFrame(rows), TargetSet(tuple(targets)), run_kwargs, start)
+    return Setting(design, population_model, pd.DataFrame(rows), TargetSet(tuple(targets)), run_kwargs, start)
 
 
-def setting_model(setting: Setting, v_high_prior: NormalPrior, outputs=None, solver=None) -> BayesianModel:
-    """Single-setting BayesianModel: contact_rate and extent_drift_high free.
+def setting_model(setting: Setting, airway_drift_prior: NormalPrior, outputs=None, solver=None) -> BayesianModel:
+    """Single-setting BayesianModel: contact_rate and extent_drift_airway free.
 
     ``outputs`` restricts the targets to those outputs (default: all of the setting's).
     ``solver`` replaces the default solver, e.g. :func:`hessian_solver` for a Laplace metric.
@@ -134,8 +134,8 @@ def setting_model(setting: Setting, v_high_prior: NormalPrior, outputs=None, sol
     targets = setting.targets
     if outputs is not None:
         targets = TargetSet(tuple(t for t in targets.targets if t.key.removeprefix("log_") in outputs))
-    priors = [LogNormal("contact_rate", **CONTACT_PRIOR), v_high_prior]
-    fixed = {**FIXED_PARAMS, "contact_rate": 60.0, "extent_drift_high": 0.08}
+    priors = [LogNormal("contact_rate", **CONTACT_PRIOR), airway_drift_prior]
+    fixed = {**FIXED_PARAMS, "contact_rate": 60.0, "extent_drift_airway": 0.08}
     run_kwargs = setting.run_kwargs if solver is None else {**setting.run_kwargs, "solver": solver}
     cls = EquilibriumStartModel if setting.start == "equilibrium" else BayesianModel
-    return cls(setting.pm.compiled, fixed, priors, targets, outputs=setting.pm.outputs, run_kwargs=run_kwargs)
+    return cls(setting.population_model.compiled, fixed, priors, targets, outputs=setting.population_model.outputs, run_kwargs=run_kwargs)

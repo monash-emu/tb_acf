@@ -15,14 +15,14 @@ import numpy as np, jax
 from summer4.epi.calibration import workflow as wf
 
 grid = int(sys.argv[1]); mode_dir = sys.argv[2]; nws = [int(a) for a in sys.argv[3:]] or [150]
-s1, settings = setup(grid)
-post, models = joint_posterior(s1, settings)
+cohort_stage_summary, settings = setup(grid)
+post, models = joint_posterior(cohort_stage_summary, settings)
 best = wf.Candidates.load(RESULTS_DIR / mode_dir / "mode.npz")
-fd = FlatDensity(post, best); x0 = fd.row(best, 0); lm = laplace_from_hessian(fd, x0, fd.hessian(x0))
+fd = FlatDensity(post, best); x0 = fd.row(best, 0); laplace = laplace_from_hessian(fd, x0, fd.hessian(x0))
 cfg = CONFIGS["dev"]
 for nw in nws:
-    setting = wf.NutsSetting("dev", cfg.nuts, laplace=True, num_warmup=nw)
-    make = setting.make_mcmc(post.numpyro_model(), num_samples=25, num_chains=4, chain_method=CHAIN_METHOD, metric=lm)
+    nuts_setting = wf.NutsSetting("dev", cfg.nuts, laplace=True, num_warmup=nw)
+    make = nuts_setting.make_mcmc(post.numpyro_model(), num_samples=25, num_chains=4, chain_method=CHAIN_METHOD, metric=laplace)
     mcmc = make(nw)
     t = time.time()
     mcmc.warmup(jax.random.PRNGKey(0), collect_warmup=True, init_params=best.init_params(4, seed=0),

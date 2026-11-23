@@ -1,4 +1,4 @@
-"""The sim-stage calibration pipeline, end to end (``tools/run_multisetting.py all``).
+"""The sim-stage calibration pipeline, end to end (``tools/run_sim_stage.py all``).
 
 lhs -> Newton (or Adam) -> Laplace metric -> NUTS warm-up -> sample until R-hat and ESS pass
 -> recovery against the synthetic truth -> posterior runs.
@@ -22,7 +22,7 @@ from tb_acf.sim_stage.demo import ROOT, recovery_tables, setup
 from tb_acf.sim_stage.joint import hessian_twin, joint_posterior
 from tb_acf.sim_stage.posterior_runs import posterior_runs
 
-RESULTS_DIR = ROOT / "results" / "multisetting"
+RESULTS_DIR = ROOT / "results" / "sim_stage"
 
 
 def run_joint_calibration(cfg: Config, out: Path, *, seed: int = 0, init: str | None = None,
@@ -47,8 +47,8 @@ def run_joint_calibration(cfg: Config, out: Path, *, seed: int = 0, init: str | 
         log(f"[{name}] {times[name]} s")
         t = time.time()
 
-    s1, settings = setup(cfg.grid, cfg.start)
-    post, models = joint_posterior(s1, settings, likelihood=cfg.likelihood)
+    cohort_stage_summary, settings = setup(cfg.grid, cfg.start)
+    post, models = joint_posterior(cohort_stage_summary, settings, likelihood=cfg.likelihood)
     phase("setup")
     init = None
     if init and cfg.optimizer == "newton":
@@ -65,7 +65,7 @@ def run_joint_calibration(cfg: Config, out: Path, *, seed: int = 0, init: str | 
         starts_in = design.best(cfg.n_starts)
     phase("lhs+evaluate")
     if cfg.optimizer == "newton":
-        ends, lm, starts = newton_modes(post, starts_in, max_iter=cfg.opt_max_steps)
+        ends, laplace, starts = newton_modes(post, starts_in, max_iter=cfg.opt_max_steps)
         ld = np.array([e["log_density"] for e in ends])
         converged = sum(e["converged"] for e in ends)
         iterations = [e["iterations"] for e in ends]
@@ -77,27 +77,27 @@ def run_joint_calibration(cfg: Config, out: Path, *, seed: int = 0, init: str | 
         converged, iterations = int(np.asarray(run.converged).sum()), None
         best = run.candidates.best(1)
         phase("optimize")
-        lm = (fd_laplace_metric(post, run.candidates) if cfg.laplace == "fd"
-              else wf.laplace_metric(hessian_twin(s1, settings), run.candidates))
+        laplace = (fd_laplace_metric(post, run.candidates) if cfg.laplace == "fd"
+              else wf.laplace_metric(hessian_twin(cohort_stage_summary, settings), run.candidates))
     best.save(out / "mode.npz")  # for --init on a later run (load() needs the .npz in the name)
     phase("laplace")
 
-    setting = wf.NutsSetting(cfg.name, cfg.nuts, laplace=True, num_warmup=cfg.num_warmup)
-    make = setting.make_mcmc(post.numpyro_model(), num_samples=cfg.chunk, num_chains=CHAINS,
-                             chain_method=CHAIN_METHOD, metric=lm)
+    nuts_setting = wf.NutsSetting(cfg.name, cfg.nuts, laplace=True, num_warmup=cfg.num_warmup)
+    make = nuts_setting.make_mcmc(post.numpyro_model(), num_samples=cfg.chunk, num_chains=CHAINS,
+                             chain_method=CHAIN_METHOD, metric=laplace)
     warm = wf.warmup_until(make, cfg.num_warmup, wf.WarmupRule(), carry_metric=True, seed=seed,
                            max_warmup=cfg.max_warmup if cfg.grow_warmup else cfg.num_warmup,
                            warn=cfg.grow_warmup, init_params=best.init_params(CHAINS, seed=seed))
     phase("warmup")
     stop = wf.StopRule(rhat=cfg.rhat, ess=cfg.ess, max_samples=cfg.max_samples, per_element=True)
-    mrun = wf.sample_until(warm.mcmc, stop, seed=seed, extra_fields=("num_steps", "accept_prob"))
+    mcmc_run = wf.sample_until(warm.mcmc, stop, seed=seed, extra_fields=("num_steps", "accept_prob"))
     phase("sampling")
 
-    stats, summ = mcmc_stats(mrun, warm, times["warmup"], times["sampling"])
-    save_idata(mrun.idata, out)
+    stats, summ = mcmc_stats(mcmc_run, warm, times["warmup"], times["sampling"])
+    save_idata(mcmc_run.idata, out)
     summ.to_csv(out / "summary.csv")
-    p = mrun.idata["posterior"]
-    rec_df, hyper = recovery_tables(p, s1, settings)
+    p = mcmc_run.idata["posterior"]
+    rec_df, hyper = recovery_tables(p, cohort_stage_summary, settings)
     rec_df.to_csv(out / "recovery.csv", index=False)
     phase("summaries")
     if cfg.n_runs:
@@ -107,7 +107,7 @@ def run_joint_calibration(cfg: Config, out: Path, *, seed: int = 0, init: str | 
     mode = {"converged": int(converged), "starts": cfg.n_starts, "iterations": iterations,
             "end_log_density_range": [float(np.nanmin(ld)), float(np.nanmax(ld))],
             "starts_within_0.1_of_best": int((ld > np.nanmax(ld) - 0.1).sum()),
-            "laplace": laplace_summary(lm)}
+            "laplace": laplace_summary(laplace)}
     result = {"config": asdict(cfg), "seconds": times, "total_seconds": round(sum(times.values()), 1),
               "mode": mode, "mcmc": stats, "hyperparameters": hyper}
     (out / "fit.json").write_text(json.dumps(result, indent=2, default=str))

@@ -526,11 +526,11 @@ population models.
 
 | Symbol | Parameter name |
 |---|---|
-| $v_\text{low}$ | `extent_drift_low` |
-| $v_\text{high}$ | `extent_drift_high` |
+| $v_\text{low}$ | `extent_drift_extrapul` |
+| $v_\text{high}$ | `extent_drift_airway` |
 | $D_x$ | `extent_diffusion` |
 | $D_y$ | `focus_diffusion` |
-| $c$ | `focus_pull` |
+| $c$ | `airway_pull` |
 
 Flows are `extent_right`, `extent_left`, `focus_down` (towards the airways), `focus_up`, `healing`
 and `tb_death`. Rates that vary by row (or by column) are set with one `Overwrite` per row (or per

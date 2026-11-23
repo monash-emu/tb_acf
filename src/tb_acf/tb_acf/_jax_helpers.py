@@ -19,13 +19,13 @@ class CallbackLikelihood:
     ``jax.hessian`` through it fails, so take an exact Hessian from the model itself.
     """
 
-    def __init__(self, bm: BayesianModel, names=("contact_rate", "extent_drift_high")):
+    def __init__(self, bayesian_model: BayesianModel, names=("contact_rate", "extent_drift_airway")):
         self.names = tuple(names)
         n = len(self.names)
         self.value_and_grad = jax.jit(jax.value_and_grad(
-            lambda x: bm.log_likelihood({k: x[i] for i, k in enumerate(self.names)})))
+            lambda x: bayesian_model.log_likelihood({k: x[i] for i, k in enumerate(self.names)})))
         jax.block_until_ready(self.value_and_grad(jnp.asarray(
-            [float(bm.fixed_params[k]) for k in self.names], jnp.float64)))  # compile now
+            [float(bayesian_model.fixed_params[k]) for k in self.names], jnp.float64)))  # compile now
         vg = self.value_and_grad
         shapes = (jax.ShapeDtypeStruct((), jnp.float64), jax.ShapeDtypeStruct((n,), jnp.float64))
 

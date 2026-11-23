@@ -11,14 +11,14 @@ An illustrated overview of the workflow, the changes and the results is in
 `dev_eq` configuration, is [`notebooks/04-MultiSetting.ipynb`](../notebooks/04-MultiSetting.ipynb).
 
 Code: [`src/tb_acf/tb_acf/multisetting.py`](../src/tb_acf/tb_acf/multisetting.py) (designs,
-synthetic data, models) and [`tools/run_multisetting.py`](../tools/run_multisetting.py) (the
-pipeline, stage by stage). Results are written to `results/multisetting/<stage>/`, which is
+synthetic data, models) and [`tools/run_sim_stage.py`](../tools/run_sim_stage.py) (the
+pipeline, stage by stage). Results are written to `results/sim_stage/<stage>/`, which is
 not committed.
 
 ## 1. What a setting is
 
 A setting is one population with its own transmission (`contact_rate`) and its own natural
-history (`extent_drift_high`, the drift towards far-advanced disease at the top of the
+history (`extent_drift_airway`, the drift towards far-advanced disease at the top of the
 pulmonary-focus axis; see [`active-tb-landscape.md`](active-tb-landscape.md)). Like real
 settings, each has its own time window and its own targets. Each setting therefore gets its
 own model build and its own `BayesianModel`, and the joint numpyro model adds their
@@ -29,19 +29,19 @@ period and targets.
 
 - **Stage 1** fits the Ragonnet untreated cohorts (41 smear-positive cohorts, 177
   observations) with a hierarchical model. Its posterior gives the mean of
-  `extent_drift_high` across cohorts (`v_high_mean`) and the between-cohort SD
-  (`v_high_between_sd`). The current fit (`results/stage1/sg_1000x2500`, written by
-  `tools/run_stage1.py`) has 1000 warm-up and 2500 draws × 4
+  `extent_drift_airway` across cohorts (`airway_drift_mean`) and the between-cohort SD
+  (`airway_drift_between_sd`). The current fit (`results/cohort_stage/sg_1000x2500`, written by
+  `tools/run_cohort_stage.py`) has 1000 warm-up and 2500 draws × 4
   chains. It took 29 s, with 0 divergences, max R-hat 1.0005 and min bulk ESS 7300:
-  - `v_high_mean` 0.0743 ± 0.0229;
-  - `v_high_between_sd` median 0.138 (log-scale SD 0.129).
-- **Stage 2** is the multi-setting model. `Stage1Summary` summarises those two
+  - `airway_drift_mean` 0.0743 ± 0.0229;
+  - `airway_drift_between_sd` median 0.138 (log-scale SD 0.129).
+- **Stage 2** is the multi-setting model. `CohortStageSummary` summarises those two
   hyperparameters as Normal and log-Normal, and they become the priors on the joint model's
-  `v_high_mean` and `v_high_between_sd`. Each setting `s` has its own `contact_rate_s`
-  (log-Normal, median 60, log-scale SD 0.6) and a non-centred offset `v_high_z_s ~ N(0, 1)`,
-  with `extent_drift_high_s = v_high_mean + v_high_between_sd × v_high_z_s`.
+  `airway_drift_mean` and `airway_drift_between_sd`. Each setting `s` has its own `contact_rate_s`
+  (log-Normal, median 60, log-scale SD 0.6) and a non-centred offset `airway_drift_z_s ~ N(0, 1)`,
+  with `extent_drift_airway_s = airway_drift_mean + airway_drift_between_sd × airway_drift_z_s`.
 
-For single-setting fits, `Stage1Summary.new_setting_prior()` gives the prior of one new draw
+For single-setting fits, `CohortStageSummary.new_setting_prior()` gives the prior of one new draw
 from the between-cohort distribution, about Normal(0.074, 0.142).
 
 ## 3. Synthetic settings and targets
@@ -81,7 +81,7 @@ to show what the posterior and the pooling do when one setting's data mislead.
   [`active-tb-landscape.md`](active-tb-landscape.md), sections 4, 5, 10 and 11. Healing
   is slower than under upwind, so prevalence is higher at the same parameters (the
   population parity value in `tests/test_population.py` moved from 257.87 to 439.63).
-- **Stage 1 re-fitted** under the new rates. `v_high_mean` moved from 0.0788 to 0.0743 and
+- **Stage 1 re-fitted** under the new rates. `airway_drift_mean` moved from 0.0788 to 0.0743 and
   the between-cohort SD from 0.144 to 0.139. Mean log-likelihood fell from 83.5 to 75.6.
 - **Designs re-tuned.** With the same contact rates the new model gave prevalence of
   700–1550 per 100k, so the true contact rates were lowered to 50, 40 and 38 (from 70, 45
@@ -100,11 +100,11 @@ to show what the posterior and the pooling do when one setting's data mislead.
 ## 5. The pipeline and its results
 
 ```bash
-pixi run python tools/run_multisetting.py geometry
-pixi run python tools/run_multisetting.py recovery --settings B C
-pixi run python tools/run_multisetting.py tune
-pixi run python tools/run_multisetting.py fit --rhat 1.01 --ess 400
-pixi run python tools/run_multisetting.py runs    # posterior runs from a saved fit
+pixi run python tools/run_sim_stage.py geometry
+pixi run python tools/run_sim_stage.py recovery --settings B C
+pixi run python tools/run_sim_stage.py tune
+pixi run python tools/run_sim_stage.py fit --rhat 1.01 --ess 400
+pixi run python tools/run_sim_stage.py runs    # posterior runs from a saved fit
 ```
 
 Run them through devq on the shared machine (`devq build -- pixi run python ...`).
@@ -123,7 +123,7 @@ solved and had a finite gradient.
 | Joint (8 parameters) | 6/8 converged, 3 within 0.1 of best | as the single fits; z_A −0.80, z_B 0.07, z_C −0.67 | 11,629 | 51 ms |
 
 Contact rate and drift trade off strongly within each setting (correlation −0.92 to −0.93
-between `contact_rate_s` and `v_high_z_s` in the joint model). The joint optimiser's ends
+between `contact_rate_s` and `airway_drift_z_s` in the joint model). The joint optimiser's ends
 ranged from −22.2 to 3.83 in log density, so the multi-start matters.
 
 ### 5.2 Single-setting recovery (B and C)
@@ -146,7 +146,7 @@ half of warm-up, while sampling had almost none.
 identity metric, which on this condition number runs to maximum tree depth; the first such
 pilot had not finished after 20 minutes. Each Laplace pilot took about 20 minutes, so the
 screen was stopped after the first one, diag+laplace: warm-up passed at 100, max R-hat
-1.009, min ESS 637 from 4 × 200 draws. `results/multisetting/tune/recommended.json` was
+1.009, min ESS 637 from 4 × 200 draws. `results/sim_stage/tune/recommended.json` was
 written by hand from it, with `num_warmup` raised to 200.
 
 ### 5.4 Joint fit
@@ -167,8 +167,8 @@ diag+laplace, 4 chains, `warmup_until` from 200 to at most 800, then
 | B | 40, 0.08 | 39.9 (36.4–46.8) | 0.080 (−0.017–0.192) | yes, both |
 | C | 38, 0.23 | 49.6 (42.1–66.1) | −0.013 (−0.141–0.121) | no, neither |
 
-- **Hyperparameters:** `v_high_mean` median 0.068 (90% 0.034–0.107, SD 0.023), against the
-  Stage 1 prior 0.074 ± 0.023. `v_high_between_sd` median 0.135 (0.110–0.166), against
+- **Hyperparameters:** `airway_drift_mean` median 0.068 (90% 0.034–0.107, SD 0.023), against the
+  Stage 1 prior 0.074 ± 0.023. `airway_drift_between_sd` median 0.135 (0.110–0.166), against
   the prior median 0.138. Three settings add little to what 41 cohorts already say.
 - **Shrinkage:** C's drift median moved from −0.022 alone to −0.013 jointly, slightly towards
   the population mean. Two other settings say little about the between-setting spread, so
@@ -180,15 +180,15 @@ diag+laplace, 4 chains, `warmup_until` from 200 to at most 800, then
 
 ## 6. Development and reporting configurations
 
-`tools/run_multisetting.py all` runs the whole joint calibration in one process under a
+`tools/run_sim_stage.py all` runs the whole joint calibration in one process under a
 named configuration (`Config` in the runner): `dev` for fast iteration, `report` for results
 to report. Nothing is read from earlier stages, so a model change is picked up.
 
 ```bash
-pixi run python tools/run_multisetting.py all --config dev                  # results/multisetting/dev
-pixi run python tools/run_multisetting.py all --config dev --init dev       # start from dev's saved mode
-pixi run python tools/run_multisetting.py all --config dev --set grid=4 nuts.target_accept_prob=0.95 --out try1
-pixi run python tools/run_multisetting.py all --config dev --set start=equilibrium --out dev_eq   # section 6.3
+pixi run python tools/run_sim_stage.py all --config dev                  # results/sim_stage/dev
+pixi run python tools/run_sim_stage.py all --config dev --init dev       # start from dev's saved mode
+pixi run python tools/run_sim_stage.py all --config dev --set grid=4 nuts.target_accept_prob=0.95 --out try1
+pixi run python tools/run_sim_stage.py all --config dev --set start=equilibrium --out dev_eq   # section 6.3
 ```
 
 `--set KEY=VALUE` overrides any field (`nuts.<name>` for a NUTS option), `--out` names the

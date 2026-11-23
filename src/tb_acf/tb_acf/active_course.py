@@ -2,7 +2,7 @@
 
 The design, and the reasons for each choice, are in ``docs/active-tb-landscape.md``.
 
-The ``active`` stage is people with macroscopic pathology. That does not necessarily mean
+The ``active`` state is people with macroscopic pathology. That does not necessarily mean
 they are symptomatic, infectious or radiologically detectable,
 which are all handled separately conceptually.
 
@@ -21,7 +21,7 @@ Movement incorporates both drift and diffusion along each axis,
 to vertically or horizontally adjacent compartments
 (no diagonal moves are allowed).
 
-- extent drift ``v_x(y) = v_low * (1 - y) + v_high * y`` (varies by row),
+- extent drift ``v_x(y) = v_low * (1 - y) + airway_drift * y`` (varies by row),
 - focus drift ``v_y(x) = c * x`` (varies by column, towards the airways),
 - constant diffusions ``D_x`` and ``D_y``.
 
@@ -41,7 +41,7 @@ down a row (airways)  ``D_y m^2 + c x m``           not from row m
 up a row              ``D_y m^2``                   not from row 1
 ====================  ============================  ===============================
 
-Entry from the incipient stage is into column 1, spread uniformly over the rows
+Entry from the incipient state is into column 1, spread uniformly over the rows
 (``uniform_focus_split``).
 
 Historical cohorts start from steady-state prevalence restricted to a band of focus
@@ -66,21 +66,21 @@ from summer4 import (
     TransitionFlow,
 )
 
-EXTENT_DRIFT_LOW = "extent_drift_low"
-EXTENT_DRIFT_HIGH = "extent_drift_high"
+EXTENT_DRIFT_EXTRAPUL = "extent_drift_extrapul"
+EXTENT_DRIFT_AIRWAY = "extent_drift_airway"
 EXTENT_DIFFUSION = "extent_diffusion"
 FOCUS_DIFFUSION = "focus_diffusion"
-FOCUS_PULL = "focus_pull"
+AIRWAY_PULL = "airway_pull"
 
 # The one description of each landscape parameter: (symbol in docs/active-tb-landscape.md
 # as Markdown maths, meaning, units). Axis lengths are 1, so drifts are per year and
 # diffusions are (axis lengths squared) per year.
 PARAMETER_INFO = {
-    EXTENT_DRIFT_LOW: (r"$v_\text{low}$", "extent drift at the extrapulmonary end", "per year"),
-    EXTENT_DRIFT_HIGH: (r"$v_\text{high}$", "extent drift at the airway end", "per year"),
+    EXTENT_DRIFT_EXTRAPUL: (r"$v_\text{low}$", "extent drift at the extrapulmonary end", "per year"),
+    EXTENT_DRIFT_AIRWAY: (r"$v_\text{high}$", "extent drift at the airway end", "per year"),
     EXTENT_DIFFUSION: (r"$D_x$", "waxing and waning of extent", "per year"),
     FOCUS_DIFFUSION: (r"$D_y$", "leakage between focus rows", "per year"),
-    FOCUS_PULL: (r"$c$", "pull towards the airways at maximal extent", "per year"),
+    AIRWAY_PULL: (r"$c$", "pull towards the airways at maximal extent", "per year"),
 }
 
 LANDSCAPE_PARAMS = tuple(PARAMETER_INFO)
@@ -113,23 +113,23 @@ def cell_centres(prop: Property) -> dict[str, float]:
     return {t: (k + 0.5) / size for k, t in enumerate(prop.traits)}
 
 
-def stratify_active(stage_prop: Property, focus: Property, extent: Property) -> PropertyMap:
-    """Compartment structure with ``stage_prop['active']`` split into a focus x extent grid.
+def stratify_active(state_prop: Property, focus: Property, extent: Property) -> PropertyMap:
+    """Compartment structure with ``state_prop['active']`` split into a focus x extent grid.
 
     Focus is stratified before extent, so active compartments are ordered row by row
     (rows = focus, columns = extent). Use this for every model that carries the active
     course (population and cohort), so they share exactly the same grid.
     """
     return (
-        PropertyMap.from_property(stage_prop)
-        .stratify(focus, where=stage_prop["active"])
-        .stratify(extent, where=stage_prop["active"])
+        PropertyMap.from_property(state_prop)
+        .stratify(focus, where=state_prop["active"])
+        .stratify(extent, where=state_prop["active"])
     )
 
 
 def extent_drift(y: float):
     """Extent drift (rate expression) in a row at focus ``y``."""
-    return Param(EXTENT_DRIFT_LOW) * (1.0 - y) + Param(EXTENT_DRIFT_HIGH) * y
+    return Param(EXTENT_DRIFT_EXTRAPUL) * (1.0 - y) + Param(EXTENT_DRIFT_AIRWAY) * y
 
 
 def positive_part(v):
@@ -154,15 +154,15 @@ def bernoulli(z):
 
 def add_active_course(
     m: FlowModel,
-    stage_prop: Property,
+    state_prop: Property,
     focus: Property,
     extent: Property,
     recovered: str = "recovered",
 ):
-    """Add the untreated active-course flows on ``stage_prop['active']``.
+    """Add the untreated active-course flows on ``state_prop['active']``.
 
     Adds ``extent_right``, ``extent_left``, ``focus_down``, ``focus_up`` (moves between
-    adjacent cells), ``healing`` (column 1 to ``stage_prop[recovered]``) and ``tb_death``
+    adjacent cells), ``healing`` (column 1 to ``state_prop[recovered]``) and ``tb_death``
     (out of column n). Each flow names its moving property through a ``TraitChain`` and
     leaves the other grid property free on both sides, so nobody changes row on an extent
     move or column on a focus move. Rates that vary by row (or column) are set with one
@@ -170,8 +170,8 @@ def add_active_course(
     """
     rows, cols = len(focus.traits), len(extent.traits)
     y_centre, x_centre = cell_centres(focus), cell_centres(extent)
-    active = stage_prop["active"]
-    d_x, d_y, pull = Param(EXTENT_DIFFUSION), Param(FOCUS_DIFFUSION), Param(FOCUS_PULL)
+    active = state_prop["active"]
+    d_x, d_y, pull = Param(EXTENT_DIFFUSION), Param(FOCUS_DIFFUSION), Param(AIRWAY_PULL)
 
     def by_row(rate_of_drift):
         """One Overwrite per focus row, with the rate a function of that row's extent drift."""
@@ -217,7 +217,7 @@ def add_active_course(
         TransitionFlow(
             "healing",
             active & extent[extent.traits[0]],
-            stage_prop[recovered],
+            state_prop[recovered],
             0.0,
             adjust=by_row(healing_rate),
         )
@@ -228,7 +228,7 @@ def add_active_course(
 
 
 def uniform_focus_split(focus: Property) -> dict[str, dict[str, float]]:
-    """``split=`` for entry into the active stage: equal shares across the focus rows."""
+    """``split=`` for entry into the active state: equal shares across the focus rows."""
     return {focus.name: {f: 1.0 / len(focus.traits) for f in focus.traits}}
 
 
@@ -266,7 +266,7 @@ def focus_band_weights(focus: Property, lower: float, upper: float) -> dict[str,
 def occupancy_start(
     compiled,
     params: dict,
-    stage_prop: Property,
+    state_prop: Property,
     focus: Property,
     extent: Property,
     y_lower: float,
@@ -288,12 +288,12 @@ def occupancy_start(
     ``params``, so it can sit inside ``jax.vmap`` and a likelihood.
     """
     pmap = compiled.pmap
-    active = pmap.select(stage_prop["active"])
+    active = pmap.select(state_prop["active"])
     entry = np.zeros(pmap.size)
-    entry[pmap.select(stage_prop["active"] & extent[extent.traits[0]])] = 1.0 / len(focus.traits)
+    entry[pmap.select(state_prop["active"] & extent[extent.traits[0]])] = 1.0 / len(focus.traits)
     band = np.zeros(pmap.size)
     for f, share in focus_band_weights(focus, y_lower, y_upper).items():
-        band[pmap.select(stage_prop["active"] & focus[f])] = share
+        band[pmap.select(state_prop["active"] & focus[f])] = share
 
     def field(y):
         return jnp.asarray(compiled.vector_field(0.0, y, params))
@@ -305,7 +305,7 @@ def occupancy_start(
 
 
 def point_start(
-    stage_prop: Property, focus: Property, extent: Property, x0: float, y0: float, total: float = 1.0
+    state_prop: Property, focus: Property, extent: Property, x0: float, y0: float, total: float = 1.0
 ) -> dict:
     """Initial population at the point (x0, y0), shared over the nearest cell centres.
 
@@ -327,7 +327,7 @@ def point_start(
     for f, wf in weights(focus, y0).items():
         for e, we in weights(extent, x0).items():
             if wf * we > 0.0:
-                start[stage_prop["active"] & focus[f] & extent[e]] = total * wf * we
+                start[state_prop["active"] & focus[f] & extent[e]] = total * wf * we
     return start
 
 

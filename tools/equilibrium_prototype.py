@@ -13,12 +13,12 @@ from tb_acf.sim_stage.model import build_population_model
 
 k = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 focus, extent = grid(k, k)
-pm = build_population_model(focus, extent)
-cm = pm.compiled
-P0 = {**FIXED_PARAMS, "contact_rate": 50.0, "extent_drift_high": 0.08}
+population_model = build_population_model(focus, extent)
+cm = population_model.compiled
+P0 = {**FIXED_PARAMS, "contact_rate": 50.0, "extent_drift_airway": 0.08}
 pmap = cm.initial_state(P0).pmap
 print("state size", pmap.size)
-act = jnp.asarray(np.asarray(PropertyData(pmap, jnp.ones(pmap.size)).keep(pm.stage["active"]).data, bool))
+act = jnp.asarray(np.asarray(PropertyData(pmap, jnp.ones(pmap.size)).keep(population_model.state["active"]).data, bool))
 
 def F(y, p):
     return cm.vector_field(0.0, PropertyData(pmap, y), p).data
@@ -55,7 +55,7 @@ worst = 0.0
 for c in (20.0, 30.0, 40.0, 60.0, 90.0, 150.0):
     row = []
     for v in (-0.4, -0.2, 0.0, 0.2, 0.4):
-        p = {**P0, "contact_rate": c, "extent_drift_high": v}
+        p = {**P0, "contact_rate": c, "extent_drift_airway": v}
         y = eq(p)
         r = float(jnp.max(jnp.abs(F(y, p))))
         worst = max(worst, r) if np.isfinite(r) else np.inf
@@ -64,21 +64,21 @@ for c in (20.0, 30.0, 40.0, 60.0, 90.0, 150.0):
 print("  worst max|F|", worst)
 
 # gradient cost: a scalar of log outputs at the setting's target times
-plan = pm.outputs.plan()
+plan = population_model.outputs.plan()
 def scalar_eq_window(c, v, d, window):
-    p = {**P0, "contact_rate": c, "extent_drift_high": v}
+    p = {**P0, "contact_rate": c, "extent_drift_airway": v}
     y0 = eq(p)
     run = cm.run(p, y0=PropertyData(pmap, y0), t0=0.0, t1=window, dt=0.2, save=plan)
-    res = pm.outputs.evaluate(run, p)
+    res = population_model.outputs.evaluate(run, p)
     tot = 0.0
     for spec in d.targets:
         ts = np.asarray(spec.times) - (d.t1 - window)
         tot = tot + jnp.sum(res["log_" + spec.output].at_times(ts).values)
     return tot
 def scalar_seed(c, v, d):
-    p = {**P0, "contact_rate": c, "extent_drift_high": v}
+    p = {**P0, "contact_rate": c, "extent_drift_airway": v}
     run = cm.run(p, t0=0.0, t1=d.t1, dt=0.2, save=plan)
-    res = pm.outputs.evaluate(run, p)
+    res = population_model.outputs.evaluate(run, p)
     tot = 0.0
     for spec in d.targets:
         tot = tot + jnp.sum(res["log_" + spec.output].at_times(np.asarray(spec.times)).values)
@@ -95,7 +95,7 @@ def bench(f, *a):
 for d in DESIGNS:
     window = max(spec_t for s in d.targets for spec_t in s.times) - min(spec_t for s in d.targets for spec_t in s.times)
     window = max(window, 0.2)
-    c, v = jnp.asarray(d.truth["contact_rate"]), jnp.asarray(d.truth["extent_drift_high"])
+    c, v = jnp.asarray(d.truth["contact_rate"]), jnp.asarray(d.truth["extent_drift_airway"])
     t_seed, (val_s, g_s) = bench(lambda c, v: scalar_seed(c, v, d), c, v)
     t_eq, (val_e, g_e) = bench(lambda c, v: scalar_eq_window(c, v, d, window), c, v)
     print(f"{d.name}: seed {t_seed:6.1f} ms  val {float(val_s):.4f} grad {float(g_s[0]):+.4f},{float(g_s[1]):+.3f} | "

@@ -18,14 +18,14 @@ OUTPUTS_TO_RUN = ("prevalence_per_100k", "tb_mortality_per_100k", "far_advanced_
 QUANTILES = (0.025, 0.25, 0.5, 0.75, 0.975)
 
 
-def equilibrium_runs(st, draws: dict) -> pd.DataFrame:
+def equilibrium_runs(setting, draws: dict) -> pd.DataFrame:
     """summer4's ``posterior_runs`` would start from the seed, so for an equilibrium start: vmap
     :func:`simulate` over the draws and take the same quantiles (same CSV layout)."""
     def one(c, v):
-        res = simulate(st.pm, {"contact_rate": c, "extent_drift_high": v}, st.run_kwargs, "equilibrium", check=False)
+        res = simulate(setting.population_model, {"contact_rate": c, "extent_drift_airway": v}, setting.run_kwargs, "equilibrium", check=False)
         return {o: res[o].values for o in OUTPUTS_TO_RUN}
-    vals = jax.jit(jax.vmap(one))(np.asarray(draws["contact_rate"]), np.asarray(draws["extent_drift_high"]))
-    times = np.asarray(simulate(st.pm, st.design.truth, st.run_kwargs, "equilibrium")[OUTPUTS_TO_RUN[0]].times.values)
+    vals = jax.jit(jax.vmap(one))(np.asarray(draws["contact_rate"]), np.asarray(draws["extent_drift_airway"]))
+    times = np.asarray(simulate(setting.population_model, setting.design.truth, setting.run_kwargs, "equilibrium")[OUTPUTS_TO_RUN[0]].times.values)
     cols = {}
     for o in OUTPUTS_TO_RUN:
         x = np.asarray(vals[o]).reshape(len(draws["contact_rate"]), -1)
@@ -38,16 +38,16 @@ def posterior_runs(p, models, out: Path, n_runs: int, settings=None) -> None:
     """Prevalence, mortality and far-advanced share per setting, from n_runs thinned draws."""
     rows = []
     idx = np.linspace(0, p.sizes["chain"] * p.sizes["draw"] - 1, n_runs).astype(int)
-    for n, bm in models.items():
+    for n, bayesian_model in models.items():
         draws = {"contact_rate": p[f"contact_rate_{n}"].values.ravel()[idx],
-                 "extent_drift_high": p[f"extent_drift_high_{n}"].values.ravel()[idx]}
+                 "extent_drift_airway": p[f"extent_drift_airway_{n}"].values.ravel()[idx]}
         if settings is not None and settings[n].start == "equilibrium":
             f = equilibrium_runs(settings[n], draws)
             f.insert(0, "scenario", "baseline")
             f.insert(0, "setting", n)
             rows.append(f)
             continue
-        pr = bm.posterior_runs(draws, n=None)
+        pr = bayesian_model.posterior_runs(draws, n=None)
         for scenario, frame in pr.quantiles().items():
             keep = [c for c in frame.columns if c[0] in OUTPUTS_TO_RUN]
             f = frame[keep].copy()
