@@ -6,8 +6,10 @@ Checks convergence over the prior range and times value+grad against the solve f
 import sys, time
 import numpy as np, jax, jax.numpy as jnp
 from summer4.jax.propertydata import PropertyData
-from tb_acf.population import grid, build_population_model, FIXED_PARAMS
-from tb_acf import multisetting as ms
+from tb_acf.active_course import grid
+from tb_acf.parameters import FIXED_PARAMS
+from tb_acf.sim_stage.demo import DESIGNS
+from tb_acf.sim_stage.model import build_population_model
 
 k = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 focus, extent = grid(k, k)
@@ -90,7 +92,7 @@ def bench(f, *a):
         jax.block_until_ready(g(*a))
     return (time.perf_counter() - t) / n * 1e3, out
 
-for d in ms.DESIGNS:
+for d in DESIGNS:
     window = max(spec_t for s in d.targets for spec_t in s.times) - min(spec_t for s in d.targets for spec_t in s.times)
     window = max(window, 0.2)
     c, v = jnp.asarray(d.truth["contact_rate"]), jnp.asarray(d.truth["extent_drift_high"])

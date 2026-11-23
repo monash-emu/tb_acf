@@ -25,3 +25,8 @@ def save_idata(idata, out: Path) -> dict:
             v.attrs = {}
         ds.to_netcdf(out / f"{group}.nc", engine="scipy")
     return group_attrs
+
+
+def log(*args) -> None:
+    """Print and flush at once, so progress shows in logs of long runs."""
+    print(*args, flush=True)

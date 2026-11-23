@@ -3,10 +3,18 @@
 import numpy as np
 import pytest
 
-from tb_acf import multisetting as ms
+from summer4.epi import NormalPrior
+from summer4.jax.propertydata import PropertyData
+from tb_acf._jax_helpers import CallbackLikelihood
+from tb_acf.active_course import grid
+from tb_acf.cohort_stage.summary import Stage1Summary
+from tb_acf.parameters import FIXED_PARAMS
+from tb_acf.sim_stage.demo import DESIGNS
+from tb_acf.sim_stage.equilibrium import EquilibriumStartModel, equilibrium_state
+from tb_acf.sim_stage.model import build_population_model
+from tb_acf.sim_stage.settings import EQUILIBRIUM_LEAD, build_setting, setting_model, simulate
 from tb_acf import infectiousness_pairs, infectiousness_weights
 from tb_acf.inspect import flow_edge_label_pairs
-from tb_acf.population import FIXED_PARAMS, build_population_model, grid
 
 
 @pytest.fixture(scope="module")
@@ -62,20 +70,20 @@ def test_survey_outputs(pm):
 
 def test_settings_have_own_models_and_targets():
     focus, extent = grid()
-    a, b = (ms.build_setting(d, focus, extent) for d in ms.DESIGNS[:2])
+    a, b = (build_setting(d, focus, extent) for d in DESIGNS[:2])
     assert a.pm is not b.pm and a.pm.compiled is not b.pm.compiled
     assert a.run_kwargs["t1"] == 100.0 and b.run_kwargs["t1"] == 80.0
     assert a.targets.keys() == ("log_prevalence_per_100k", "log_tb_mortality_per_100k")
     # Observations are reproducible from the design's seed
-    again = ms.build_setting(ms.DESIGNS[0], focus, extent)
+    again = build_setting(DESIGNS[0], focus, extent)
     np.testing.assert_array_equal(a.observations["observed"], again.observations["observed"])
     # True values are the model's outputs at the truth
-    res = ms.simulate(a.pm, a.design.truth, a.run_kwargs)
+    res = simulate(a.pm, a.design.truth, a.run_kwargs)
     prev = a.observations.query("output == 'prevalence_per_100k'")
     assert float(prev["true"].iloc[0]) == pytest.approx(float(res["prevalence_per_100k"].values[-1]), rel=1e-9)
     # The single-setting model's likelihood is finite at the truth
-    s1 = ms.Stage1Summary(0.079, 0.024, -1.95, 0.13, 0.0, "test")
-    bm = ms.setting_model(a, s1.new_setting_prior())
+    s1 = Stage1Summary(0.079, 0.024, -1.95, 0.13, 0.0, "test")
+    bm = setting_model(a, s1.new_setting_prior())
     assert np.isfinite(float(bm.log_likelihood(a.design.truth)))
 
 
@@ -101,7 +109,7 @@ def _final(pm, p, t1):
 
 def test_equilibrium_state_endemic_matches_long_solve(pm):
     p = _flat(pm, {"contact_rate": 50.0, "extent_drift_high": -0.07})
-    eq = ms.equilibrium_state(pm.compiled, p)
+    eq = equilibrium_state(pm.compiled, p)
     assert np.abs(np.asarray(pm.compiled.vector_field(0.0, eq, p).data)).max() < 1e-8
     y, y300 = np.asarray(eq.data), _final(pm, p, 300.0)
     np.testing.assert_allclose(y.sum(), y300.sum(), rtol=1e-9)  # births replace deaths: total kept
@@ -112,7 +120,7 @@ def test_equilibrium_state_disease_free_where_tb_dies_out(pm):
     """Contact rate 10: the root is the disease-free state. A long solve approaches it only slowly
     (0.26 people still infected after 1000 years), so check it is shrinking towards it."""
     p = _flat(pm, {"contact_rate": 10.0, "extent_drift_high": 0.0})
-    eq = ms.equilibrium_state(pm.compiled, p)
+    eq = equilibrium_state(pm.compiled, p)
     assert np.abs(np.asarray(pm.compiled.vector_field(0.0, eq, p).data)).max() < 1e-8
     y = np.asarray(eq.data)
     naive = np.asarray(eq.keep(pm.stage["mtb_naive"], 0.0).data) != 0
@@ -124,11 +132,11 @@ def test_equilibrium_state_disease_free_where_tb_dies_out(pm):
 def test_equilibrium_gradient_matches_finite_difference(pm):
     import jax
     import jax.numpy as jnp
-    ones = ms.PropertyData(pm.compiled.pmap, jnp.ones(pm.compiled.pmap.size))
+    ones = PropertyData(pm.compiled.pmap, jnp.ones(pm.compiled.pmap.size))
     active = np.asarray(ones.keep(pm.stage["active"]).data) != 0
 
     def prev(c, v):
-        y = ms.equilibrium_state(pm.compiled, _flat(pm, {"contact_rate": c, "extent_drift_high": v})).data
+        y = equilibrium_state(pm.compiled, _flat(pm, {"contact_rate": c, "extent_drift_high": v})).data
         return jnp.sum(jnp.where(active, y, 0.0)) / jnp.sum(y)
 
     g = jax.grad(prev, argnums=(0, 1))(50.0, 0.0)
@@ -140,23 +148,23 @@ def test_equilibrium_gradient_matches_finite_difference(pm):
 
 def test_equilibrium_start_setting():
     focus, extent = grid(4, 4)
-    d = ms.DESIGNS[0]
-    st = ms.build_setting(d, focus, extent, "equilibrium")
+    d = DESIGNS[0]
+    st = build_setting(d, focus, extent, "equilibrium")
     assert st.start == "equilibrium"
-    assert st.run_kwargs["t0"] == min(d.targets[0].times + d.targets[1].times) - ms.EQUILIBRIUM_LEAD
+    assert st.run_kwargs["t0"] == min(d.targets[0].times + d.targets[1].times) - EQUILIBRIUM_LEAD
     assert st.run_kwargs["t1"] == d.t1
-    bm = ms.setting_model(st, ms.NormalPrior("extent_drift_high", 0.07, 0.15))
-    assert isinstance(bm, ms.EquilibriumStartModel)
+    bm = setting_model(st, NormalPrior("extent_drift_high", 0.07, 0.15))
+    assert isinstance(bm, EquilibriumStartModel)
     ll = float(bm.log_likelihood(d.truth))
     assert np.isfinite(ll)
     # The model's own run at the truth reproduces the noiseless values behind the observations
-    res = ms.simulate(st.pm, d.truth, st.run_kwargs, "equilibrium")
+    res = simulate(st.pm, d.truth, st.run_kwargs, "equilibrium")
     obs = st.observations
     for _, row in obs.iterrows():
         v = float(np.asarray(res[row["output"]].at_times(np.array([row["time"]])).values).ravel()[0])
         np.testing.assert_allclose(v, row["true"], rtol=1e-9)
     with pytest.raises(ValueError):
-        ms.build_setting(d, focus, extent, "bogus")
+        build_setting(d, focus, extent, "bogus")
 
 
 def test_callback_likelihood_matches_model():
@@ -164,9 +172,9 @@ def test_callback_likelihood_matches_model():
     import jax
     import jax.numpy as jnp
     focus, extent = grid(4, 4)
-    st = ms.build_setting(ms.DESIGNS[1], focus, extent, "equilibrium")
-    bm = ms.setting_model(st, ms.NormalPrior("extent_drift_high", 0.07, 0.15))
-    cb = ms.CallbackLikelihood(bm)
+    st = build_setting(DESIGNS[1], focus, extent, "equilibrium")
+    bm = setting_model(st, NormalPrior("extent_drift_high", 0.07, 0.15))
+    cb = CallbackLikelihood(bm)
 
     def f(model):
         return lambda c, v: model.log_likelihood({"contact_rate": c, "extent_drift_high": v})

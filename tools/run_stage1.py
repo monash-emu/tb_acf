@@ -23,7 +23,7 @@ from tb_acf.cohort_stage.data import load_cohorts
 from tb_acf.cohort_stage.fit import MCMC_SETTINGS, hierarchical_model, run_nuts, save_fit
 from tb_acf.cohort_stage.model import CohortLikelihood, build_cohort_model
 from tb_acf.parameters import FIXED_PARAMS
-from tb_acf.population import grid
+from tb_acf.active_course import grid
 
 ROOT = Path(__file__).resolve().parents[1]
 

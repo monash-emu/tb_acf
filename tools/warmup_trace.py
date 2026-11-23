@@ -2,21 +2,27 @@
 
     pixi run python tools/warmup_trace.py GRID RUN_WITH_MODE_NPZ NUM_WARMUP...
 """
-import sys, json, time
-sys.path.insert(0, "tools")
-import run_multisetting as rm
+import sys, time
+import numpyro
+numpyro.set_host_device_count(4)
+from tb_acf.calibration.configs import CONFIGS
+from tb_acf.calibration.mode import FlatDensity, laplace_from_hessian
+from tb_acf.calibration.nuts import CHAIN_METHOD
+from tb_acf.sim_stage.calibrate import RESULTS_DIR
+from tb_acf.sim_stage.demo import setup
+from tb_acf.sim_stage.joint import joint_posterior
 import numpy as np, jax
 from summer4.epi.calibration import workflow as wf
 
 grid = int(sys.argv[1]); mode_dir = sys.argv[2]; nws = [int(a) for a in sys.argv[3:]] or [150]
-s1, settings = rm.setup(grid)
-post, models = rm.joint_posterior(s1, settings)
-best = wf.Candidates.load(rm.OUT / mode_dir / "mode.npz")
-fd = rm.FlatDensity(post, best); x0 = fd.row(best, 0); lm = rm.laplace_from_hessian(fd, x0, fd.hessian(x0))
-cfg = rm.CONFIGS["dev"]
+s1, settings = setup(grid)
+post, models = joint_posterior(s1, settings)
+best = wf.Candidates.load(RESULTS_DIR / mode_dir / "mode.npz")
+fd = FlatDensity(post, best); x0 = fd.row(best, 0); lm = laplace_from_hessian(fd, x0, fd.hessian(x0))
+cfg = CONFIGS["dev"]
 for nw in nws:
     setting = wf.NutsSetting("dev", cfg.nuts, laplace=True, num_warmup=nw)
-    make = setting.make_mcmc(post.numpyro_model(), num_samples=25, num_chains=4, chain_method=rm.CHAIN_METHOD, metric=lm)
+    make = setting.make_mcmc(post.numpyro_model(), num_samples=25, num_chains=4, chain_method=CHAIN_METHOD, metric=lm)
     mcmc = make(nw)
     t = time.time()
     mcmc.warmup(jax.random.PRNGKey(0), collect_warmup=True, init_params=best.init_params(4, seed=0),

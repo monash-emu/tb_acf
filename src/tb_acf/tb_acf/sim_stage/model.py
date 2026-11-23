@@ -1,9 +1,9 @@
-"""The population TB model of notebooks/01-TBModel.ipynb (Stage 2), as a function.
+"""The sim-stage population model: transmission, latency and the active-TB landscape.
 
-The structure is the notebook's, unchanged: latency stages, the focus x extent active grid
-(``add_active_course``), homogeneous frequency-dependent infection weighted by focus x
-extent, background deaths replaced by births. Outputs add two survey-style quantities used
-as synthetic multi-setting targets (see notebooks/04-MultiSetting.ipynb).
+The structure: latency stages, the focus x extent active grid (``add_active_course``),
+homogeneous frequency-dependent infection weighted by focus x extent, background deaths
+replaced by births. Outputs include survey-style quantities used as calibration targets
+(prevalence, TB mortality, far-advanced share), each also on the log scale.
 """
 
 from __future__ import annotations
@@ -30,7 +30,6 @@ from summer4 import (
 
 from summer4.epi import ForceOfInfection
 
-from tb_acf.parameters import FIXED_PARAMS  # noqa: F401 (re-exported)
 from tb_acf.active_course import (
     add_active_course,
     infectiousness_pairs,
@@ -38,10 +37,14 @@ from tb_acf.active_course import (
     uniform_focus_split,
 )
 
-STAGES = ["mtb_naive", "incipient", "contained", "cleared", "active", "recovered"]
-INFECTABLE = ["mtb_naive", "contained", "cleared", "recovered"]
-LOG_FLOOR = 1e-9  # keeps log outputs finite where TB has died out
 
+STAGES = ["mtb_naive", "incipient", "contained", "cleared", "active", "recovered"]
+
+
+INFECTABLE = ["mtb_naive", "contained", "cleared", "recovered"]
+
+
+LOG_FLOOR = 1e-9  # keeps log outputs finite where TB has died out
 
 
 def _log_floor(o):
@@ -55,13 +58,6 @@ class PopulationModel:
     stage: Property
     focus: Property
     extent: Property
-
-
-def grid(n_focus: int = 6, n_extent: int = 6) -> tuple[Property, Property]:
-    """Focus rows (1 = extrapulmonary) by extent columns (1 = minimal), as in the notebook."""
-    focus = Property("pulmonary_focus", [str(i) for i in range(1, n_focus + 1)])
-    extent = Property("extent", [str(j) for j in range(1, n_extent + 1)])
-    return focus, extent
 
 
 def build_population_model(

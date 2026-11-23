@@ -13,7 +13,6 @@ floating-point digit can grow along a trajectory.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import jax
@@ -23,12 +22,19 @@ import pytest
 from numpyro.infer import MCMC, NUTS
 
 from summer4.epi.calibration import workflow as wf
-from tb_acf import multisetting as ms
+from tb_acf.active_course import grid
+from tb_acf.calibration.mode import newton_modes
+from tb_acf.cohort_stage.summary import Stage1Summary
+from tb_acf.parameters import FIXED_PARAMS
+from tb_acf.sim_stage.demo import DESIGNS, truth_sites
+from tb_acf.sim_stage.equilibrium import equilibrium_state
+from tb_acf.sim_stage.joint import joint_posterior
+from tb_acf.sim_stage.model import build_population_model
+from tb_acf.sim_stage.settings import build_setting, setting_model
 from tb_acf.cohort_stage.data import load_cohorts
 from tb_acf.cohort_stage.fit import hierarchical_model
 from tb_acf.cohort_stage.model import CohortLikelihood, build_cohort_model
 from tb_acf.inspect import flow_edge_label_pairs
-from tb_acf.population import FIXED_PARAMS, build_population_model, grid
 
 ROOT = Path(__file__).resolve().parents[1]
 REF = json.loads((ROOT / "tests" / "golden" / "reference_values.json").read_text())
@@ -110,7 +116,7 @@ def test_equilibrium_state(population_model):
     ref = REF["sim_stage"]
     compiled = population_model.compiled
     p = {**FIXED_PARAMS, "contact_rate": 50.0, "extent_drift_high": -0.07}
-    eq = ms.equilibrium_state(compiled, p)
+    eq = equilibrium_state(compiled, p)
     close(eq.data, ref["equilibrium_50_-0.07"], rtol=1e-8, atol=1e-10)
     other = {**p, "contact_rate": 60.0, "extent_drift_high": 0.1}
     close(compiled.vector_field(0.0, eq, other).data, ref["vector_field_at_eq_other_params"], rtol=1e-7, atol=1e-9)
@@ -118,7 +124,7 @@ def test_equilibrium_state(population_model):
 
 def reference_stage1():
     v = REF["sim_stage"]["stage1_summary"]
-    return ms.Stage1Summary(*v, "golden")
+    return Stage1Summary(*v, "golden")
 
 
 def test_stage1_summary_prior():
@@ -131,12 +137,12 @@ def test_setting_observations_and_likelihood(key):
     ref = REF["sim_stage"]["settings"][key]
     size, start, name = key.split("/")
     k = int(size.split("x")[0])
-    design = next(d for d in ms.DESIGNS if d.name == name)
-    setting = ms.build_setting(design, *grid(k, k), start)
+    design = next(d for d in DESIGNS if d.name == name)
+    setting = build_setting(design, *grid(k, k), start)
     assert {kk: float(vv) for kk, vv in setting.run_kwargs.items()} == ref["run_kwargs"]
     close(setting.observations["true"], ref["true"], rtol=1e-8)
     close(setting.observations["observed"], ref["observed"], rtol=1e-8)
-    bm = ms.setting_model(setting, reference_stage1().new_setting_prior())
+    bm = setting_model(setting, reference_stage1().new_setting_prior())
     f = jax.jit(jax.value_and_grad(lambda x: bm.log_likelihood({"contact_rate": x[0], "extent_drift_high": x[1]})))
     for case in ref["loglik"]:
         v, g = f(jnp.asarray(case["point"]))
@@ -146,14 +152,11 @@ def test_setting_observations_and_likelihood(key):
 
 def test_joint_posterior_mode_and_metric():
     """The dev_eq path on a 4 x 4 grid: joint density, lhs, Newton and the Laplace metric."""
-    sys.path.insert(0, str(ROOT / "tools"))
-    import run_multisetting as rm
-
     ref = REF["sim_stage"]["joint_4x4_eq"]
     stage1 = reference_stage1()
-    settings = {d.name: ms.build_setting(d, *grid(4, 4), "equilibrium") for d in ms.DESIGNS}
-    post, _ = rm.joint_posterior(stage1, settings, likelihood="callback")
-    truth = rm.truth_sites(stage1, settings)
+    settings = {d.name: build_setting(d, *grid(4, 4), "equilibrium") for d in DESIGNS}
+    post, _ = joint_posterior(stage1, settings, likelihood="callback")
+    truth = truth_sites(stage1, settings)
     for name, value in ref["truth_sites"].items():
         close(truth[name], value)
     ld, grad = jax.value_and_grad(post.log_density)(post.unconstrain(truth))
@@ -162,7 +165,7 @@ def test_joint_posterior_mode_and_metric():
         close(grad[name], value, rtol=1e-6, atol=1e-8)
     design = wf.evaluate(post, wf.lhs(post, 16, seed=0))
     close(design.log_density, ref["lhs16_log_density"], rtol=1e-8)
-    ends, laplace, _ = rm.newton_modes(post, design.best(2), max_iter=30)
+    ends, laplace, _ = newton_modes(post, design.best(2), max_iter=30)
     for end, expected in zip(ends, ref["newton_best2"]):
         close(end["log_density"], expected["log_density"], rtol=1e-6)
         close(end["x"], expected["x"], rtol=1e-4, atol=1e-6)

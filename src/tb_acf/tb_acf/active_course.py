@@ -329,3 +329,10 @@ def point_start(
             if wf * we > 0.0:
                 start[stage_prop["active"] & focus[f] & extent[e]] = total * wf * we
     return start
+
+
+def grid(n_focus: int = 6, n_extent: int = 6) -> tuple[Property, Property]:
+    """Focus rows (1 = extrapulmonary) by extent columns (1 = minimal), as in the notebook."""
+    focus = Property("pulmonary_focus", [str(i) for i in range(1, n_focus + 1)])
+    extent = Property("extent", [str(j) for j in range(1, n_extent + 1)])
+    return focus, extent
