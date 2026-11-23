@@ -22,7 +22,16 @@ MCMC_SETTINGS = dict(num_warmup=100, num_samples=100, num_chains=4, chain_method
 
 
 def sample_cohort_hyperparameters() -> dict:
-    """Priors for the three parameters MCMC samples in the cohort likelihood."""
+    """Priors for the three parameters MCMC samples in the cohort likelihood.
+
+    - ``airway_drift_mean`` ~ Uniform(-0.6, 1.0) per year: the mean across cohorts of
+      ``extent_drift_airway``, the drift towards far-advanced disease at the airway end.
+    - ``airway_drift_between_sd`` ~ HalfNormal(0.5) per year: the SD of that drift between cohorts.
+    - ``cohort_obs_log_sd`` ~ Uniform(0.01, 1.0): the observation error, the SD of a cohort's
+      log cumulative proportion dead about its own model curve.
+
+    Each cohort's own drift is not sampled: the likelihood integrates it out on a grid.
+    """
     return {
         "airway_drift_mean": numpyro.sample("airway_drift_mean", dist.Uniform(-0.6, 1.0)),
         "airway_drift_between_sd": numpyro.sample("airway_drift_between_sd", dist.HalfNormal(0.5)),

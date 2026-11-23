@@ -36,36 +36,71 @@ from tb_acf.sim_stage.model import PopulationModel, build_population_model
 SOLVER = dict(t0=0.0, dt=0.2)
 
 
-START_MODES = ("seed", "equilibrium")
-
-
-EQUILIBRIUM_LEAD = 1.0  # years at equilibrium before the first observation
+START_MODES = ("seed", "equilibrium")  # how a setting's run starts (module docstring)
+EQUILIBRIUM_LEAD = 1.0  # equilibrium start: years at equilibrium before the first observation
 
 
 # Prior for each setting's contact rate: wide on the log scale, median 60, 95% about 18-200.
-# (Notebook 01's Uniform(5, 80) truncated the posterior when extent_drift_airway is low.)
+# (An earlier Uniform(5, 80) truncated the posterior when extent_drift_airway is low.)
 CONTACT_PRIOR = dict(loc=float(np.log(60.0)), scale=0.6)
 
 
 @dataclass(frozen=True)
 class TargetSpec:
-    output: str  # an OutputSet name; the target is fitted to log_<output>
+    """One kind of calibration target in a setting.
+
+    Attributes:
+        output: the population model's output (an ``OutputSet`` name, for example
+            ``"prevalence_per_100k"``). The target is fitted to ``log_<output>``.
+        times: observation times (model years).
+        log_sd: SD of one observation on the log scale, so roughly its relative error
+            (0.15 is about 15%). The likelihood is Normal on the log scale.
+    """
+
+    output: str
     times: tuple[float, ...]
-    log_sd: float  # relative error of one observation
+    log_sd: float
 
 
 @dataclass(frozen=True)
 class SettingDesign:
+    """A synthetic setting: its true parameters, time window and targets.
+
+    Real settings will replace ``truth`` and ``seed`` with observed data.
+
+    Attributes:
+        name: short label, used in site names (``contact_rate_<name>``).
+        truth: the true ``contact_rate`` and ``extent_drift_airway``, from which the synthetic
+            observations are simulated.
+        t1: end of the setting's time window (model years). With the seed start every
+            setting starts at 0 from the same seed.
+        targets: what is observed, and when.
+        seed: random seed of the observation noise.
+        note: a description of the setting's data, for tables.
+    """
+
     name: str
-    truth: dict  # contact_rate, extent_drift_airway
-    t1: float  # end of the setting's time window (seed start: all start at 0 from the same seed)
+    truth: dict
+    t1: float
     targets: tuple[TargetSpec, ...]
-    seed: int  # for the observation noise
+    seed: int
     note: str = ""
 
 
 @dataclass
 class Setting:
+    """A setting ready to fit: its own model build, observations and targets.
+
+    Attributes:
+        design: what the setting is (``SettingDesign``).
+        population_model: this setting's own build of the population model.
+        observations: one row per observation (``output``, ``time``, ``true``, ``observed``,
+            ``log_sd``).
+        targets: the summer4 targets (log observations, Normal likelihood on the log scale).
+        run_kwargs: solver arguments for this setting's window (``t0``, ``t1``, ``dt``).
+        start: ``"seed"`` or ``"equilibrium"`` (module docstring).
+    """
+
     design: SettingDesign
     population_model: PopulationModel
     observations: pd.DataFrame
@@ -97,6 +132,8 @@ def simulate(population_model: PopulationModel, params: dict, run_kwargs: dict, 
 
 
 def run_kwargs_for(design: SettingDesign, start: str) -> dict:
+    """Solver arguments for a setting's run: from time 0 (seed start) or from just before its
+    first observation (equilibrium start) to the end of its window."""
     if start not in START_MODES:
         raise ValueError(f"start must be one of {START_MODES}, got {start!r}")
     t0 = window_start(design) if start == "equilibrium" else SOLVER["t0"]
@@ -126,7 +163,12 @@ def build_setting(design: SettingDesign, focus: Property, extent: Property, star
 
 
 def setting_model(setting: Setting, airway_drift_prior: NormalPrior, outputs=None, solver=None) -> BayesianModel:
-    """Single-setting BayesianModel: contact_rate and extent_drift_airway free.
+    """The setting's own summer4 ``BayesianModel``: contact_rate and extent_drift_airway free.
+
+    Its ``log_likelihood`` is what the joint model adds up across settings. Priors:
+    ``contact_rate`` log-Normal (``CONTACT_PRIOR``); ``extent_drift_airway`` as given, for a
+    single-setting fit (the joint model replaces it with the hierarchical link). The fixed values
+    of the two free parameters only set the model's defaults, never a fit.
 
     ``outputs`` restricts the targets to those outputs (default: all of the setting's).
     ``solver`` replaces the default solver, e.g. :func:`hessian_solver` for a Laplace metric.

@@ -29,17 +29,26 @@ from tb_acf.parameters import FIXED_PARAMS
 # for now; the cohort stage checks the split they imply against the studies that report both.
 PULMONARY_FOCUS_MIN, SMEAR_POSITIVE_FOCUS_MIN = 0.2, 0.6
 
-# Natural-history parameters of the cohort runs that are fixed (extent_drift_airway is added per candidate)
+# Fixed parameters of the cohort runs (extent_drift_airway is added per candidate); see tb_acf.parameters
 NATURAL_HISTORY_KEYS = ("extent_drift_extrapul", "extent_diffusion", "focus_diffusion", "airway_pull", "background_mortality_rate")
 
 COHORT_DT = 0.1  # save spacing of the cohort runs (years)
-# Fixed grid of plausible cohort-specific drifts at the airway end (per year)
+# Grid on which each cohort's own extent_drift_airway is integrated out: (first, last, points),
+# per year. 60 points matched a 600-point grid to within 0.005 in total log-likelihood.
 AIRWAY_DRIFT_GRID = (-1.0, 1.5, 60)
 
 
 @dataclass(frozen=True)
 class CohortModel:
-    """The compiled cohort model and what defines it."""
+    """The compiled cohort model and what defines it.
+
+    Attributes:
+        compiled: the compiled summer4 model (active grid plus ``recovered``).
+        state: the disease-state property (``active``, ``recovered``).
+        focus, extent: the grid properties (rows and columns of the active grid).
+        outputs: ``cumulative_death_prop``, the cumulative proportion dead (of one person).
+        natural_history_fixed: the fixed parameters the cohort runs use (``NATURAL_HISTORY_KEYS``).
+    """
 
     compiled: object
     state: Property

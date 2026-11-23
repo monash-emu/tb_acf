@@ -28,7 +28,7 @@ COHORT_STAGE_RESULTS = ROOT / "results" / "cohort_stage" / "sg_1000x2500"
 
 
 # extent_drift_airway sits near the 15th, 50th and 85th percentiles of a new cohort under
-# Stage 1 (about Normal(0.074, 0.144)); contact rates give prevalence of about 400 per 100k
+# the cohort stage (about Normal(0.074, 0.144)); contact rates give prevalence of about 400 per 100k
 # at the end of each window (391, 421 and 435). Prevalence climbs steeply with contact rate
 # here (A: 100 at 40, 1260 at 70), so these sit above the near-extinction region.
 DESIGNS = (
@@ -54,6 +54,8 @@ DESIGNS = (
 
 
 def setup(k: int = 6, start: str = "seed"):
+    """The cohort-stage summary (read from ``COHORT_STAGE_RESULTS``) and the three demo settings,
+    built on a k x k grid with the given start."""
     focus, extent = grid(k, k)
     cohort_stage_summary = CohortStageSummary.from_posterior(COHORT_STAGE_RESULTS)
     settings = {d.name: build_setting(d, focus, extent, start) for d in DESIGNS}
@@ -61,7 +63,7 @@ def setup(k: int = 6, start: str = "seed"):
 
 
 def truth_sites(cohort_stage_summary, settings) -> dict:
-    """The joint model's sites at the synthetic truth (hyperparameters at Stage 1 means)."""
+    """The joint model's sites at the synthetic truth (hyperparameters at the cohort-stage means)."""
     t = {"airway_drift_mean": cohort_stage_summary.airway_drift_mean_loc, "airway_drift_between_sd": float(np.exp(cohort_stage_summary.log_between_sd_loc))}
     for n, setting in settings.items():
         t[f"contact_rate_{n}"] = setting.design.truth["contact_rate"]
@@ -70,7 +72,12 @@ def truth_sites(cohort_stage_summary, settings) -> dict:
 
 
 def recovery_tables(p, cohort_stage_summary, settings):
-    """Per-setting recovery rows and hyperparameter summaries from a posterior dataset."""
+    """How well the joint posterior ``p`` recovers the synthetic truth.
+
+    Returns a table with one row per setting and parameter (truth, 5%, 50% and 95% quantiles,
+    whether the truth is inside the 90% interval), and the hyperparameters' posterior against
+    their cohort-stage priors.
+    """
     q = lambda x: np.quantile(x, [0.05, 0.5, 0.95])
     rows = []
     for n, setting in settings.items():
@@ -83,5 +90,5 @@ def recovery_tables(p, cohort_stage_summary, settings):
     for k, prior in (("airway_drift_mean", (cohort_stage_summary.airway_drift_mean_loc, cohort_stage_summary.airway_drift_mean_scale)),
                      ("airway_drift_between_sd", (float(np.exp(cohort_stage_summary.log_between_sd_loc)), None))):
         x = p[k].values.ravel()
-        hyper[k] = {"posterior_q5_50_95": list(map(float, q(x))), "posterior_sd": float(x.std()), "stage1_prior": prior}
+        hyper[k] = {"posterior_q5_50_95": list(map(float, q(x))), "posterior_sd": float(x.std()), "cohort_stage_prior": prior}
     return pd.DataFrame(rows), hyper

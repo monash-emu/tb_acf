@@ -72,27 +72,10 @@ EXTENT_DIFFUSION = "extent_diffusion"
 FOCUS_DIFFUSION = "focus_diffusion"
 AIRWAY_PULL = "airway_pull"
 
-# The one description of each landscape parameter: (symbol in docs/active-tb-landscape.md
-# as Markdown maths, meaning, units). Axis lengths are 1, so drifts are per year and
+# The landscape parameters, in the order of docs/active-tb-landscape.md. Their symbols, meanings
+# and units are in tb_acf.parameters.PARAMETERS. Axis lengths are 1, so drifts are per year and
 # diffusions are (axis lengths squared) per year.
-PARAMETER_INFO = {
-    EXTENT_DRIFT_EXTRAPUL: (r"$v_\text{low}$", "extent drift at the extrapulmonary end", "per year"),
-    EXTENT_DRIFT_AIRWAY: (r"$v_\text{high}$", "extent drift at the airway end", "per year"),
-    EXTENT_DIFFUSION: (r"$D_x$", "waxing and waning of extent", "per year"),
-    FOCUS_DIFFUSION: (r"$D_y$", "leakage between focus rows", "per year"),
-    AIRWAY_PULL: (r"$c$", "pull towards the airways at maximal extent", "per year"),
-}
-
-LANDSCAPE_PARAMS = tuple(PARAMETER_INFO)
-
-
-def parameter_table(values: dict[str, float]) -> str:
-    """Markdown table of landscape parameter values, with their symbols and meanings."""
-    lines = ["| Parameter | Symbol | Value | Meaning |", "|---|---|---|---|"]
-    for name, value in values.items():
-        symbol, meaning, units = PARAMETER_INFO[name]
-        lines.append(f"| `{name}` | {symbol} | {value:g} | {meaning} ({units}) |")
-    return "\n".join(lines)
+LANDSCAPE_PARAMS = (EXTENT_DRIFT_EXTRAPUL, EXTENT_DRIFT_AIRWAY, EXTENT_DIFFUSION, FOCUS_DIFFUSION, AIRWAY_PULL)
 
 
 def consecutive(prop: Property) -> tuple[tuple[str, str], ...]:

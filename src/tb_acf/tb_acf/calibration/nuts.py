@@ -35,6 +35,8 @@ def records(x) -> list[dict]:
 
 
 def mcmc_stats(mcmc_run, warm, t_warm, t_sample) -> dict:
+    """Diagnostics of a NUTS run (R-hat, ESS, divergences, gradients per draw, timings) and its
+    arviz summary table."""
     import arviz as az
 
     idata = mcmc_run.idata

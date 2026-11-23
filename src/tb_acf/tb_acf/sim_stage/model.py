@@ -38,6 +38,9 @@ from tb_acf.active_course import (
 )
 
 
+# Disease states. Mtb-naive people are infected into "incipient" (recent infection), which
+# becomes "contained" or progresses to "active" (the focus x extent grid); contained infection
+# is "cleared" or breaks down to incipient again; active TB heals to "recovered" or kills.
 STATES = ["mtb_naive", "incipient", "contained", "cleared", "active", "recovered"]
 
 
@@ -53,6 +56,15 @@ def _log_floor(o):
 
 @dataclass(frozen=True)
 class PopulationModel:
+    """The compiled population model and what defines it.
+
+    Attributes:
+        compiled: the compiled summer4 model.
+        outputs: derived outputs, including the calibration targets and their logs.
+        state: the disease-state property (``STATES``).
+        focus, extent: the grid properties (rows and columns of the active grid).
+    """
+
     compiled: CompiledModel
     outputs: OutputSet
     state: Property
@@ -68,7 +80,31 @@ def build_population_model(
     seed_active: float = 100.0,
     far_advanced_from: int | None = None,
 ) -> PopulationModel:
-    """Build and compile the notebook's population model.
+    """Build and compile the population model on the given focus x extent grid.
+
+    Flows (all rates per year; parameters in ``tb_acf.parameters``):
+
+    - infection ``infect_<state>``: Mtb-naive, contained, cleared and recovered people to
+      incipient, at the force of infection times their relative susceptibility. The force of
+      infection is frequency-dependent and homogeneous: ``contact_rate`` times the
+      infectiousness-weighted prevalence of active TB, a cell's infectiousness being x * y
+      (extent times focus, so both pathology and airway access are needed);
+    - latency: ``containment`` (incipient to contained), ``clearance`` (contained to cleared),
+      ``breakdown`` (contained to incipient), ``progression`` (incipient to the active grid's
+      minimal-extent column, spread evenly over the focus rows);
+    - the active course (``add_active_course``): moves within the grid, ``healing`` to
+      recovered and ``tb_death`` out of the last extent column;
+    - demography: background ``death`` from every state, ``birth`` into Mtb-naive replacing
+      all deaths, so the population stays constant.
+
+    The initial population is ``population`` Mtb-naive people and ``seed_active`` cases in
+    the airway-end, minimal-extent cell (the seed start).
+
+    Outputs: ``incidence`` (progression to active TB per year), ``tb_deaths``, ``active``,
+    ``population``, ``active_prevalence``, and the survey-style targets
+    ``prevalence_per_100k``, ``tb_mortality_per_100k`` (TB deaths per 100k per year) and
+    ``far_advanced_share`` (the share of prevalent TB in the far-advanced columns), each also
+    as ``log_<name>`` with a floor (``LOG_FLOOR``) where TB dies out.
 
     ``far_advanced_from`` is the first extent column counted as far-advanced in the
     ``far_advanced_share`` output (default: the last third of the columns).

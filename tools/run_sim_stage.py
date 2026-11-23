@@ -11,7 +11,7 @@
 fast iteration, "report" for reported results); see docs/multisetting-demo.md section 6.
 
 Each stage writes to results/sim_stage/<stage>/ (JSON summaries, CSV tables, NetCDF3
-posteriors). The Stage 1 posterior is read from results/cohort_stage/sg_1000x2500.
+posteriors). The cohort-stage posterior is read from results/cohort_stage/sg_1000x2500.
 
 Chains: 4, one CPU device each (parallel chains through CachedPmap); no stage runs more.
 """
@@ -55,7 +55,7 @@ def stage_geometry(args):
     out.mkdir(parents=True, exist_ok=True)
     cohort_stage_summary, settings = setup()
     pd.concat([setting.observations for setting in settings.values()]).to_csv(out / "observations.csv", index=False)
-    result = {"stage1": cohort_stage_summary.__dict__, "settings": {}}
+    result = {"cohort_stage": cohort_stage_summary.__dict__, "settings": {}}
     for n, setting in settings.items():
         bayesian_model = setting_model(setting, cohort_stage_summary.new_setting_prior())
         bayesian_model_hessian = setting_model(setting, cohort_stage_summary.new_setting_prior(), solver=hessian_solver())
@@ -187,7 +187,7 @@ def stage_fit(args):
     for k, prior in (("airway_drift_mean", (cohort_stage_summary.airway_drift_mean_loc, cohort_stage_summary.airway_drift_mean_scale)),
                      ("airway_drift_between_sd", (float(np.exp(cohort_stage_summary.log_between_sd_loc)), None))):
         x = p[k].values.ravel()
-        hyper[k] = {"posterior_q5_50_95": list(map(float, q(x))), "posterior_sd": float(x.std()), "stage1_prior": prior}
+        hyper[k] = {"posterior_q5_50_95": list(map(float, q(x))), "posterior_sd": float(x.std()), "cohort_stage_prior": prior}
     # Single-setting posteriors for comparison (from the recovery stage, if present)
     single = {}
     for n in settings:
