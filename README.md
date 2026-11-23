@@ -1,38 +1,39 @@
-# summer4template
+# tb_acf
 
-A small pixi template for [summer4](https://github.com/monash-emu/summer4) projects.
+Natural history and active case finding for tuberculosis, with
+[summer4](https://github.com/monash-emu/summer4) compartmental models calibrated in two stages.
 
-`notebooks/01-Example.ipynb` builds an age-stratified SIR model, runs it, makes
-synthetic weekly observations from it, and calibrates the two parameters with NUTS.
+## The method, and where it lives
+
+Untreated active TB is a drift-diffusion **landscape** on a grid of pulmonary focus (extrapulmonary to
+airway) by extent of pathology (minimal to far advanced); see
+[`docs/active-tb-landscape.md`](docs/active-tb-landscape.md).
+
+| Step | What it does | Code | Notebook |
+|---|---|---|---|
+| Landscape | The active-TB grid and its movements, healing and death | `tb_acf.active_course` | [`01-ActiveLandscape`](notebooks/01-ActiveLandscape.ipynb) |
+| Cohort data | The historical cohorts of untreated TB (Ragonnet et al.) | `tb_acf.cohort_stage.data` | [`02-HistoricalCohorts`](notebooks/02-HistoricalCohorts.ipynb) |
+| **Cohort stage** (Stage 1) | Fits the landscape to the cohorts' cumulative deaths; each cohort's drift towards far-advanced disease is drawn from a between-cohort distribution | `tb_acf.cohort_stage` | [`03-CohortStage`](notebooks/03-CohortStage.ipynb) |
+| **Sim stage** (Stage 2) | Fits the population model (transmission, latency, the landscape) to each setting's data, with natural history linked to the cohort stage | `tb_acf.sim_stage` | [`04-SimStage`](notebooks/04-SimStage.ipynb) |
+| Calibration | Mode (Latin hypercube, Newton), Laplace metric, NUTS | `tb_acf.calibration` | [`04-SimStage`](notebooks/04-SimStage.ipynb) |
+
+Every parameter (meaning, units, value, source) is defined once in `tb_acf.parameters`. The sim stage
+currently runs on three synthetic settings (`tb_acf.sim_stage.demo`); real settings come next.
+
+## Running
 
 ```bash
 pixi install
+pixi run python tools/run_cohort_stage.py --warmup 1000 --samples 2500 --out results/cohort_stage/sg_1000x2500
+pixi run python tools/run_sim_stage.py all --config dev_eq
+pixi run check            # tests, then every notebook headless
 ```
 
-Then open the notebook with the `default` environment's kernel
-(`.pixi/envs/default/bin/python`). Works on macOS (Apple silicon) and Linux.
+Open notebooks with the `default` environment's kernel (`.pixi/envs/default/bin/python`). Works on macOS
+(Apple silicon) and Linux. Clear outputs before committing (`pixi run clear-notebooks`).
 
-| Command | What it does |
-|---|---|
-| `pixi run check` | run the tests, then every notebook headless |
-| `pixi run api NAME` | show the installed summer4's documentation for `NAME` (`pixi run api` lists everything) |
-| `pixi run clear-notebooks` | clear notebook outputs before committing |
+## Coding agents and summer4
 
-[`docs/summer4-guide.md`](docs/summer4-guide.md) is a tested, version-specific guide to
-summer4: compartments, flows, infection, results and calibration, plus the common
-pitfalls and a summer2/summer3 translation table.
-
-summer4 is pinned to a release tag in `pixi.toml` (currently `v0.3.0a1`). To move to a
-newer summer4, change `tag` there, run `pixi update summer4`, update the guide, and run
-`pixi run check`.
-
-Reusable project code lives in `src/tb_acf` (installed in editable mode).
-
-## Coding agents
-
-The project is set up for coding agents that have never seen summer4.
-[`AGENTS.md`](AGENTS.md) is the entry point (read natively by Codex, Cursor, Copilot,
-Jules and others; `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` point to
-it). It sends agents to the guide, to `pixi run api` for anything else, and to
-`pixi run check` to verify their work. Claude Code also gets a `summer4-model` skill
-(`.claude/skills/`) with a step-by-step checklist for model work.
+[`AGENTS.md`](AGENTS.md) is the entry point for coding agents and people new to summer4: the layout,
+conventions, and [`docs/summer4-guide.md`](docs/summer4-guide.md), a tested guide to the pinned summer4
+version. `pixi run api NAME` shows the installed summer4's documentation for any name.

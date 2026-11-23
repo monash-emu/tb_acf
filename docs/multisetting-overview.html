@@ -207,7 +207,7 @@ Stage 2 calibrates the settings jointly, with Stage 1's answer as the prior on h
 </div>
 
 <h3>Stage 1</h3>
-<p>The hierarchical cohort model in <code>notebooks/01-TBModel.ipynb</code> fits each cohort's
+<p>The hierarchical cohort model in <code>notebooks/03-CohortStage.ipynb</code> fits each cohort's
 <code>extent_drift_airway</code> (the drift towards far-advanced disease at the top of the pulmonary-focus axis)
 as a draw from a population distribution. <code>tools/run_cohort_stage.py</code> runs the notebook's own cells and saves
 the posterior to <code>results/cohort_stage/sg_1000x2500</code>: 1000 warm-up and 2500 draws × 4 chains, 29 s, no divergences,
@@ -442,7 +442,7 @@ misleading data. The long fit (stop at R-hat 1.01, ESS 400):</p>
 </section>
 
 <footer>
-  Details and every measurement: <code>docs/multisetting-demo.md</code>. The demo run step by step, with plots: <code>notebooks/04-MultiSetting.ipynb</code>. Code: <code>src/tb_acf/tb_acf/multisetting.py</code>,
+  Details and every measurement: <code>docs/multisetting-demo.md</code>. The demo run step by step, with plots: <code>notebooks/04-SimStage.ipynb</code>. Code: <code>src/tb_acf/tb_acf/multisetting.py</code>,
   <code>tools/run_sim_stage.py</code>, <code>tools/run_cohort_stage.py</code>.
 </footer>
 </main>

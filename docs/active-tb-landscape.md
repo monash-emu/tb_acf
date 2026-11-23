@@ -520,9 +520,10 @@ scheme), roughly halving with each doubling. Two consequences:
 ### Implementation
 
 The design is implemented in `src/tb_acf/tb_acf/active_course.py` and tested in
-`tests/test_active_course.py`. `notebooks/03-ActiveLandscape.ipynb` shows equilibrium
-distributions, and `notebooks/01-TBModel.ipynb` uses the landscape in both the cohort and the
-population models.
+`tests/test_active_course.py`. `notebooks/01-ActiveLandscape.ipynb` shows equilibrium
+distributions, `notebooks/03-CohortStage.ipynb` uses the landscape in the cohort model (the cohort
+stage, `tb_acf.cohort_stage`) and `notebooks/04-SimStage.ipynb` in the population model (the sim
+stage, `tb_acf.sim_stage`).
 
 | Symbol | Parameter name |
 |---|---|
@@ -554,7 +555,7 @@ Helpers:
 - `solver="tsit5"` without tolerances means *fixed* steps of `dt`. That is unstable with these
   rates and should not be used.
 
-**First calibration choices in `01-TBModel.ipynb`:**
+**First calibration choices in `03-CohortStage.ipynb`:**
 
 - The smear-positive cohorts start from open prevalence ($y \ge 0.6$), recomputed for each
   candidate $v_\text{high}$ (open question 1).

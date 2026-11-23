@@ -34,7 +34,7 @@ def test_matches_notebook_and_conserves_population(population_model):
     res = run(population_model, {"contact_rate": 45.0, "extent_drift_airway": 0.0})
     pop = np.asarray(res["population"].values)
     np.testing.assert_allclose(pop, 10100.0, rtol=1e-9)  # births replace all deaths
-    # Same structure as notebooks/01-TBModel.ipynb cells 17-19 (257.87 measured there under the
+    # Same structure as the population model of notebook 01 at bd2f213, cells 17-19 (257.87 measured there under the
     # upwind scheme; 439.63 measured here after the Scharfetter-Gummel change)
     assert float(res["prevalence_per_100k"].values[-1]) == pytest.approx(439.63, rel=1e-3)
 

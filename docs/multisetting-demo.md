@@ -8,11 +8,14 @@ one CPU device each) and is written after the run that produced it.
 
 An illustrated overview of the workflow, the changes and the results is in
 [`multisetting-overview.html`](multisetting-overview.html). The demo itself, run step by step with the
-`dev_eq` configuration, is [`notebooks/04-MultiSetting.ipynb`](../notebooks/04-MultiSetting.ipynb).
+`dev_eq` configuration, is [`notebooks/04-SimStage.ipynb`](../notebooks/04-SimStage.ipynb).
 
-Code: [`src/tb_acf/tb_acf/multisetting.py`](../src/tb_acf/tb_acf/multisetting.py) (designs,
-synthetic data, models) and [`tools/run_sim_stage.py`](../tools/run_sim_stage.py) (the
-pipeline, stage by stage). Results are written to `results/sim_stage/<stage>/`, which is
+Code: [`src/tb_acf/tb_acf/sim_stage/`](../src/tb_acf/tb_acf/sim_stage/) (the population model,
+settings, synthetic designs, the joint model and the end-to-end pipeline),
+[`src/tb_acf/tb_acf/calibration/`](../src/tb_acf/tb_acf/calibration/) (mode, Laplace metric, NUTS)
+and [`tools/run_sim_stage.py`](../tools/run_sim_stage.py) (the pipeline from the command line,
+stage by stage). Parameter and module names changed in the restructure of November 2026 and
+are given here in their current form; the measurements below were made before it. Results are written to `results/sim_stage/<stage>/`, which is
 not committed.
 
 ## 1. What a setting is
@@ -217,7 +220,7 @@ with other projects' builds, so times vary by perhaps 10%.
 - **Recompiling every chunk.** numpyro's `chain_method="parallel"` wraps a new function in
   `jax.pmap` on every `MCMC.run`, so every `sample_until` chunk re-traced and recompiled the
   sampler: about 27 s per chunk on the 6 × 6 model, whether it drew 2 draws or 50.
-  `CachedPmap` (in the runner) is a `chain_method` callable that keeps one pmapped function
+  `CachedPmap` (now in `tb_acf._jax_helpers`) is a `chain_method` callable that keeps one pmapped function
   per MCMC object and per everything numpyro reads while tracing. Repeat chunks now cost
   nothing extra, and the draws are identical. Every stage of the runner uses it.
 - **Mode finding.** Adam took 244 s for 4 starts × 500 steps and left 2 unconverged (the
@@ -279,7 +282,7 @@ equilibrium for A and C, and 4–7% above it for B (431 against 405 per 100k at 
 With `start=equilibrium` (`build_setting(..., start="equilibrium")`, `Config.start`), each
 setting is at its own endemic equilibrium one year before its first observation, and only
 the window is solved: A 95–100, B 69–80, C 109–110.
-- **How the equilibrium is found.** `ms.equilibrium_state` takes 25 implicit-Euler steps
+- **How the equilibrium is found.** `equilibrium_state` (`tb_acf.sim_stage.equilibrium`) takes 25 implicit-Euler steps
   from the seed, with the step doubling from half a year (pseudo-transient continuation).
   It follows the dynamics, so it lands on the endemic equilibrium where TB persists and on
   the disease-free state where it dies out, as a long solve does.
@@ -288,7 +291,7 @@ the window is solved: A 95–100, B 69–80, C 109–110.
     |dy/dt| < 1e-11. With 15 steps it reaches only 7e-5.
   - The tests check it against a 300-year solve and the gradient against finite
     differences.
-- **The model runs.** `ms.EquilibriumStartModel` is a `BayesianModel` whose `_resolve_y0`
+- **The model runs.** `EquilibriumStartModel` is a `BayesianModel` whose `_resolve_y0`
   returns that equilibrium for each draw. summer4 has no public hook for a y0 that depends
   on the parameters, and its `posterior_runs` doesn't call this one, so the runner does its
   own posterior runs for this start.
@@ -320,7 +323,7 @@ step-size search, the tree-building loop, the step-size resets at each window), 
 of the 3 settings. That multiplies the difference to about 140 s against 50 s per phase.
 
 **The fix: the likelihood behind a host callback** (`likelihood="callback"`,
-`ms.CallbackLikelihood`). Each setting's value and gradient is compiled once, on its own
+`CallbackLikelihood`). Each setting's value and gradient is compiled once, on its own
 (about 8 s each). Inside NUTS, Newton and the lhs, the likelihood is a `pure_callback` with
 a custom VJP that returns the stored gradient, so those programs no longer contain the
 model and compile in seconds. Each call costs a host round trip, and every call runs on
