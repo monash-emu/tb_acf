@@ -2,12 +2,13 @@
 
 The structure: latency stages, the focus x extent active grid (``add_active_course``),
 homogeneous frequency-dependent infection weighted by focus x extent, background deaths
-replaced by births. Outputs include survey-style quantities used as calibration targets
+replaced by births, and optionally age groups with ageing (``age_breakpoints``). Outputs include survey-style quantities used as calibration targets
 (prevalence, TB mortality, far-advanced share), each also on the log scale.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import jax.numpy as jnp
@@ -24,12 +25,14 @@ from summer4 import (
     OutputSet,
     Param,
     Property,
+    TraitChain,
     TransitionFlow,
     defer,
 )
 
 from summer4.epi import ForceOfInfection
 
+from tb_acf.parameters import FIXED_PARAMS
 from tb_acf.active_course import (
     add_active_course,
     infectiousness_pairs,
@@ -54,6 +57,30 @@ def _log_floor(o):
     return jnp.log(jnp.maximum(o.values, LOG_FLOOR))
 
 
+def age_property(breakpoints: Sequence[float]) -> Property:
+    """The age property: one trait per band, named by its lower bound in years ("0", "5", "15")."""
+    return Property("age", tuple(f"{b:g}" for b in breakpoints))
+
+
+def stable_age_distribution(breakpoints: Sequence[float], death_rate: float) -> dict[str, float]:
+    """Share of the population in each age band at the stationary age structure.
+
+    A constant population whose deaths (rate ``death_rate`` per year, the same in every band)
+    are replaced by births into the youngest band, and which ages out of band i at
+    1 / width_i per year. With births B per year, band i holds
+    n_i = inflow_i / (1 / width_i + death_rate), inflow_0 = B and
+    inflow_i = n_(i-1) / width_(i-1); the last band has no ageing exit. Returned normalised,
+    keyed by trait name.
+    """
+    widths = [hi - lo for lo, hi in zip(breakpoints[:-1], breakpoints[1:])] + [None]
+    sizes, inflow = [], 1.0
+    for width in widths:
+        sizes.append(inflow / ((0.0 if width is None else 1.0 / width) + death_rate))
+        inflow = sizes[-1] / width if width is not None else 0.0
+    total = sum(sizes)
+    return {f"{b:g}": n / total for b, n in zip(breakpoints, sizes)}
+
+
 @dataclass(frozen=True)
 class PopulationModel:
     """The compiled population model and what defines it.
@@ -63,6 +90,7 @@ class PopulationModel:
         outputs: derived outputs, including the calibration targets and their logs.
         state: the disease-state property (``STATES``).
         focus, extent: the grid properties (rows and columns of the active grid).
+        age: the age property, or None for a model without age groups.
     """
 
     compiled: CompiledModel
@@ -70,6 +98,7 @@ class PopulationModel:
     state: Property
     focus: Property
     extent: Property
+    age: Property | None = None
 
 
 def build_population_model(
@@ -79,6 +108,7 @@ def build_population_model(
     population: float = 10000.0,
     seed_active: float = 100.0,
     far_advanced_from: int | None = None,
+    age_breakpoints: Sequence[float] | None = None,
 ) -> PopulationModel:
     """Build and compile the population model on the given focus x extent grid.
 
@@ -95,10 +125,19 @@ def build_population_model(
     - the active course (``add_active_course``): moves within the grid, ``healing`` to
       recovered and ``tb_death`` out of the last extent column;
     - demography: background ``death`` from every state, ``birth`` into Mtb-naive replacing
-      all deaths, so the population stays constant.
+      all deaths (background and TB), so the population stays constant.
 
     The initial population is ``population`` Mtb-naive people and ``seed_active`` cases in
     the airway-end, minimal-extent cell (the seed start).
+
+    **Age groups** (``age_breakpoints``, lower bounds in years, for example ``(0, 5, 15)``):
+    every compartment is split by age. ``ageing`` moves people from band i to band i + 1 at
+    1 / width_i per year (one flow, ``TraitChain.from_breakpoints``); the last band has no
+    ageing exit. Background ``death`` acts at the same rate in every band, and births enter
+    the youngest band. All TB processes are the same in every band and the force of
+    infection is homogeneous across ages, so the totals over age are exactly those of the
+    model without age groups. The Mtb-naive population starts at ``stable_age_distribution``
+    for the fixed ``background_mortality_rate``; the seed cases are in the oldest band.
 
     Outputs: ``incidence`` (progression to active TB per year), ``tb_deaths``, ``active``,
     ``population``, ``active_prevalence``, and the survey-style targets
@@ -110,7 +149,12 @@ def build_population_model(
     ``far_advanced_share`` output (default: the last third of the columns).
     """
     state = Property("state", STATES)
-    model = FlowModel(stratify_active(state, focus, extent))
+    pmap = stratify_active(state, focus, extent)
+    age = None
+    if age_breakpoints is not None:
+        age = age_property(age_breakpoints)
+        pmap = pmap.stratify(age)
+    model = FlowModel(pmap)
     focus_high = focus.traits[-1]
     extent_low = extent.traits[0]
 
@@ -153,14 +197,28 @@ def build_population_model(
 
     tb_death = add_active_course(model, state, focus, extent)
     death = model.add_flow(ExitFlow("death", state.present(), Param("background_mortality_rate")))
-    model.add_flow(EntryFlow("birth", state["mtb_naive"], death.sum_by() + tb_death.sum_by()))
-
-    model.set_initial_population(
-        {
-            state["mtb_naive"]: population,
-            state["active"] & focus[focus_high] & extent[extent_low]: seed_active,
-        }
-    )
+    if age is None:
+        model.add_flow(EntryFlow("birth", state["mtb_naive"], death.sum_by() + tb_death.sum_by()))
+        model.set_initial_population(
+            {
+                state["mtb_naive"]: population,
+                state["active"] & focus[focus_high] & extent[extent_low]: seed_active,
+            }
+        )
+    else:
+        # Ageing: band i -> band i + 1 at 1 / width_i per year, within each disease state and cell
+        model.add_flow(
+            TransitionFlow("ageing", age.present(), age.present(), 1.0, pairing=TraitChain.from_breakpoints(age))
+        )
+        youngest, oldest = age.traits[0], age.traits[-1]
+        model.add_flow(EntryFlow("birth", state["mtb_naive"] & age[youngest], death.sum_by() + tb_death.sum_by()))
+        shares = stable_age_distribution(age_breakpoints, FIXED_PARAMS["background_mortality_rate"])
+        model.set_initial_population(
+            {
+                **{state["mtb_naive"] & age[a]: population * share for a, share in shares.items()},
+                state["active"] & focus[focus_high] & extent[extent_low] & age[oldest]: seed_active,
+            }
+        )
     compiled = model.compile()
 
     n_extent = len(extent.traits)
@@ -183,4 +241,4 @@ def build_population_model(
     outputs["log_prevalence_per_100k"] = defer(_log_floor, name="log_floor_prev")(outputs.ref("prevalence_per_100k"))
     outputs["log_tb_mortality_per_100k"] = defer(_log_floor, name="log_floor_mort")(outputs.ref("tb_mortality_per_100k"))
     outputs["log_far_advanced_share"] = defer(_log_floor, name="log_floor_far")(outputs.ref("far_advanced_share"))
-    return PopulationModel(compiled, outputs, state, focus, extent)
+    return PopulationModel(compiled, outputs, state, focus, extent, age)

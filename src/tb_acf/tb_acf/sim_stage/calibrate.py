@@ -47,7 +47,7 @@ def run_joint_calibration(cfg: Config, out: Path, *, seed: int = 0, init: str | 
         log(f"[{name}] {times[name]} s")
         t = time.time()
 
-    cohort_stage_summary, settings = setup(cfg.grid, cfg.start)
+    cohort_stage_summary, settings = setup(cfg.grid, cfg.start, cfg.age_breakpoints)
     post, models = joint_posterior(cohort_stage_summary, settings, likelihood=cfg.likelihood)
     phase("setup")
     init = None

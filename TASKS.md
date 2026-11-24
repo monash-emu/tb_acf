@@ -30,7 +30,12 @@ effective than others, using one data-driven framework calibrated to several set
   fixed. Real settings replace the synthetic ones under E1–E2.
 - [ ] **A2. Age stratification.** Age bands with ageing flows, age-specific death rates and
   age-specific natural history (children vs adults: progression, infectiousness). Templates
-  exist.
+  exist (`../tb_macroeconomics`). Step 1 done: optional `age_breakpoints` (0, 5, 15) in
+  `build_population_model`, with ageing via `TraitChain.from_breakpoints`, births into
+  Mtb-naive age 0, background death the same in every band. It reproduces the model
+  without age (tests). Not yet used by the settings or
+  the calibration. Next: age-specific TB behaviour, outputs by age, and a dev fit to
+  measure runtime.
 - [ ] **A3. Heterogeneous mixing.** Age-structured contact matrices by setting; later
   perhaps household or risk-group mixing. Depends on A2.
 - [ ] **A4. Demography.** Births and age-specific mortality over time, population growth,

@@ -53,12 +53,12 @@ DESIGNS = (
 )
 
 
-def setup(k: int = 6, start: str = "seed"):
+def setup(k: int = 6, start: str = "seed", age_breakpoints=None):
     """The cohort-stage summary (read from ``COHORT_STAGE_RESULTS``) and the three demo settings,
-    built on a k x k grid with the given start."""
+    built on a k x k grid with the given start (and age groups, if ``age_breakpoints``)."""
     focus, extent = grid(k, k)
     cohort_stage_summary = CohortStageSummary.from_posterior(COHORT_STAGE_RESULTS)
-    settings = {d.name: build_setting(d, focus, extent, start) for d in DESIGNS}
+    settings = {d.name: build_setting(d, focus, extent, start, age_breakpoints) for d in DESIGNS}
     return cohort_stage_summary, settings
 
 

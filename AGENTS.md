@@ -52,7 +52,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 
 | Path | What goes there |
 |---|---|
-| `notebooks/` | Narrated runs, in the order of the method: `01-ActiveLandscape`, `02-HistoricalCohorts`, `03-CohortStage`, `04-SimStage`. They import from the package and define no models. Committed **without outputs**. |
+| `notebooks/` | Narrated runs, in the order of the method: `01-ActiveLandscape`, `02-HistoricalCohorts`, `03-CohortStage`, `04-SimStage`, then `05-AgeStructure` (structure being added to the population model). They import from the package and define no models. Committed **without outputs**. |
 | `src/tb_acf/tb_acf/` | The method, installed in editable mode (`import tb_acf`). The outer `src/tb_acf/` holds its `pyproject.toml`. |
 | `  parameters.py` | Every parameter, defined once: meaning, units, fixed value or estimated, source. |
 | `  active_course.py` | The active-TB landscape (focus x extent grid), shared by both stages. |

@@ -97,7 +97,7 @@ PARAMETERS: dict[str, ParameterInfo] = {
     # --- Demography (both stages) -------------------------------------------------------------
     "background_mortality_rate": ParameterInfo(
         "", "death rate from causes other than TB (1 / life expectancy of 70 years); in the sim stage "
-        "births replace all deaths", "per year", 1.0 / 70.0, NOT_YET_DOCUMENTED,
+        "births replace all deaths. With age groups it is the same in every band", "per year", 1.0 / 70.0, NOT_YET_DOCUMENTED,
     ),
 }
 

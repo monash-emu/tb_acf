@@ -16,6 +16,7 @@ airway) by extent of pathology (minimal to far advanced); see
 | **Cohort stage** (Stage 1) | Fits the landscape to the cohorts' cumulative deaths; each cohort's drift towards far-advanced disease is drawn from a between-cohort distribution | `tb_acf.cohort_stage` | [`03-CohortStage`](notebooks/03-CohortStage.ipynb) |
 | **Sim stage** (Stage 2) | Fits the population model (transmission, latency, the landscape) to each setting's data, with natural history linked to the cohort stage | `tb_acf.sim_stage` | [`04-SimStage`](notebooks/04-SimStage.ipynb) |
 | Calibration | Mode (Latin hypercube, Newton), Laplace metric, NUTS | `tb_acf.calibration` | [`04-SimStage`](notebooks/04-SimStage.ipynb) |
+| Age structure | Age groups 0–4, 5–14, 15+ in the population model, with ageing and births; checked against the model without age | `tb_acf.sim_stage.model` | [`05-AgeStructure`](notebooks/05-AgeStructure.ipynb) |
 
 Every parameter (meaning, units, value, source) is defined once in `tb_acf.parameters`. The sim stage
 currently runs on three synthetic settings (`tb_acf.sim_stage.demo`); real settings come next.

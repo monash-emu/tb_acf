@@ -190,3 +190,70 @@ def test_callback_likelihood_matches_model():
     single = jax.jit(f(bayesian_model))
     np.testing.assert_allclose(jax.jit(jax.vmap(f(cb), in_axes=(0, None)))(cs, a[1]),
                                [float(single(c, a[1])) for c in cs], rtol=1e-12)
+
+
+# --- age groups ----------------------------------------------------------------------------
+
+AGE_BREAKPOINTS = (0, 5, 15)
+
+
+@pytest.fixture(scope="module")
+def aged_model():
+    focus, extent = grid()
+    return build_population_model(focus, extent, age_breakpoints=AGE_BREAKPOINTS)
+
+
+def test_age_flow_edges(aged_model):
+    c = aged_model.compiled
+    ageing = flow_edge_label_pairs(c, "ageing")
+    assert len(ageing) == 2 * c.pmap.size // 3  # every compartment of the two younger bands
+    for src, dest in ageing:
+        s_cell, s_age = src.rsplit("_age=", 1)
+        d_cell, d_age = dest.rsplit("_age=", 1)
+        assert s_cell == d_cell and (s_age, d_age) in {("0", "5"), ("5", "15")}
+    assert flow_edge_label_pairs(c, "birth") == [("IN", "state=mtb_naive_age=0")]
+    assert len(flow_edge_label_pairs(c, "death")) == c.pmap.size
+    # Infection and progression stay within an age band
+    for src, dest in flow_edge_label_pairs(c, "infect_mtb_naive") + flow_edge_label_pairs(c, "progression"):
+        assert src.rsplit("_age=", 1)[1] == dest.rsplit("_age=", 1)[1]
+    assert len(flow_edge_label_pairs(c, "progression")) == 3 * len(aged_model.focus.traits)
+
+
+def test_age_groups_reproduce_model_without_age(population_model, aged_model):
+    """Ageing only moves people between bands and every band has the same rates, so the totals are unchanged."""
+    params = {"contact_rate": 45.0, "extent_drift_airway": 0.0}
+    base, aged = run(population_model, params), run(aged_model, params)
+    np.testing.assert_allclose(np.asarray(aged["population"].values), 10100.0, rtol=1e-9)
+    for k in ("prevalence_per_100k", "tb_mortality_per_100k", "far_advanced_share", "incidence"):
+        np.testing.assert_allclose(np.asarray(aged[k].values)[1:], np.asarray(base[k].values)[1:], rtol=1e-5)
+
+
+def test_ageing_first_step_and_stable_distribution(aged_model):
+    from summer4 import Compartments, FlowMass, OutputSet
+    from tb_acf.sim_stage.model import stable_age_distribution
+    share = stable_age_distribution(AGE_BREAKPOINTS, 1 / 70)
+    # n_0 = 5B / (1 + 5 mu), n_5 = n_0 (1/5) / (1/10 + mu), n_15 = n_5 (1/10) / mu
+    assert share["0"] == pytest.approx(0.4 / 6, rel=1e-12) and share["5"] == pytest.approx(0.7 / 6, rel=1e-12)
+    outs = OutputSet()
+    outs["ageing"] = FlowMass("ageing").sum_by(aged_model.age, side="source")
+    for a in aged_model.age.traits:
+        outs[f"pop_{a}"] = Compartments(where=aged_model.age[a]).sum_by()
+    p = {**FIXED_PARAMS, "contact_rate": 45.0, "extent_drift_airway": 0.0}
+    res = outs.evaluate(aged_model.compiled.run(p, save=outs.plan(), t0=0.0, t1=1.0, dt=0.2), p)
+    first = res["ageing"].to_pandas().iloc[0]
+    n0, n5 = (float(np.asarray(res[f"pop_{a}"].values)[0]) for a in ("0", "5"))
+    assert n0 == pytest.approx(10000.0 * share["0"], rel=1e-12)  # seed cases are all 15+
+    assert first["age=0"] == pytest.approx(n0 / 5, rel=1e-12)
+    assert first["age=5"] == pytest.approx(n5 / 10, rel=1e-12)
+    assert first["age=15"] == 0.0
+
+
+def test_equilibrium_state_with_age_groups():
+    """The equilibrium start works on the age-stratified model and its totals match the model without age."""
+    focus, extent = grid(4, 4)
+    base = build_population_model(focus, extent)
+    aged = build_population_model(focus, extent, age_breakpoints=AGE_BREAKPOINTS)
+    p = {**FIXED_PARAMS, "contact_rate": 45.0, "extent_drift_airway": 0.0}
+    yb = np.asarray(equilibrium_state(base.compiled, p).data)
+    ya = np.asarray(equilibrium_state(aged.compiled, p).data).reshape(-1, 3).sum(axis=1)
+    np.testing.assert_allclose(ya, yb, rtol=1e-8, atol=1e-8)

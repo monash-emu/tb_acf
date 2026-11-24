@@ -140,13 +140,16 @@ def run_kwargs_for(design: SettingDesign, start: str) -> dict:
     return {**SOLVER, "t0": t0, "t1": design.t1}
 
 
-def build_setting(design: SettingDesign, focus: Property, extent: Property, start: str = "seed") -> Setting:
+def build_setting(
+    design: SettingDesign, focus: Property, extent: Property, start: str = "seed", age_breakpoints=None
+) -> Setting:
     """Its own model build, its synthetic observations (log-normal noise), its targets.
 
     ``start`` is ``"seed"`` or ``"equilibrium"`` (see the module docstring); the observations
-    are simulated with the same start the model is fitted with.
+    are simulated with the same start the model is fitted with. ``age_breakpoints`` adds age
+    groups to the population model (``build_population_model``).
     """
-    population_model = build_population_model(focus, extent)
+    population_model = build_population_model(focus, extent, age_breakpoints=age_breakpoints)
     run_kwargs = run_kwargs_for(design, start)
     res = simulate(population_model, design.truth, run_kwargs, start)
     rng = np.random.default_rng(design.seed)

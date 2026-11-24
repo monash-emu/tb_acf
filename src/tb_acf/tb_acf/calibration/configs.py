@@ -50,6 +50,7 @@ class Config:
     n_runs: int  # posterior runs per setting
     start: str = "seed"
     likelihood: str = "inline"  # "inline", or "callback" (CallbackLikelihood)
+    age_breakpoints: tuple[float, ...] | None = None  # age groups in the population model (None: no age)
 
 
 CONFIGS = {
@@ -68,6 +69,8 @@ CONFIGS = {
 
 # dev with the equilibrium start, its likelihood behind callbacks (docs section 6.3)
 CONFIGS["dev_eq"] = replace(CONFIGS["dev"], name="dev_eq", start="equilibrium", likelihood="callback")
+# dev_eq with age groups 0-4, 5-14, 15+ (TB processes the same at every age)
+CONFIGS["dev_eq_age"] = replace(CONFIGS["dev_eq"], name="dev_eq_age", age_breakpoints=(0, 5, 15))
 
 
 def parse_overrides(cfg: Config, items: list[str]) -> Config:
