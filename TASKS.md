@@ -33,8 +33,8 @@ effective than others, using one data-driven framework calibrated to several set
   exist (`../tb_macroeconomics`). Step 1 done: optional `age_breakpoints` (0, 5, 15) in
   `build_population_model`, with ageing via `TraitChain.from_breakpoints`, births into
   Mtb-naive age 0, background death the same in every band. It reproduces the model
-  without age (tests). Not yet used by the settings or
-  the calibration. Next: age-specific TB behaviour, outputs by age, and a dev fit to
+  without age (tests). Available to the settings and
+  the calibration (`age_breakpoints`, config `dev_eq_age`). Next: age-specific TB behaviour, outputs by age, and a dev fit to
   measure runtime.
 - [ ] **A3. Heterogeneous mixing.** Age-structured contact matrices by setting; later
   perhaps household or risk-group mixing. Depends on A2.
@@ -127,7 +127,11 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
   configuration exists but has not been run.
 - [ ] **F5. Profile runtime** as structure is added (age × grid × settings), and decide
   where batching or a coarser solver step is needed. Baseline timings for the current
-  model are in `docs/multisetting-demo.md` §6; re-measure after A2.
+  model are in `docs/multisetting-demo.md` §6. With age groups (0, 5, 15; `--config
+  dev_eq_age`, 6 × 6, TB the same at every age) the dev joint fit took 11.5 min against
+  3.0 min without: optimise 99 s vs 30 s, warm-up 249 s vs 42 s, sampling 262 s vs 44 s
+  (about 55 ms against 12 ms per gradient inside NUTS); same recovery and sampler behaviour
+  (32 vs 29 gradients per draw). A 3 × 3 or 4 × 4 grid should recover most of that.
 
 ## G. Code organisation and documentation
 
