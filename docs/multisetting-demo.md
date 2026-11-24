@@ -115,8 +115,49 @@ Run them through devq on the shared machine (`devq build -- pixi run python ...`
 ### 5.1 Geometry
 
 Each stage runs summer4's mode-finding pipeline: `lhs` (256 points) → `evaluate` →
-`optimize` from the best 16 (8 for the joint model) → `laplace_metric`. Every design point
-solved and had a finite gradient.
+`optimize` from the best 16 (8 for the joint model) → `laplace_metric`. The steps come
+from summer4 (`summer4.epi.calibration.workflow`; `pixi run api <name>` shows each one's
+docstring). The approach is a standard one: find the posterior mode from several starting
+points, fit a Gaussian at the mode, and use that Gaussian to start NUTS.
+
+- **`lhs`**: a Latin hypercube over the priors. Each parameter's prior is cut into 256
+  equal-probability strata, and the points are mapped through the prior's inverse CDF. The
+  points therefore spread over the prior rather than over a box. They are then converted to
+  the unconstrained space that NUTS works in (for example, the log of the contact rate).
+- **`evaluate`**: computes the log posterior at every point and
+  flags any point where the ODE solve failed. This is done just to obtain the scores to rank the points identified by LHS, so that the optimiser starts from the best ones.
+- **`optimize`**: a short multi-start climb (Adam, through Optax) from the best points.
+  Different starts can end at different heights, which shows whether there is more than one
+  mode. The `dev` configuration uses damped Newton instead (section 6.1).
+- **`laplace_metric`**: the Hessian (the matrix of second derivatives) of the log posterior
+  at the best mode, in unconstrained space. The inverse of the negative Hessian is the
+  covariance of the Gaussian that matches the posterior at its peak: the Laplace
+  approximation. Directions that are flat or curve the wrong way are clipped to variances
+  between 1e-4 and 25.
+
+**How NUTS uses the Laplace covariance.** NUTS rescales the parameter space with a *mass
+matrix* (its metric) so that one step size suits every direction. The sampler works best
+when the inverse mass matrix is close to the posterior covariance. numpyro and Stan start
+by default from the identity matrix and learn the covariance during warm-up. Here contact
+rate and drift are correlated at about −0.99 and the condition number reaches about 10⁴.
+From the identity, NUTS has to take tiny steps and runs to its maximum tree depth
+(section 5.3). Starting from the Laplace covariance, warm-up begins with a good metric and
+only refines it. A *dense* metric keeps the correlations; a *diag* metric keeps only the
+variances.
+
+Using the mode's Gaussian to start NUTS isn't numpyro's or Stan's default, but the idea is
+well established (Stan's Pathfinder initialisation is a close relative). It helps most when
+the posterior is strongly correlated and gradients are expensive, as here. The Hessian
+serves two other purposes in this workflow. Its condition numbers and correlations in the
+table below describe the posterior's shape. In the `dev` configuration, Newton's steps use
+it too, and its last Hessian becomes the metric.
+
+The chains start from the optimiser's end points with small jitter (`Candidates.init_params`,
+noise SD 0.05 in unconstrained space). When every start ends at the same mode, the chains
+start close together, which makes R-hat less able to detect a second mode. The multi-start
+optimiser is the main guard against a missed mode.
+
+Every design point solved and had a finite gradient.
 
 | Model | Optimiser | MAP (contact, drift) | Laplace condition number | Gradient |
 |---|---|---|---|---|
