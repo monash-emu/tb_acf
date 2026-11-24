@@ -153,6 +153,9 @@ html { scroll-behavior: smooth; }
   workflow. Natural history is shared between settings through the Stage 1 fit to historical cohorts of
   untreated TB. It is a working demo of the method and the pipeline, not a result for publication. Every
   number below was measured on the Mac mini (4 chains, one CPU device each).</p>
+  <p class="lede"><strong>Since then:</strong> the equilibrium start, <code>dev_eq</code> and <code>dev_eq_age</code> were removed
+  (they assume a constant population). Every setting now runs from the seed, and <code>dev</code> uses a 4 × 4 grid and stops at
+  R-hat &lt; 1.2. Current configurations and timings: <code>docs/multisetting-demo.md</code> section 6.</p>
 </header>
 
 <section id="summary">
@@ -225,10 +228,9 @@ vmap across settings, because real settings will differ in period and data. The 
 
 <h3>Running it</h3>
 <pre><code>pixi run python tools/run_cohort_stage.py --warmup 1000 --samples 2500 --chains 4 --out results/cohort_stage/sg_1000x2500
-pixi run python tools/run_sim_stage.py all --config dev                 # seed start, about 6 min
-pixi run python tools/run_sim_stage.py all --config dev_eq              # equilibrium start, about 3 min
-pixi run python tools/run_sim_stage.py all --config dev_eq --init dev_eq   # reuse the saved mode
-pixi run python tools/run_sim_stage.py all --config dev --set grid=4 nuts.target_accept_prob=0.95 --out try1</code></pre>
+pixi run python tools/run_sim_stage.py all --config dev                 # 4 x 4 grid, about 3 min
+pixi run python tools/run_sim_stage.py all --config dev --init dev      # reuse the saved mode
+pixi run python tools/run_sim_stage.py all --config dev_age             # with three age groups, about 7 min</code></pre>
 <p>On the shared machine every run goes through the queue: <code>devq build -- pixi run python …</code>. Each run writes
 <code>summary.csv</code>, <code>recovery.csv</code>, <code>posterior.nc</code>, <code>posterior_runs_quantiles.csv</code> and
 <code>fit.json</code> (configuration, seconds per phase, mode, sampler statistics) to <code>results/sim_stage/&lt;name&gt;/</code>.</p>

@@ -30,7 +30,6 @@ from tb_acf.cohort_stage.summary import CohortStageSummary
 from tb_acf.inspect import flow_edge_label_pairs
 from tb_acf.parameters import FIXED_PARAMS
 from tb_acf.sim_stage.demo import DESIGNS, truth_sites
-from tb_acf.sim_stage.equilibrium import equilibrium_state
 from tb_acf.sim_stage.joint import joint_posterior
 from tb_acf.sim_stage.model import build_population_model
 from tb_acf.sim_stage.settings import build_setting, setting_model
@@ -81,19 +80,19 @@ times = np.array([0.2, 10.0, 50.0, 100.0])
 seed_run = {name: arr(np.asarray(res[name].at_times(times).values).ravel()) for name in ss_old["seed_run_45_0"]}
 vector_field_initial = arr(compiled.vector_field(0.0, compiled.initial_state(p), p).data)
 
-p_eq = {**FIXED_PARAMS, "contact_rate": 50.0, "extent_drift_airway": -0.07}
-eq = equilibrium_state(compiled, p_eq)
-other = {**p_eq, "contact_rate": 60.0, "extent_drift_airway": 0.1}
-
 summary = CohortStageSummary(*ss_old["stage1_summary"], "golden")
 prior = summary.new_setting_prior()
 
 settings_ref = {}
-for key, case_old in ss_old["settings"].items():
-    size, start, name = key.split("/")
+for key_old, case_old in ss_old["settings"].items():
+    parts = key_old.split("/")  # "4x4/A", or "4x4/seed/A" from before the equilibrium start was removed
+    if len(parts) == 3 and parts[1] != "seed":
+        continue
+    size, name = parts[0], parts[-1]
+    key = f"{size}/{name}"
     k = int(size.split("x")[0])
     design = next(d for d in DESIGNS if d.name == name)
-    setting = build_setting(design, *grid(k, k), start)
+    setting = build_setting(design, *grid(k, k))
     model = setting_model(setting, prior)
     f = jax.jit(jax.value_and_grad(lambda x: model.log_likelihood({"contact_rate": x[0], "extent_drift_airway": x[1]})))
     cases = []
@@ -107,8 +106,8 @@ for key, case_old in ss_old["settings"].items():
         "loglik": cases,
     }
 
-settings = {d.name: build_setting(d, *grid(4, 4), "equilibrium") for d in DESIGNS}
-post, _ = joint_posterior(summary, settings, likelihood="callback")
+settings = {d.name: build_setting(d, *grid(4, 4)) for d in DESIGNS}
+post, _ = joint_posterior(summary, settings)
 truth = truth_sites(summary, settings)
 ld, grad = jax.value_and_grad(post.log_density)(post.unconstrain(truth))
 design = wf.evaluate(post, wf.lhs(post, 16, seed=0))
@@ -130,12 +129,10 @@ sim_stage = {
     "edges_6x6": {name: [list(e) for e in flow_edge_label_pairs(compiled, name)] for name in compiled.flows},
     "seed_run_45_0": seed_run,
     "vector_field_initial_45_0": vector_field_initial,
-    "equilibrium_50_-0.07": arr(eq.data),
-    "vector_field_at_eq_other_params": arr(compiled.vector_field(0.0, eq, other).data),
     "stage1_summary": ss_old["stage1_summary"],
     "new_setting_prior": [float(prior.loc), float(prior.scale)],
     "settings": settings_ref,
-    "joint_4x4_eq": joint,
+    "joint_4x4": joint,
 }
 
 PATH.write_text(json.dumps({"commit": describe(), "cohort_stage": cohort_stage, "sim_stage": sim_stage}, indent=1) + "\n")

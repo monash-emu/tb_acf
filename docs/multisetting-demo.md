@@ -8,7 +8,7 @@ one CPU device each) and is written after the run that produced it.
 
 An illustrated overview of the workflow, the changes and the results is in
 [`multisetting-overview.html`](multisetting-overview.html). The demo itself, run step by step with the
-`dev_eq` configuration, is [`notebooks/04-SimStage.ipynb`](../notebooks/04-SimStage.ipynb).
+`dev` configuration, is [`notebooks/04-SimStage.ipynb`](../notebooks/04-SimStage.ipynb).
 
 Code: [`src/tb_acf/tb_acf/sim_stage/`](../src/tb_acf/tb_acf/sim_stage/) (the population model,
 settings, synthetic designs, the joint model and the end-to-end pipeline),
@@ -231,8 +231,8 @@ to report. Nothing is read from earlier stages, so a model change is picked up.
 ```bash
 pixi run python tools/run_sim_stage.py all --config dev                  # results/sim_stage/dev
 pixi run python tools/run_sim_stage.py all --config dev --init dev       # start from dev's saved mode
-pixi run python tools/run_sim_stage.py all --config dev --set grid=4 nuts.target_accept_prob=0.95 --out try1
-pixi run python tools/run_sim_stage.py all --config dev --set start=equilibrium --out dev_eq   # section 6.3
+pixi run python tools/run_sim_stage.py all --config dev_age              # dev with three age groups
+pixi run python tools/run_sim_stage.py all --config dev --set grid=6 nuts.target_accept_prob=0.95 --out try1
 ```
 
 `--set KEY=VALUE` overrides any field (`nuts.<name>` for a NUTS option), `--out` names the
@@ -242,16 +242,18 @@ differ (for example after adding a setting).
 
 | | dev | report |
 |---|---|---|
-| Grid | 6 × 6 | 6 × 6 |
+| Grid | 4 × 4 | 6 × 6 |
 | Mode | 64-point lhs, Newton from the best 4 | 256-point lhs, Adam (`wf.optimize`) from the best 8, 1500 steps |
 | Starting metric | Laplace, finite-difference Hessian from Newton's last step | Laplace, exact (`jax.hessian` through DirectAdjoint) |
 | NUTS | dense, target acceptance 0.9 | dense, target acceptance 0.9 |
 | Warm-up | one round of 150 | `warmup_until` from 200, doubling to 800 |
-| Stop | R-hat ≤ 1.05, ESS ≥ 100, checked every 25 draws | R-hat ≤ 1.01, ESS ≥ 400, every 100 draws |
+| Stop | R-hat < 1.2, ESS ≥ 40, checked every 25 draws | R-hat ≤ 1.01, ESS ≥ 400, every 100 draws |
 | Posterior runs | 50 per setting | 200 per setting |
-| Start | seed (`start=equilibrium` available, section 6.3) | seed |
 
-The `report` configuration has not been run yet.
+Every setting runs from the seed at time 0 to the end of its window. `dev_age` is `dev` with
+the age groups in `AGE_BREAKPOINTS`. The dev stop rule only shows that the chains are heading to
+the posterior and starting to agree; R-hat computed on 25 draws per chain is noisy, so the ESS
+floor keeps it from stopping on a lucky first chunk. The `report` configuration has not been run yet.
 
 ### 6.1 What made dev fast
 
@@ -306,97 +308,39 @@ rest is gradients: about 30 ms each inside NUTS against 25 ms called directly.
 **The 4 × 4 grid is a different model.** A gradient costs 5.7 ms on 4 × 4, 12.1 ms on 5 × 5
 and 24.6 ms on 6 × 6, because the extent rates scale with n² and the solver's steps are
 limited by stability. But the population outputs have not settled with the grid: setting
-A's true prevalence is 651, 487 and 391 per 100k on 4 × 4, 5 × 5 and 6 × 6. `--set grid=4`
-regenerates the synthetic data on the same grid, so recovery stays self-consistent, which
-makes it good for pipeline and settings work. Model changes should be checked on the grid
+A's true prevalence is 651, 487 and 391 per 100k on 4 × 4, 5 × 5 and 6 × 6. Each
+grid's synthetic data are simulated on that grid, so recovery stays self-consistent, which
+is why `dev` uses 4 × 4 (section 6.3) for pipeline, settings and structure work. Model changes should be checked on the grid
 you mean to use. The Stage 1 prior is unchanged by `grid`, so on 4 × 4 it comes from a
 cohort model of a different resolution.
 
-### 6.3 Equilibrium start (`start=equilibrium`)
+### 6.3 Current dev timings, and the equilibrium start (removed)
 
-By default each setting starts from the seed at time 0 (100 active cases in 10,000, which is
-1,000 per 100k) and is solved to the end of its window. The seed is above equilibrium, so
-prevalence decays towards it with a relaxation time of about 25 years, and most of the
-80–110-year solve is that transient. At the survey times the truth is within 1% of
-equilibrium for A and C, and 4–7% above it for B (431 against 405 per 100k at year 70).
+An equilibrium start was tried: each setting at its own endemic equilibrium one year before its
+first observation, found by 25 implicit-Euler steps with the gradient from the implicit function
+theorem, and only the observation window solved. With the likelihood behind a host callback
+(`likelihood="callback"`) it ran the 6 × 6 dev fit in 3.1 minutes against 6.4 from the seed,
+at 6 ms per gradient in NUTS against 24 ms. It was removed because it assumes a constant
+population, which demography will break, and the plan is to seed several years into the
+epidemic instead. It is in git history (`tb_acf.sim_stage.equilibrium`).
 
-With `start=equilibrium` (`build_setting(..., start="equilibrium")`, `Config.start`), each
-setting is at its own endemic equilibrium one year before its first observation, and only
-the window is solved: A 95–100, B 69–80, C 109–110.
-- **How the equilibrium is found.** `equilibrium_state` (`tb_acf.sim_stage.equilibrium`) takes 25 implicit-Euler steps
-  from the seed, with the step doubling from half a year (pseudo-transient continuation).
-  It follows the dynamics, so it lands on the endemic equilibrium where TB persists and on
-  the disease-free state where it dies out, as a long solve does.
-  - The gradient comes from the implicit function theorem (`lax.custom_root`).
-  - Over contact rate 20–150 × drift −0.4 to 0.4 it converged everywhere to
-    |dy/dt| < 1e-11. With 15 steps it reaches only 7e-5.
-  - The tests check it against a 300-year solve and the gradient against finite
-    differences.
-- **The model runs.** `EquilibriumStartModel` is a `BayesianModel` whose `_resolve_y0`
-  returns that equilibrium for each draw. summer4 has no public hook for a y0 that depends
-  on the parameters, and its `posterior_runs` doesn't call this one, so the runner does its
-  own posterior runs for this start.
-- **The data change.** The synthetic observations are simulated with the same start, so
-  they differ from the seed-start data, and B's log-likelihood at the truth moves from
-  34.86 to 34.53. Fits under the two starts aren't comparable.
+The dev configuration then moved to the 4 × 4 grid and a looser stop rule (R-hat < 1.2,
+ESS ≥ 40). Fresh runs, inlined likelihood against callbacks (seconds):
 
-Gradient cost, on 6 × 6:
-
-| | Seed | Equilibrium |
-|---|---|---|
-| Per setting, value and gradient (A, B, C) | 8.3, 6.6, 9.1 ms | 2.9, 3.2, 2.6 ms |
-| Joint, called directly | 26.7 ms | 8.3 ms |
-| Joint, 4 devices in parallel (one round) | 27.7 ms | 6.6 ms |
-| Inside NUTS, after compiling | 24 ms | 6 ms |
-| Compiling the joint gradient | 17 s | 26 s |
-
-**Inlined in NUTS, the equilibrium start is slower end to end, because compiling
-dominates.** In the warm-up, about 4,000 gradients per chain cost 25 s at 6 ms each; the
-other 140 s or so is compiling. Sampling is the same: 12–33 s of computing, the rest
-compiling. With the seed start, compiling is about 50 s of each phase.
-
-**Why the compile is slow.** Compiled on its own, one setting's value and gradient takes
-4.1 s with the equilibrium start against 2.7 s from the seed (`lower` 2.5 against 1.7 s;
-17,000 StableHLO lines against 10,000). The equilibrium itself is the smaller part (6,900
-lines). The window solve with its adjoint is the larger (10,000 lines), as it is for the
-seed run. NUTS then inlines the gradient in several places (the initial point, the
-step-size search, the tree-building loop, the step-size resets at each window), for each
-of the 3 settings. That multiplies the difference to about 140 s against 50 s per phase.
-
-**The fix: the likelihood behind a host callback** (`likelihood="callback"`,
-`CallbackLikelihood`). Each setting's value and gradient is compiled once, on its own
-(about 8 s each). Inside NUTS, Newton and the lhs, the likelihood is a `pure_callback` with
-a custom VJP that returns the stored gradient, so those programs no longer contain the
-model and compile in seconds. Each call costs a host round trip, and every call runs on
-CPU device 0:
-
-| | Seed, inlined | Seed, callbacks | Equilibrium, inlined | Equilibrium, callbacks |
-|---|---|---|---|---|
-| Warm-up of 150, with compile | about 146 s | about 185 s | about 165 s | 38–45 s |
-| First sampling chunk's compile | about 50 s | seconds | about 120 s | seconds |
-| Per gradient in NUTS | 24 ms | 35 ms | 6 ms | 8–10 ms |
-
-With the seed start, the callbacks save the compile but slow each gradient by half, as
-the 4 chains' calls queue on one device. Pinning each calling thread to its own device
-didn't help: calls come from 6–7 threads, and each new device recompiles the gradient. So
-callbacks only pay off where the gradient is slow to compile and quick to run.
-
-**`dev_eq`** (`--config dev_eq`) is dev with the equilibrium start and callbacks. Dev runs
-(6 × 6):
-
-| Run | Total | Setup | lhs | Mode | Warm-up | Sampling | Draws per chain | Max R-hat | Min ESS |
+| Run | Total | Setup | lhs | Newton | Warm-up | Sampling | Draws per chain | Max R-hat | Min ESS |
 |---|---|---|---|---|---|---|---|---|---|
-| seed, fresh | 6.4 min | 45 s (with lhs) | — | 79 s | 146 s | 109 s | 100 | 1.023 | 133 |
-| seed, `--init` | 4.8 min | 8 s (with lhs) | — | 21 s | 145 s | 108 s | 100 | 1.023 | 133 |
-| equilibrium, inlined, fresh | 8.3 min | 31 s | 82 s | 79 s | 165 s | 130 s | 75 | 1.028 | 135 |
-| equilibrium, inlined, `--init` | 7.0 min | 32 s | 14 s | 47 s | 170 s | 148 s | 200 | 1.047 | 113 |
-| `dev_eq`, fresh | 3.1 min | 56 s | 2 s | 35 s | 45 s | 35 s | 125 | 1.036 | 149 |
-| `dev_eq`, `--init` | 2.3 min | 59 s | 0.3 s | 0.4 s | 36 s | 28 s | 125 | 1.036 | 149 |
+| `dev` | 187 | 4 | 28 | 40 | 66 | 43 | 75 | 1.07 | 52 |
+| `dev`, callbacks | 155 | 31 | 2 | 66 | 37 | 12 | 50 | 1.05 | 63 |
+| `dev_age` | 412 | 5 | 44 | 86 | 177 | 92 | 50 | 1.15 | 42 |
+| `dev_age`, callbacks | 542 | 40 | 5 | 266 | 124 | 102 | 100 | 1.05 | 96 |
 
-Setup is now the largest part. It's mostly compiling each setting's gradient (about 8 s
-each) and the equilibrium used to simulate its truth. Recovery is the same as with the
-seed start: A and B inside their 90% intervals, C outside. Both `dev_eq` runs reached the
-same posterior: 0 divergences in sampling, 27.5 gradients per draw.
+- **Compiling dominates the inlined runs.** In `dev`, the first sampling chunk took 33 s and
+  the next two 4 and 6 s; the lhs is mostly compiling too.
+- **Callbacks don't pay off overall.** They save compiling, but Newton's finite-difference
+  Hessian through them is slow (266 s against 86 s with age), so the default stays inline.
+- **Age costs about 2.2 times** (412 against 187 s), against 3.8 times on 6 × 6 with the
+  equilibrium start (11.5 against 3.0 min).
+- **Recovery is the same in all four**: A and B inside their 90% intervals, C outside, as on 6 × 6.
 
 ## 7. Known problems
 
@@ -428,11 +372,7 @@ same posterior: 0 divergences in sampling, 27.5 gradients per draw.
 - **Tuning was cut short** (section 5.3), so the metric choice rests on one pilot.
 - Section 10.2 of `active-tb-landscape.md` still has illustrative numbers measured under
   the upwind rates.
-- **The setup phase now dominates `dev_eq`** (about 56 s of 3.1 min): compiling each
-  setting's gradient for the callbacks and the equilibrium used for its synthetic truth.
 - **The extent grid isn't converged.** At the same parameters the 10×10 grid's equilibrium
   prevalence is 20–25% below the 6×6 grid's (for example 1,504 against 1,952 per 100k at
   contact rate 60, drift 0.2). The 6×6 grid is a modelling choice, not a converged
-  discretisation. On 10×10 the equilibrium start costs 12–45 ms per setting against 77–106 ms
-  from the seed (prototype, `tools/equilibrium_prototype.py`), with the window solve
-  now the larger part.
+  discretisation, and the 4 × 4 dev grid is coarser still (section 6.2).

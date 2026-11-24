@@ -5,7 +5,7 @@
     pixi run python tools/run_sim_stage.py tune
     pixi run python tools/run_sim_stage.py fit
     pixi run python tools/run_sim_stage.py all --config dev [--init dev] [--set grid=4 ...]
-    pixi run python tools/run_sim_stage.py all --config dev_eq   # equilibrium start, likelihood via callbacks
+    pixi run python tools/run_sim_stage.py all --config dev_age  # with age groups
 
 ``all`` runs the whole joint calibration in one process under a named Config ("dev" for
 fast iteration, "report" for reported results); see docs/multisetting-demo.md section 6.

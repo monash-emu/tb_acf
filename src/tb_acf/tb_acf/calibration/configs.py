@@ -6,7 +6,6 @@ import json
 from dataclasses import dataclass, replace
 
 from tb_acf.constants import AGE_BREAKPOINTS
-from tb_acf.sim_stage.settings import START_MODES
 
 CHAINS = 4  # one CPU device each (numpyro.set_host_device_count(4) before JAX starts)
 
@@ -24,13 +23,12 @@ class Config:
     jax.hessian through the DirectAdjoint twin (slow to compile and run).
     ``grow_warmup`` doubles the warm-up with ``warmup_until`` until ``WarmupRule`` passes (up to
     ``max_warmup``); otherwise there is one round of ``num_warmup``.
-    ``start`` is how each setting starts (``START_MODES``): ``"seed"`` runs from the seed at
-    time 0, ``"equilibrium"`` from the setting's equilibrium just before its observations. The
-    synthetic data are simulated the same way, so fits under the two starts aren't comparable.
+    Sampling runs in chunks of ``chunk`` draws per chain; after each chunk it stops if the worst
+    element's R-hat is below ``rhat`` and its bulk ESS above ``ess``, or if ``max_samples`` is spent.
     ``likelihood="callback"`` compiles each setting's likelihood gradient once and calls it
     from NUTS, Newton and the lhs through a host callback, so their programs compile in
-    seconds; it pays off when the likelihood is slow to compile but quick to run (the
-    equilibrium start). The exact Laplace metric still goes through the inline twin.
+    seconds; it pays off when the likelihood is slow to compile but quick to run. The exact
+    Laplace metric still goes through the inline twin.
     """
 
     name: str
@@ -49,16 +47,17 @@ class Config:
     ess: float
     max_samples: int
     n_runs: int  # posterior runs per setting
-    start: str = "seed"
     likelihood: str = "inline"  # "inline", or "callback" (CallbackLikelihood)
     age_breakpoints: tuple[float, ...] | None = None  # age groups in the population model (None: no age)
 
 
 CONFIGS = {
-    # Fast iteration while developing the model or trying settings.
-    "dev": Config("dev", grid=6, lhs_points=64, n_starts=4, optimizer="newton", opt_max_steps=30, laplace="fd",
+    # Fast iteration while developing the model or trying settings: shows the chains are
+    # heading to the posterior and starting to agree (R-hat < 1.2), not a converged fit. The
+    # 4 x 4 grid is a coarser model than 6 x 6 (docs/multisetting-demo.md section 6.2).
+    "dev": Config("dev", grid=4, lhs_points=64, n_starts=4, optimizer="newton", opt_max_steps=30, laplace="fd",
                   nuts={"dense_mass": True, "target_accept_prob": 0.9}, num_warmup=150,
-                  grow_warmup=False, max_warmup=150, chunk=25, rhat=1.05, ess=100.0,
+                  grow_warmup=False, max_warmup=150, chunk=25, rhat=1.2, ess=40.0,
                   max_samples=2000, n_runs=50),
     # Results to report (AGENTS.md: R-hat <= 1.01).
     "report": Config("report", grid=6, lhs_points=256, n_starts=8, optimizer="adam", opt_max_steps=1500, laplace="exact",
@@ -68,10 +67,8 @@ CONFIGS = {
 }
 
 
-# dev with the equilibrium start, its likelihood behind callbacks (docs section 6.3)
-CONFIGS["dev_eq"] = replace(CONFIGS["dev"], name="dev_eq", start="equilibrium", likelihood="callback")
-# dev_eq with the project's age groups (AGE_BREAKPOINTS; TB processes the same at every age)
-CONFIGS["dev_eq_age"] = replace(CONFIGS["dev_eq"], name="dev_eq_age", age_breakpoints=AGE_BREAKPOINTS)
+# dev with the project's age groups (AGE_BREAKPOINTS; TB processes the same at every age)
+CONFIGS["dev_age"] = replace(CONFIGS["dev"], name="dev_age", age_breakpoints=AGE_BREAKPOINTS)
 
 
 def parse_overrides(cfg: Config, items: list[str]) -> Config:
@@ -79,7 +76,7 @@ def parse_overrides(cfg: Config, items: list[str]) -> Config:
     changes, nuts = {}, dict(cfg.nuts)
     for item in items:
         key, value = item.split("=", 1)
-        parsed = value if value in ("fd", "exact", "newton", "adam", "inline", "callback", *START_MODES) else json.loads(value)
+        parsed = value if value in ("fd", "exact", "newton", "adam", "inline", "callback") else json.loads(value)
         if key.startswith("nuts."):
             nuts[key[5:]] = parsed
         else:

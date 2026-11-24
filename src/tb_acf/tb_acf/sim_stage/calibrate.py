@@ -47,7 +47,7 @@ def run_joint_calibration(cfg: Config, out: Path, *, seed: int = 0, init: str | 
         log(f"[{name}] {times[name]} s")
         t = time.time()
 
-    cohort_stage_summary, settings = setup(cfg.grid, cfg.start, cfg.age_breakpoints)
+    cohort_stage_summary, settings = setup(cfg.grid, cfg.age_breakpoints)
     post, models = joint_posterior(cohort_stage_summary, settings, likelihood=cfg.likelihood)
     phase("setup")
     init = None
@@ -101,7 +101,7 @@ def run_joint_calibration(cfg: Config, out: Path, *, seed: int = 0, init: str | 
     rec_df.to_csv(out / "recovery.csv", index=False)
     phase("summaries")
     if cfg.n_runs:
-        posterior_runs(p, models, out, cfg.n_runs, settings)
+        posterior_runs(p, models, out, cfg.n_runs)
     phase("posterior_runs")
 
     mode = {"converged": int(converged), "starts": cfg.n_starts, "iterations": iterations,

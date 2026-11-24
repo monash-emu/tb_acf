@@ -9,6 +9,6 @@ The sim stage is fitted in three steps:
 3. **NUTS** (``nuts``): a warm-up to tune the step size and refine the metric, then sampling
    in chunks until R-hat and ESS pass.
 
-``configs`` names the settings of each step (``dev`` and ``dev_eq`` for development, ``report``
+``configs`` names the settings of each step (``dev`` and ``dev_age`` for development, ``report``
 for reported results).
 """

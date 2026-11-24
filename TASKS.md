@@ -34,16 +34,18 @@ effective than others, using one data-driven framework calibrated to several set
   `build_population_model`, with ageing via `TraitChain.from_breakpoints`, births into
   Mtb-naive age 0, background death the same in every band. It reproduces the model
   without age (tests). Available to the settings and
-  the calibration (`age_breakpoints`, config `dev_eq_age`). Next: age-specific TB behaviour, outputs by age, and a dev fit to
+  the calibration (`age_breakpoints`, config `dev_age`). Next: age-specific TB behaviour, outputs by age, and a dev fit to
   measure runtime.
 - [ ] **A3. Heterogeneous mixing.** Age-structured contact matrices by setting; later
   perhaps household or risk-group mixing. Depends on A2.
 - [ ] **A4. Demography.** Births and age-specific mortality over time, population growth,
   each setting's real population size. Depends on A1, A2.
-- [x] **A5. Burn-in / starting state.** `start="equilibrium"` starts each setting at its
-  own endemic equilibrium one year before its first observation (`equilibrium_state`,
-  implicit-function gradient; `docs/multisetting-demo.md` §6.3). Revisit once demography
-  (A4) makes the population non-stationary: a historical burn-in may then be needed.
+- [ ] **A5. Burn-in / starting state.** Every setting runs from a seed at time 0 to the
+  end of its window. An equilibrium start (each setting at its endemic equilibrium just
+  before its observations) was tried and removed: it assumes a constant population, which
+  demography (A4) breaks, and seeding several years into the epidemic is planned instead.
+  It is in git history (`tb_acf.sim_stage.equilibrium`, before the `demographics` branch
+  removed it).
 - [ ] **A6. Passive case detection and treatment.** There is no diagnosis or treatment yet.
   Add detection rates that depend on the active-state cell (such as symptoms), treatment
   outcomes and notifications. Without this, notifications can't be used as a target.
@@ -113,10 +115,10 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
 
 ## F. Calibration workflow and runtime
 
-- [x] **F1. Development vs report settings.** `Config` with `dev`, `dev_eq` and `report`
+- [x] **F1. Development vs report settings.** `Config` with `dev`, `dev_age` and `report`
   configurations, `--set KEY=VALUE` overrides and `--init` warm starts
-  (`tools/run_sim_stage.py`; `docs/multisetting-demo.md` §6). `dev_eq` runs the joint fit
-  in about 3 minutes.
+  (`tools/run_sim_stage.py`; `docs/multisetting-demo.md` §6). `dev` (4 × 4 grid, stop at
+  R-hat < 1.2 and ESS ≥ 40) runs the joint fit in about 3 minutes, `dev_age` in about 7.
 - [ ] **F2. Cache stage-1 posteriors.** The cohort fit is saved by
   `tools/run_cohort_stage.py` and read by the sim stage. Remaining: detect when its inputs
   (data, model, grid) have changed and refit, rather than silently reusing a stale fit.
@@ -126,12 +128,10 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
 - [ ] **F4. Report-quality runs**: R-hat ≤ 1.01, enough effective samples. The `report`
   configuration exists but has not been run.
 - [ ] **F5. Profile runtime** as structure is added (age × grid × settings), and decide
-  where batching or a coarser solver step is needed. Baseline timings for the current
-  model are in `docs/multisetting-demo.md` §6. With age groups (0, 5, 15; `--config
-  dev_eq_age`, 6 × 6, TB the same at every age) the dev joint fit took 11.5 min against
-  3.0 min without: optimise 99 s vs 30 s, warm-up 249 s vs 42 s, sampling 262 s vs 44 s
-  (about 55 ms against 12 ms per gradient inside NUTS); same recovery and sampler behaviour
-  (32 vs 29 gradients per draw). A 3 × 3 or 4 × 4 grid should recover most of that.
+  where batching or a coarser solver step is needed. Timings are in
+  `docs/multisetting-demo.md` §6. With the seed start on 4 × 4, three age groups (0, 5, 15;
+  TB the same at every age) take the dev joint fit from 187 s to 412 s (warm-up 66 → 177 s,
+  sampling 43 → 92 s). Compiling, not gradients, is most of the dev runtime.
 
 ## G. Code organisation and documentation
 

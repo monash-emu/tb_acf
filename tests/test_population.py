@@ -4,16 +4,14 @@ import numpy as np
 import pytest
 
 from summer4.epi import NormalPrior
-from summer4.jax.propertydata import PropertyData
 from tb_acf._jax_helpers import CallbackLikelihood
 from tb_acf.active_course import grid
 from tb_acf.cohort_stage.summary import CohortStageSummary
 from tb_acf.parameters import FIXED_PARAMS
 from tb_acf.sim_stage.demo import DESIGNS
-from tb_acf.sim_stage.equilibrium import EquilibriumStartModel, equilibrium_state
 from tb_acf.constants import AGE_BREAKPOINTS
 from tb_acf.sim_stage.model import age_group_labels, build_population_model
-from tb_acf.sim_stage.settings import EQUILIBRIUM_LEAD, build_setting, setting_model, simulate
+from tb_acf.sim_stage.settings import build_setting, setting_model, simulate
 from tb_acf import infectiousness_pairs, infectiousness_weights
 from tb_acf.inspect import flow_edge_label_pairs
 
@@ -97,83 +95,14 @@ def test_infectiousness_pairs_reproduce_cell_weights():
         assert row[focus[f]] * col[extent[e]] == pytest.approx(w, rel=1e-15)
 
 
-# --- equilibrium start -------------------------------------------------------------------
-
-def _flat(population_model, params):
-    return {**FIXED_PARAMS, **params}
-
-
-def _final(population_model, p, t1):
-    r = population_model.compiled.run(p, t0=0.0, t1=t1, dt=t1)
-    return np.asarray(getattr(r.final_state, "data", r.final_state))
-
-
-def test_equilibrium_state_endemic_matches_long_solve(population_model):
-    p = _flat(population_model, {"contact_rate": 50.0, "extent_drift_airway": -0.07})
-    eq = equilibrium_state(population_model.compiled, p)
-    assert np.abs(np.asarray(population_model.compiled.vector_field(0.0, eq, p).data)).max() < 1e-8
-    y, y300 = np.asarray(eq.data), _final(population_model, p, 300.0)
-    np.testing.assert_allclose(y.sum(), y300.sum(), rtol=1e-9)  # births replace deaths: total kept
-    np.testing.assert_allclose(y, y300, atol=0.1)
-
-
-def test_equilibrium_state_disease_free_where_tb_dies_out(population_model):
-    """Contact rate 10: the root is the disease-free state. A long solve approaches it only slowly
-    (0.26 people still infected after 1000 years), so check it is shrinking towards it."""
-    p = _flat(population_model, {"contact_rate": 10.0, "extent_drift_airway": 0.0})
-    eq = equilibrium_state(population_model.compiled, p)
-    assert np.abs(np.asarray(population_model.compiled.vector_field(0.0, eq, p).data)).max() < 1e-8
-    y = np.asarray(eq.data)
-    naive = np.asarray(eq.keep(population_model.state["mtb_naive"], 0.0).data) != 0
-    assert y[~naive].sum() < 1e-6 and np.isclose(y.sum(), 10100.0)
-    infected = [_final(population_model, p, t)[~naive].sum() for t in (250.0, 500.0, 1000.0)]
-    assert infected[0] > infected[1] > infected[2]
-
-
-def test_equilibrium_gradient_matches_finite_difference(population_model):
-    import jax
-    import jax.numpy as jnp
-    ones = PropertyData(population_model.compiled.pmap, jnp.ones(population_model.compiled.pmap.size))
-    active = np.asarray(ones.keep(population_model.state["active"]).data) != 0
-
-    def prev(c, v):
-        y = equilibrium_state(population_model.compiled, _flat(population_model, {"contact_rate": c, "extent_drift_airway": v})).data
-        return jnp.sum(jnp.where(active, y, 0.0)) / jnp.sum(y)
-
-    g = jax.grad(prev, argnums=(0, 1))(50.0, 0.0)
-    h = 1e-4
-    fd_c = (prev(50.0 + h, 0.0) - prev(50.0 - h, 0.0)) / (2 * h)
-    fd_v = (prev(50.0, h) - prev(50.0, -h)) / (2 * h)
-    np.testing.assert_allclose([float(g[0]), float(g[1])], [float(fd_c), float(fd_v)], rtol=1e-4)
-
-
-def test_equilibrium_start_setting():
-    focus, extent = grid(4, 4)
-    d = DESIGNS[0]
-    setting = build_setting(d, focus, extent, "equilibrium")
-    assert setting.start == "equilibrium"
-    assert setting.run_kwargs["t0"] == min(d.targets[0].times + d.targets[1].times) - EQUILIBRIUM_LEAD
-    assert setting.run_kwargs["t1"] == d.t1
-    bayesian_model = setting_model(setting, NormalPrior("extent_drift_airway", 0.07, 0.15))
-    assert isinstance(bayesian_model, EquilibriumStartModel)
-    ll = float(bayesian_model.log_likelihood(d.truth))
-    assert np.isfinite(ll)
-    # The model's own run at the truth reproduces the noiseless values behind the observations
-    res = simulate(setting.population_model, d.truth, setting.run_kwargs, "equilibrium")
-    obs = setting.observations
-    for _, row in obs.iterrows():
-        v = float(np.asarray(res[row["output"]].at_times(np.array([row["time"]])).values).ravel()[0])
-        np.testing.assert_allclose(v, row["true"], rtol=1e-9)
-    with pytest.raises(ValueError):
-        build_setting(d, focus, extent, "bogus")
-
+# --- callback likelihood -----------------------------------------------------------------
 
 def test_callback_likelihood_matches_model():
     """Value and gradient through the host callback equal the BayesianModel's, inside jit and vmap."""
     import jax
     import jax.numpy as jnp
     focus, extent = grid(4, 4)
-    setting = build_setting(DESIGNS[1], focus, extent, "equilibrium")
+    setting = build_setting(DESIGNS[1], focus, extent)
     bayesian_model = setting_model(setting, NormalPrior("extent_drift_airway", 0.07, 0.15))
     cb = CallbackLikelihood(bayesian_model)
 
@@ -251,14 +180,3 @@ def test_ageing_first_step_and_stable_distribution(aged_model):
     assert first["age=0"] == pytest.approx(n0 / 5, rel=1e-12)
     assert first["age=5"] == pytest.approx(n5 / 10, rel=1e-12)
     assert first["age=15"] == 0.0
-
-
-def test_equilibrium_state_with_age_groups():
-    """The equilibrium start works on the age-stratified model and its totals match the model without age."""
-    focus, extent = grid(4, 4)
-    base = build_population_model(focus, extent)
-    aged = build_population_model(focus, extent, age_breakpoints=AGE_BREAKPOINTS)
-    p = {**FIXED_PARAMS, "contact_rate": 45.0, "extent_drift_airway": 0.0}
-    yb = np.asarray(equilibrium_state(base.compiled, p).data)
-    ya = np.asarray(equilibrium_state(aged.compiled, p).data).reshape(-1, 3).sum(axis=1)
-    np.testing.assert_allclose(ya, yb, rtol=1e-8, atol=1e-8)

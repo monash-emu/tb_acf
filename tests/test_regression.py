@@ -11,7 +11,7 @@ Names: some names changed after bd2f213 (``RENAMES``), so reference names are tr
 vectors laid out in alphabetical order of site names are reordered before comparing. The
 re-recorded file uses the current names, for which both steps do nothing.
 
-Tolerances: deterministic model quantities (curves, likelihoods, gradients, equilibria) to
+Tolerances: deterministic model quantities (curves, likelihoods, gradients) to
 ``RTOL``; the Newton optimiser and the Laplace covariance to looser ones, since a change in the
 last floating-point digit can grow along a trajectory.
 """
@@ -32,7 +32,6 @@ from tb_acf.calibration.mode import newton_modes
 from tb_acf.cohort_stage.summary import CohortStageSummary
 from tb_acf.parameters import FIXED_PARAMS
 from tb_acf.sim_stage.demo import DESIGNS, truth_sites
-from tb_acf.sim_stage.equilibrium import equilibrium_state
 from tb_acf.sim_stage.joint import joint_posterior
 from tb_acf.sim_stage.model import build_population_model
 from tb_acf.sim_stage.settings import build_setting, setting_model
@@ -149,16 +148,6 @@ def test_seed_run_and_vector_field(population_model):
     close(compiled.vector_field(0.0, compiled.initial_state(p), p).data, ref["vector_field_initial_45_0"])
 
 
-def test_equilibrium_state(population_model):
-    ref = REF["sim_stage"]
-    compiled = population_model.compiled
-    p = {**FIXED_PARAMS, "contact_rate": 50.0, "extent_drift_airway": -0.07}
-    eq = equilibrium_state(compiled, p)
-    close(eq.data, ref["equilibrium_50_-0.07"], rtol=1e-8, atol=1e-10)
-    other = {**p, "contact_rate": 60.0, "extent_drift_airway": 0.1}
-    close(compiled.vector_field(0.0, eq, other).data, ref["vector_field_at_eq_other_params"], rtol=1e-7, atol=1e-9)
-
-
 def reference_cohort_stage_summary():
     v = REF["sim_stage"]["stage1_summary"]
     return CohortStageSummary(*v, "golden")
@@ -172,10 +161,10 @@ def test_cohort_stage_summary_prior():
 @pytest.mark.parametrize("key", sorted(REF["sim_stage"]["settings"]))
 def test_setting_observations_and_likelihood(key):
     ref = REF["sim_stage"]["settings"][key]
-    size, start, name = key.split("/")
+    size, name = key.split("/")
     k = int(size.split("x")[0])
     design = next(d for d in DESIGNS if d.name == name)
-    setting = build_setting(design, *grid(k, k), start)
+    setting = build_setting(design, *grid(k, k))
     assert {kk: float(vv) for kk, vv in setting.run_kwargs.items()} == ref["run_kwargs"]
     close(setting.observations["true"], ref["true"], rtol=1e-8)
     close(setting.observations["observed"], ref["observed"], rtol=1e-8)
@@ -188,11 +177,11 @@ def test_setting_observations_and_likelihood(key):
 
 
 def test_joint_posterior_mode_and_metric():
-    """The dev_eq path on a 4 x 4 grid: joint density, lhs, Newton and the Laplace metric."""
-    ref = REF["sim_stage"]["joint_4x4_eq"]
+    """The dev path on a 4 x 4 grid: joint density, lhs, Newton and the Laplace metric."""
+    ref = REF["sim_stage"]["joint_4x4"]
     cohort_stage_summary = reference_cohort_stage_summary()
-    settings = {d.name: build_setting(d, *grid(4, 4), "equilibrium") for d in DESIGNS}
-    post, _ = joint_posterior(cohort_stage_summary, settings, likelihood="callback")
+    settings = {d.name: build_setting(d, *grid(4, 4)) for d in DESIGNS}
+    post, _ = joint_posterior(cohort_stage_summary, settings)
     truth = truth_sites(cohort_stage_summary, settings)
     for name, value in ref["truth_sites"].items():
         close(truth[renamed(name)], value)
