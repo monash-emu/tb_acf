@@ -62,6 +62,16 @@ def age_property(breakpoints: Sequence[float]) -> Property:
     return Property("age", tuple(f"{b:g}" for b in breakpoints))
 
 
+def age_group_labels(breakpoints: Sequence[float]) -> dict[str, str]:
+    """Readable labels for the age bands, keyed by trait name: (0, 5, 15) gives
+    {"0": "0–4", "5": "5–14", "15": "15+"}. Ages in completed years, so a band's upper label is
+    the next breakpoint minus one."""
+    names = [f"{b:g}" for b in breakpoints]
+    labels = {lo: f"{lo}–{hi_b - 1:g}" for lo, hi_b in zip(names[:-1], breakpoints[1:])}
+    labels[names[-1]] = f"{names[-1]}+"
+    return labels
+
+
 def stable_age_distribution(breakpoints: Sequence[float], death_rate: float) -> dict[str, float]:
     """Share of the population in each age band at the stationary age structure.
 
@@ -130,7 +140,8 @@ def build_population_model(
     The initial population is ``population`` Mtb-naive people and ``seed_active`` cases in
     the airway-end, minimal-extent cell (the seed start).
 
-    **Age groups** (``age_breakpoints``, lower bounds in years, for example ``(0, 5, 15)``):
+    **Age groups** (``age_breakpoints``, lower bounds in years, by default
+    ``tb_acf.constants.AGE_BREAKPOINTS``, (0, 5, 15)):
     every compartment is split by age. ``ageing`` moves people from band i to band i + 1 at
     1 / width_i per year (one flow, ``TraitChain.from_breakpoints``); the last band has no
     ageing exit. Background ``death`` acts at the same rate in every band, and births enter

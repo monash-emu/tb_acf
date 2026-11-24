@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, replace
 
+from tb_acf.constants import AGE_BREAKPOINTS
 from tb_acf.sim_stage.settings import START_MODES
 
 CHAINS = 4  # one CPU device each (numpyro.set_host_device_count(4) before JAX starts)
@@ -69,8 +70,8 @@ CONFIGS = {
 
 # dev with the equilibrium start, its likelihood behind callbacks (docs section 6.3)
 CONFIGS["dev_eq"] = replace(CONFIGS["dev"], name="dev_eq", start="equilibrium", likelihood="callback")
-# dev_eq with age groups 0-4, 5-14, 15+ (TB processes the same at every age)
-CONFIGS["dev_eq_age"] = replace(CONFIGS["dev_eq"], name="dev_eq_age", age_breakpoints=(0, 5, 15))
+# dev_eq with the project's age groups (AGE_BREAKPOINTS; TB processes the same at every age)
+CONFIGS["dev_eq_age"] = replace(CONFIGS["dev_eq"], name="dev_eq_age", age_breakpoints=AGE_BREAKPOINTS)
 
 
 def parse_overrides(cfg: Config, items: list[str]) -> Config:

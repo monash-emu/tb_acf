@@ -11,7 +11,8 @@ from tb_acf.cohort_stage.summary import CohortStageSummary
 from tb_acf.parameters import FIXED_PARAMS
 from tb_acf.sim_stage.demo import DESIGNS
 from tb_acf.sim_stage.equilibrium import EquilibriumStartModel, equilibrium_state
-from tb_acf.sim_stage.model import build_population_model
+from tb_acf.constants import AGE_BREAKPOINTS
+from tb_acf.sim_stage.model import age_group_labels, build_population_model
 from tb_acf.sim_stage.settings import EQUILIBRIUM_LEAD, build_setting, setting_model, simulate
 from tb_acf import infectiousness_pairs, infectiousness_weights
 from tb_acf.inspect import flow_edge_label_pairs
@@ -194,13 +195,17 @@ def test_callback_likelihood_matches_model():
 
 # --- age groups ----------------------------------------------------------------------------
 
-AGE_BREAKPOINTS = (0, 5, 15)
 
 
 @pytest.fixture(scope="module")
 def aged_model():
     focus, extent = grid()
     return build_population_model(focus, extent, age_breakpoints=AGE_BREAKPOINTS)
+
+
+def test_age_group_labels():
+    assert age_group_labels((0, 5, 15)) == {"0": "0–4", "5": "5–14", "15": "15+"}
+    assert age_group_labels((0, 15, 65)) == {"0": "0–14", "15": "15–64", "65": "65+"}
 
 
 def test_age_flow_edges(aged_model):
