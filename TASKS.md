@@ -39,7 +39,15 @@ effective than others, using one data-driven framework calibrated to several set
 - [ ] **A3. Heterogeneous mixing.** Age-structured contact matrices by setting; later
   perhaps household or risk-group mixing. Depends on A2.
 - [ ] **A4. Demography.** Births and age-specific mortality over time, population growth,
-  each setting's real population size. Depends on A1, A2.
+  each setting's real population size. Depends on A1, A2. Steps 1-2 done
+  (`tb_acf.sim_stage.demography`, ported from `../tb_macroeconomics`): UN WPP 2024 population
+  and deaths by single age (`pixi run download-demography`, `data/un_demography_<stamp>.csv`),
+  age-specific time-varying death rates, births replacing all deaths so the population is
+  closed (`build_population_model(..., demography=)`, config `dev_demog`, notebook 05). Next:
+  step 3, net entries to follow the real population size; the module docstring sets out the
+  problem of a shrinking population and the options. Also open: the oldest band's death rate
+  (tb_macroeconomics doubles it), and the age distribution of a closed model drifting from the
+  real one (notebook 05).
 - [ ] **A5. Burn-in / starting state.** Every setting runs from a seed at time 0 to the
   end of its window. An equilibrium start (each setting at its endemic equilibrium just
   before its observations) was tried and removed: it assumes a constant population, which

@@ -49,6 +49,7 @@ class Config:
     n_runs: int  # posterior runs per setting
     likelihood: str = "inline"  # "inline", or "callback" (CallbackLikelihood)
     age_breakpoints: tuple[float, ...] | None = None  # age groups in the population model (None: no age)
+    demography_iso3: str | None = None  # country of the UN death rates (None: constant background death)
 
 
 CONFIGS = {
@@ -69,6 +70,8 @@ CONFIGS = {
 
 # dev with the project's age groups (AGE_BREAKPOINTS; TB processes the same at every age)
 CONFIGS["dev_age"] = replace(CONFIGS["dev"], name="dev_age", age_breakpoints=AGE_BREAKPOINTS)
+# dev_age with Vietnam's age-specific, time-varying death rates (UN WPP 2024), births replacing deaths
+CONFIGS["dev_demog"] = replace(CONFIGS["dev_age"], name="dev_demog", demography_iso3="VNM")
 
 
 def parse_overrides(cfg: Config, items: list[str]) -> Config:

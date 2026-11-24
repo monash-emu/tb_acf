@@ -21,6 +21,7 @@ import pandas as pd
 
 from tb_acf.active_course import grid
 from tb_acf.cohort_stage.summary import CohortStageSummary
+from tb_acf.sim_stage.demography import Demography
 from tb_acf.sim_stage.settings import SettingDesign, TargetSpec, build_setting
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -53,12 +54,27 @@ DESIGNS = (
 )
 
 
-def setup(k: int = 6, age_breakpoints=None):
+# With demography, every demo setting's window ends at the start of this calendar year, so
+# model time 0 is DEMO_END_YEAR - t1 (1925 for A, 1945 for B, 1915 for C).
+DEMO_END_YEAR = 2025
+
+
+def demo_demography(design: SettingDesign, iso3: str, age_breakpoints) -> Demography:
+    """The demography of a demo setting placed in country ``iso3``, its window ending in
+    ``DEMO_END_YEAR``."""
+    return Demography.from_un(iso3, DEMO_END_YEAR - design.t1, age_breakpoints)
+
+
+def setup(k: int = 6, age_breakpoints=None, iso3: str | None = None):
     """The cohort-stage summary (read from ``COHORT_STAGE_RESULTS``) and the three demo settings,
-    built on a k x k grid (with age groups, if ``age_breakpoints``)."""
+    built on a k x k grid (with age groups, if ``age_breakpoints``; with the death rates of
+    country ``iso3``, if given, which needs ``age_breakpoints``)."""
     focus, extent = grid(k, k)
     cohort_stage_summary = CohortStageSummary.from_posterior(COHORT_STAGE_RESULTS)
-    settings = {d.name: build_setting(d, focus, extent, age_breakpoints) for d in DESIGNS}
+    settings = {}
+    for d in DESIGNS:
+        demography = demo_demography(d, iso3, age_breakpoints) if iso3 is not None else None
+        settings[d.name] = build_setting(d, focus, extent, age_breakpoints, demography)
     return cohort_stage_summary, settings
 
 

@@ -2,7 +2,8 @@
 
 The structure: latency stages, the focus x extent active grid (``add_active_course``),
 homogeneous frequency-dependent infection weighted by focus x extent, background deaths
-replaced by births, and optionally age groups with ageing (``age_breakpoints``). Outputs include survey-style quantities used as calibration targets
+replaced by births, and optionally age groups with ageing (``age_breakpoints``) and age-specific,
+time-varying death rates from UN data (``demography``). Outputs include survey-style quantities used as calibration targets
 (prevalence, TB mortality, far-advanced share), each also on the log scale.
 """
 
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import jax.numpy as jnp
 
@@ -39,6 +41,9 @@ from tb_acf.active_course import (
     stratify_active,
     uniform_focus_split,
 )
+
+if TYPE_CHECKING:
+    from tb_acf.sim_stage.demography import Demography
 
 
 # Disease states. Mtb-naive people are infected into "incipient" (recent infection), which
@@ -119,6 +124,7 @@ def build_population_model(
     seed_active: float = 100.0,
     far_advanced_from: int | None = None,
     age_breakpoints: Sequence[float] | None = None,
+    demography: Demography | None = None,
 ) -> PopulationModel:
     """Build and compile the population model on the given focus x extent grid.
 
@@ -149,6 +155,13 @@ def build_population_model(
     infection is homogeneous across ages, so the totals over age are exactly those of the
     model without age groups. The Mtb-naive population starts at ``stable_age_distribution``
     for the fixed ``background_mortality_rate``; the seed cases are in the oldest band.
+
+    **Demography** (``demography``, a ``tb_acf.sim_stage.demography.Demography``; needs the
+    same ``age_breakpoints``): background ``death`` is age-specific and changes over time,
+    from the UN deaths and population of the setting's country (``Demography.death_rate``;
+    model time t is calendar year ``start_year + t``), replacing ``background_mortality_rate``.
+    Births still replace all deaths, so the population stays closed at its starting size; the
+    Mtb-naive population starts at the country's age distribution in ``start_year``.
 
     Outputs: ``incidence`` (progression to active TB per year), ``tb_deaths``, ``active``,
     ``population``, ``active_prevalence``, and the survey-style targets
@@ -207,7 +220,13 @@ def build_population_model(
     )
 
     tb_death = add_active_course(model, state, focus, extent)
-    death = model.add_flow(ExitFlow("death", state.present(), Param("background_mortality_rate")))
+    if demography is not None:
+        if age is None:
+            raise ValueError("demography needs age groups: pass age_breakpoints")
+        background_death_rate = demography.death_rate(age)
+    else:
+        background_death_rate = Param("background_mortality_rate")
+    death = model.add_flow(ExitFlow("death", state.present(), background_death_rate))
     if age is None:
         model.add_flow(EntryFlow("birth", state["mtb_naive"], death.sum_by() + tb_death.sum_by()))
         model.set_initial_population(
@@ -223,7 +242,10 @@ def build_population_model(
         )
         youngest, oldest = age.traits[0], age.traits[-1]
         model.add_flow(EntryFlow("birth", state["mtb_naive"] & age[youngest], death.sum_by() + tb_death.sum_by()))
-        shares = stable_age_distribution(age_breakpoints, FIXED_PARAMS["background_mortality_rate"])
+        if demography is not None:
+            shares = demography.initial_shares
+        else:
+            shares = stable_age_distribution(age_breakpoints, FIXED_PARAMS["background_mortality_rate"])
         model.set_initial_population(
             {
                 **{state["mtb_naive"] & age[a]: population * share for a, share in shares.items()},

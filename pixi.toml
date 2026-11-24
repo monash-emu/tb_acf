@@ -18,6 +18,7 @@ XLA_FLAGS = "--xla_cpu_use_thunk_runtime=false"
 [tasks]
 api ={ cmd = "python tools/summer4_api.py", description = "Look up the installed summer4 API: pixi run api [NAME | --search WORD | --source NAME | --where]" }
 check = { cmd = "python tools/check.py", description = "Run the tests, then every notebook headless (--quick: tests only)" }
+download-demography = { cmd = "python tools/download_un_demography.py", description = "Download UN WPP 2024 population and deaths by single age into data/ (needs network): pixi run download-demography [--iso3 VNM ...]" }
 clear-notebooks = { cmd = "python tools/clear_notebooks.py", description = "Clear outputs from every notebook before committing" }
 
 [dependencies]
