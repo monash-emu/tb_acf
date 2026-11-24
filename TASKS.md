@@ -9,22 +9,25 @@ effective than others, using one data-driven framework calibrated to several set
 
 ## Current focus
 
-- Multi-setting structure for the population model (A1), with dummy targets.
-- Then age stratification (A2), so the population models show where the project is heading.
+- **Pause point.** The active-TB landscape (drift-diffusion, Scharfetter-Gummel rates) and
+  the two-stage calibration workflow (cohort stage → multi-setting sim stage, mode finding,
+  Laplace-started NUTS, dev/report configurations) are settled. See
+  `docs/active-tb-landscape.md` and `docs/multisetting-demo.md`.
+- Next: age stratification (A2), so the population models show where the project is
+  heading.
+- Self-documenting report (G4): template to come.
 
 ---
 
 ## A. Population model structure
 
-- [ ] **A1. Multiple settings.** Calibrate to 2–3 settings at once. Each setting has its own
-  population size, time window, demography, targets and setting-specific parameters (such
-  as contact rate). Natural-history parameters are shared. Each setting's log-likelihood is a
-  separate function, summed in the joint model. Start with two dummy settings and dummy
-  targets.
-  - Decide which parameters are shared and which are setting-specific (and whether
-    setting-specific ones are hierarchical, like the cohort `mu_tb`).
-  - Each setting runs over its own time window, so runs can't be batched by simply
-    stacking settings.
+- [x] **A1. Multiple settings.** Three synthetic settings (A, B, C), each with its own
+  model build, time window, targets and `BayesianModel`; the joint model sums their
+  log-likelihoods (`tb_acf.sim_stage`, `docs/multisetting-demo.md`). Decided: `contact_rate`
+  is setting-specific (independent log-Normal priors); `extent_drift_airway` is
+  setting-specific but hierarchical, drawn from the between-cohort distribution whose
+  hyperparameters come from the cohort stage; the other landscape parameters are shared and
+  fixed. Real settings replace the synthetic ones under E1–E2.
 - [ ] **A2. Age stratification.** Age bands with ageing flows, age-specific death rates and
   age-specific natural history (children vs adults: progression, infectiousness). Templates
   exist.
@@ -32,31 +35,35 @@ effective than others, using one data-driven framework calibrated to several set
   perhaps household or risk-group mixing. Depends on A2.
 - [ ] **A4. Demography.** Births and age-specific mortality over time, population growth,
   each setting's real population size. Depends on A1, A2.
-- [ ] **A5. Burn-in / starting state.** Run to equilibrium (or use a historical burn-in)
-  before each setting's analysis window, so that starting values don't drive the results.
+- [x] **A5. Burn-in / starting state.** `start="equilibrium"` starts each setting at its
+  own endemic equilibrium one year before its first observation (`equilibrium_state`,
+  implicit-function gradient; `docs/multisetting-demo.md` §6.3). Revisit once demography
+  (A4) makes the population non-stationary: a historical burn-in may then be needed.
 - [ ] **A6. Passive case detection and treatment.** There is no diagnosis or treatment yet.
   Add detection rates that depend on the active-state cell (such as symptoms), treatment
   outcomes and notifications. Without this, notifications can't be used as a target.
-- [ ] **A7. Richer outputs.** Prevalence by age and by active-state category (such as smear,
-  culture, CXR-abnormal, symptomatic), incidence, notifications, TB deaths, and case-finding
-  yield. The outputs need to match what prevalence surveys and case-finding programmes
-  actually measured.
+- [ ] **A7. Richer outputs.** So far: prevalence, TB mortality and far-advanced share. Still
+  needed: prevalence by age and by active-state category (such as smear, culture,
+  CXR-abnormal, symptomatic), incidence, notifications and case-finding yield. The outputs
+  need to match what prevalence surveys and case-finding programmes actually measured.
+  Depends on B1 for the categories.
 
 ## B. Active-state structure (focus × extent grid)
 
-This needs design thinking before code. Write a short design note first.
+Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions).
 
-- [ ] **B1. What the dimensions mean.** Say what pulmonary focus and extent stand for, and
-  how each grid cell maps to things we can observe (smear, culture/Xpert, CXR, symptoms,
-  subclinical TB). Choose the grid size.
-- [ ] **B2. Parameterisation.** Decide how transitions within the active state are
-  parameterised: do rates vary by cell, how many free parameters are there, which can the
-  data identify? Decide whether death and recovery depend on both dimensions. (At present
-  focus affects only infectiousness: death comes only from high extent and recovery only
-  from low extent.)
-- [ ] **B3. Entry and exit cells.** Decide which cells progression from infection lands in
-  (currently low extent, split between low and high focus), and what "diagnosed"
-  corresponds to in the grid.
+- [ ] **B1. What the dimensions mean.** Done: extent (load) and focus (airway proximity),
+  defined as a continuous landscape with the grid as a numerical device. Remaining: map
+  cells to observables (smear, culture/Xpert, CXR, symptoms, subclinical TB), and choose the
+  grid size for reported results (population outputs have not converged with the grid:
+  setting A's prevalence is 651, 487 and 391 per 100k on 4 × 4, 5 × 5 and 6 × 6).
+- [x] **B2. Parameterisation.** Drift-diffusion with five parameters (`extent_drift_extrapul`,
+  `extent_drift_airway`, `extent_diffusion`, `focus_diffusion`, `airway_pull`), entry and
+  healing at column 1, death as the rightward move out of the last column, focus edges as
+  walls. Possible extensions, only if the data require them, are in the design note §13.6.
+- [ ] **B3. Entry and exit cells.** Entry decided (column 1, uniform across focus).
+  Remaining: what "diagnosed" corresponds to in the grid, and where people go after healing
+  (recovered stage or back to incipient).
 - [ ] **B4. How screening tools see the grid.** Give each case-finding tool a sensitivity
   for each cell (CXR probably follows extent, sputum tests follow focus, symptom screening
   follows ...). This is probably the core of the intervention question.
@@ -64,11 +71,15 @@ This needs design thinking before code. Write a short design note first.
 ## C. Natural history from closed cohorts (untreated TB)
 
 - [x] C1. Hierarchical fit to the 41 smear-positive Ragonnet cohorts, with cohort-level
-  `mu_tb` integrated out on a grid.
+  `extent_drift_airway` integrated out on a grid (replacing the earlier cohort-level
+  `mu_tb`). Current fit: `results/cohort_stage/sg_1000x2500`.
 - [ ] **C2. Smear-negative cohorts** (19 in the data). Depends on B1/B3: they differ from
-  smear-positive cohorts only in where they start in the grid.
-- [ ] **C3. Free more natural-history parameters** (self-recovery, transitions within the
-  grid). Depends on B2.
+  smear-positive cohorts only in where they start in the grid (closed band,
+  0.2 <= y < 0.6, already available from `occupancy_start`).
+- [ ] **C3. Free more natural-history parameters.** `extent_diffusion` is fixed at 0.13
+  from a profile likelihood; `extent_drift_extrapul`, `focus_diffusion` and `airway_pull`
+  are fixed at illustrative values. Freeing `extent_diffusion` costs about ten times more
+  per likelihood evaluation. Depends on C2 and prevalence-survey data (E2).
 - [x] **C4. Cohort starting state.** Cohorts start from steady-state prevalence of untreated
   TB restricted to a focus band (`occupancy_start`): open (smear-positive) at y >= 0.6,
   closed (smear-negative) at 0.2 <= y < 0.6, extrapulmonary below 0.2 dropped. Thresholds
@@ -82,8 +93,8 @@ This needs design thinking before code. Write a short design note first.
 - [ ] **D2. Hierarchical fit.** Fit the latency parameters (containment, breakdown,
   clearance, progression) with the same per-source likelihood and grid-integration approach
   as C1, between-study heterogeneity included.
-- [ ] **D3. Link to the population model** through the two-stage prior or the joint model,
-  as for `mu_tb`.
+- [ ] **D3. Link to the population model** through the cohort-stage summary, as for
+  `extent_drift_airway` (`CohortStageSummary`).
 
 ## E. Settings and data
 
@@ -97,24 +108,36 @@ This needs design thinking before code. Write a short design note first.
 
 ## F. Calibration workflow and runtime
 
-- [ ] **F1. Development vs report settings.** One switch for MCMC length, `dt`, grid size,
-  and running a subset of settings, so the notebook stays fast while developing.
-- [ ] **F2. Cache stage-1 posteriors.** Save cohort fits (idata) to disk and reload them
-  unless their inputs change, so work on the population model doesn't refit the cohorts.
-- [ ] **F3. Mass matrix and warm start for the joint fit** (noted in the notebook, not yet
-  used).
-- [ ] **F4. Report-quality runs**: R-hat ≤ 1.01, enough effective samples.
+- [x] **F1. Development vs report settings.** `Config` with `dev`, `dev_eq` and `report`
+  configurations, `--set KEY=VALUE` overrides and `--init` warm starts
+  (`tools/run_sim_stage.py`; `docs/multisetting-demo.md` §6). `dev_eq` runs the joint fit
+  in about 3 minutes.
+- [ ] **F2. Cache stage-1 posteriors.** The cohort fit is saved by
+  `tools/run_cohort_stage.py` and read by the sim stage. Remaining: detect when its inputs
+  (data, model, grid) have changed and refit, rather than silently reusing a stale fit.
+- [x] **F3. Mass matrix and warm start for the joint fit.** Multi-start mode finding (Adam
+  or damped Newton), Laplace metric at the mode as NUTS's starting mass matrix, chains
+  started from the optimiser's end points.
+- [ ] **F4. Report-quality runs**: R-hat ≤ 1.01, enough effective samples. The `report`
+  configuration exists but has not been run.
 - [ ] **F5. Profile runtime** as structure is added (age × grid × settings), and decide
-  where batching or a coarser solver step is needed.
+  where batching or a coarser solver step is needed. Baseline timings for the current
+  model are in `docs/multisetting-demo.md` §6; re-measure after A2.
 
-## G. Code organisation
+## G. Code organisation and documentation
 
-- [ ] **G1. Move population-model construction into `src/tb_acf/`** (for example
-  `build_population_model(setting)`) with a test that compiles and runs it. Needed for A1.
+- [x] **G1. Move population-model construction into `src/tb_acf/`**
+  (`build_population_model`, `build_setting`), with tests in `tests/test_population.py`.
 - [ ] **G2. Keep the notebook explicit** for collaborators: algorithm steps stay visible, and
-  helpers move out only when they hide no modelling decision.
+  helpers move out only when they hide no modelling decision. (Ongoing.)
 - [ ] **G3. Tests for structural checks**: flow edges, population conservation, first-step
-  flow values, for each new piece of structure.
+  flow values, for each new piece of structure. In place for the landscape, the population
+  model and the settings; extend with each new piece (A2 next). (Ongoing.)
+- [ ] **G4. Self-documenting report.** Generate a PDF with Quarto, through the notebooks,
+  from the docstrings of the functions that make up the code, so the method document is
+  the code's own documentation and cannot drift from it. Builds on the parameter registry
+  (`parameters.py`) and the tier-1 docstrings. Follow the existing template (to be
+  shared) rather than designing one.
 
 ## H. Synthesis
 
