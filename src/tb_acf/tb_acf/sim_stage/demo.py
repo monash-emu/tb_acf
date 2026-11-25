@@ -1,0 +1,110 @@
+"""The synthetic multi-setting demo: three made-up settings, A, B and C, with known truths.
+
+Settings' ``extent_drift_airway`` values are draws from the between-cohort distribution that
+the cohort stage estimated (``airway_drift_mean``, ``airway_drift_between_sd``). Targets are:
+
+- ``prevalence_per_100k``: a prevalence survey;
+- ``tb_mortality_per_100k``: annual TB deaths per 100k (vital registration);
+- ``far_advanced_share``: share of prevalent TB that is far-advanced on CXR.
+
+Prevalence alone cannot separate transmission from natural history (it is not monotonic in
+``extent_drift_airway``). The mortality to prevalence ratio and the far-advanced share depend
+almost only on ``extent_drift_airway``, so either breaks that tie, mortality more strongly.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from tb_acf.active_course import grid
+from tb_acf.cohort_stage.summary import CohortStageSummary
+from tb_acf.sim_stage.demography import Demography
+from tb_acf.sim_stage.settings import SettingDesign, TargetSpec, build_setting
+
+ROOT = Path(__file__).resolve().parents[4]
+COHORT_STAGE_RESULTS = ROOT / "results" / "cohort_stage" / "sg_1000x2500"
+
+
+# extent_drift_airway sits near the 15th, 50th and 85th percentiles of a new cohort under
+# the cohort stage (about Normal(0.074, 0.144)); contact rates give prevalence of about 400 per 100k
+# at the end of each window (391, 421 and 435). Prevalence climbs steeply with contact rate
+# here (A: 100 at 40, 1260 at 70), so these sit above the near-extinction region.
+DESIGNS = (
+    SettingDesign(
+        "A", {"contact_rate": 50.0, "extent_drift_airway": -0.07}, 100.0,
+        (TargetSpec("prevalence_per_100k", (100.0,), 0.15),
+         TargetSpec("tb_mortality_per_100k", (96.0, 97.0, 98.0, 99.0, 100.0), 0.20)),
+        seed=1, note="one prevalence survey, five years of vital registration",
+    ),
+    SettingDesign(
+        "B", {"contact_rate": 40.0, "extent_drift_airway": 0.08}, 80.0,
+        (TargetSpec("prevalence_per_100k", (70.0, 80.0), 0.15),
+         TargetSpec("tb_mortality_per_100k", (76.0, 77.0, 78.0, 79.0, 80.0), 0.20)),
+        seed=2, note="earlier window; two prevalence surveys, five years of vital registration",
+    ),
+    SettingDesign(
+        "C", {"contact_rate": 38.0, "extent_drift_airway": 0.23}, 110.0,
+        (TargetSpec("prevalence_per_100k", (110.0,), 0.15),
+         TargetSpec("far_advanced_share", (110.0,), 0.12)),
+        seed=3, note="later window; one survey with CXR grading, no vital registration",
+    ),
+)
+
+
+# With demography, every demo setting's window ends at the start of this calendar year, so
+# model time 0 is DEMO_END_YEAR - t1 (1925 for A, 1945 for B, 1915 for C).
+DEMO_END_YEAR = 2025
+
+
+def demo_demography(design: SettingDesign, iso3: str, age_breakpoints) -> Demography:
+    """The demography of a demo setting placed in country ``iso3``, its window ending in
+    ``DEMO_END_YEAR``."""
+    return Demography.from_un(iso3, DEMO_END_YEAR - design.t1, age_breakpoints)
+
+
+def setup(k: int = 6, age_breakpoints=None, iso3: str | None = None):
+    """The cohort-stage summary (read from ``COHORT_STAGE_RESULTS``) and the three demo settings,
+    built on a k x k grid (with age groups, if ``age_breakpoints``; with the demography of
+    country ``iso3``, if given, which needs ``age_breakpoints``)."""
+    focus, extent = grid(k, k)
+    cohort_stage_summary = CohortStageSummary.from_posterior(COHORT_STAGE_RESULTS)
+    settings = {}
+    for d in DESIGNS:
+        demography = demo_demography(d, iso3, age_breakpoints) if iso3 is not None else None
+        settings[d.name] = build_setting(d, focus, extent, age_breakpoints, demography)
+    return cohort_stage_summary, settings
+
+
+def truth_sites(cohort_stage_summary, settings) -> dict:
+    """The joint model's sites at the synthetic truth (hyperparameters at the cohort-stage means)."""
+    t = {"airway_drift_mean": cohort_stage_summary.airway_drift_mean_loc, "airway_drift_between_sd": float(np.exp(cohort_stage_summary.log_between_sd_loc))}
+    for n, setting in settings.items():
+        t[f"contact_rate_{n}"] = setting.design.truth["contact_rate"]
+        t[f"airway_drift_z_{n}"] = (setting.design.truth["extent_drift_airway"] - t["airway_drift_mean"]) / t["airway_drift_between_sd"]
+    return t
+
+
+def recovery_tables(p, cohort_stage_summary, settings):
+    """How well the joint posterior ``p`` recovers the synthetic truth.
+
+    Returns a table with one row per setting and parameter (truth, 5%, 50% and 95% quantiles,
+    whether the truth is inside the 90% interval), and the hyperparameters' posterior against
+    their cohort-stage priors.
+    """
+    q = lambda x: np.quantile(x, [0.05, 0.5, 0.95])
+    rows = []
+    for n, setting in settings.items():
+        for par, site in (("contact_rate", f"contact_rate_{n}"), ("extent_drift_airway", f"extent_drift_airway_{n}")):
+            x = p[site].values.ravel()
+            a, b, c = q(x)
+            t = setting.design.truth[par]
+            rows.append(dict(setting=n, parameter=par, truth=t, q5=a, median=b, q95=c, in_90=bool(a <= t <= c), sd=float(x.std())))
+    hyper = {}
+    for k, prior in (("airway_drift_mean", (cohort_stage_summary.airway_drift_mean_loc, cohort_stage_summary.airway_drift_mean_scale)),
+                     ("airway_drift_between_sd", (float(np.exp(cohort_stage_summary.log_between_sd_loc)), None))):
+        x = p[k].values.ravel()
+        hyper[k] = {"posterior_q5_50_95": list(map(float, q(x))), "posterior_sd": float(x.std()), "cohort_stage_prior": prior}
+    return pd.DataFrame(rows), hyper

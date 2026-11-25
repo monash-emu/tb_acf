@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-setting TB Calibration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+/* Layout: a single reading column with a sticky section index on wide screens; tables and the
+   timing chart scroll inside their own boxes. Palette: radiograph greys with a cool slate-teal. */
+:root {
+  --bg: #f6f7f8;
+  --surface: #ffffff;
+  --fg: #1b2328;
+  --muted: #5b6870;
+  --rule: #d9dee2;
+  --accent: #1f6f78;
+  --accent-soft: #e2eff0;
+  --good: #2c7a3f;
+  --good-soft: #e5f2e8;
+  --bad: #a8442f;
+  --bad-soft: #f6e6e1;
+  --warn: #8a6410;
+  --warn-soft: #f5edd9;
+  --code-bg: #eef1f3;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171a; --surface: #1a2125; --fg: #e3e8eb; --muted: #9aa7ae; --rule: #2d373c;
+    --accent: #5cb5bd; --accent-soft: #1d3336; --good: #6cc283; --good-soft: #1b2e21;
+    --bad: #e5876f; --bad-soft: #3a231d; --warn: #d9b25a; --warn-soft: #332a17; --code-bg: #20292e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171a; --surface: #1a2125; --fg: #e3e8eb; --muted: #9aa7ae; --rule: #2d373c;
+  --accent: #5cb5bd; --accent-soft: #1d3336; --good: #6cc283; --good-soft: #1b2e21;
+  --bad: #e5876f; --bad-soft: #3a231d; --warn: #d9b25a; --warn-soft: #332a17; --code-bg: #20292e;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg); color: var(--fg); font-family: var(--font-body);
+  font-size: 16px; line-height: 1.6;
+}
+.wrap {
+  max-width: 1120px; margin: 0 auto;
+  padding-left: 16px; padding-right: 16px;
+  padding-block: 40px 80px;
+  display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 48px;
+}
+nav.toc { position: sticky; top: 24px; align-self: start; font-size: 14px; }
+nav.toc p { font-family: var(--font-head); text-transform: uppercase; letter-spacing: .08em; font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+nav.toc ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+nav.toc a { color: var(--muted); text-decoration: none; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--accent); }
+main { min-width: 0; max-width: 760px; }
+header.top { margin-bottom: 40px; }
+.eyebrow { font-family: var(--font-mono); font-size: 13px; color: var(--accent); margin: 0 0 8px; }
+h1, h2, h3 { font-family: var(--font-head); text-wrap: balance; line-height: 1.2; }
+h1 { font-size: 40px; font-weight: 600; margin: 0 0 12px; }
+h2 { font-size: 28px; font-weight: 600; margin: 56px 0 12px; padding-top: 16px; border-top: 1px solid var(--rule); }
+h3 { font-size: 19px; font-weight: 600; margin: 32px 0 8px; }
+p { margin: 0 0 14px; }
+.lede { font-size: 18px; color: var(--muted); max-width: 64ch; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--font-mono); font-size: .88em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 3px; }
+pre { background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; font-size: 13.5px; line-height: 1.5; margin: 0 0 16px; }
+pre code { background: none; padding: 0; font-size: inherit; }
+ul, ol { padding-left: 22px; margin: 0 0 14px; }
+li { margin-bottom: 6px; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 24px 0 8px; }
+.figure { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
+.figure .num { font-family: var(--font-head); font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.figure .num small { font-size: 15px; color: var(--muted); font-weight: 500; }
+.figure .lbl { font-size: 13.5px; color: var(--muted); line-height: 1.4; }
+.tablebox { overflow-x: auto; margin: 8px 0 18px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-head); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: var(--code-bg); }
+tr:last-child td { border-bottom: none; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; font-family: var(--font-head); letter-spacing: .03em; white-space: nowrap; }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.verdicts { display: grid; gap: 10px; margin: 12px 0 20px; }
+.verdict { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; }
+.verdict h4 { margin: 0 0 4px; font-size: 15.5px; font-family: var(--font-body); font-weight: 600; }
+.verdict p { margin: 0; font-size: 14.5px; color: var(--muted); }
+.note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 6px 6px 0; margin: 16px 0; font-size: 15px; }
+.chartbox { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; margin: 12px 0 8px; overflow-x: auto; }
+.chartbox svg { display: block; width: 100%; min-width: 560px; height: auto; }
+.chartbox text { font-family: var(--font-body); font-size: 12px; fill: var(--fg); }
+.chartbox .axis { fill: var(--muted); font-size: 11px; }
+.chartbox .grid { stroke: var(--rule); stroke-width: 1; }
+.caption { font-size: 13.5px; color: var(--muted); margin: 0 0 18px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+.flow { margin: 16px 0 24px; display: grid; justify-items: stretch; }
+.flow-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.flow-col { display: grid; align-content: start; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 12px; }
+.flow-head { font-family: var(--font-head); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+.step { background: var(--code-bg); border-radius: 4px; padding: 8px 10px; font-size: 14.5px; line-height: 1.4; }
+.step.join { background: var(--accent-soft); border: 1px solid var(--accent); font-weight: 500; }
+.where { display: block; font-size: 12.5px; color: var(--muted); font-family: var(--font-mono); margin-top: 2px; }
+.arrow { text-align: center; color: var(--accent); line-height: 1; padding: 4px 0; font-size: 16px; }
+.pipeline { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pipeline li { counter-increment: s; margin: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 12px; font-size: 14.5px; line-height: 1.35; display: grid; gap: 2px; }
+.pipeline li::before { content: counter(s); font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+footer { margin-top: 64px; font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 16px; }
+@media (max-width: 860px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 24px 56px; }
+  nav.toc { position: static; margin-bottom: 24px; }
+  nav.toc ol { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  h1 { font-size: 32px; }
+  .verdict { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .flow-inputs { grid-template-columns: minmax(0, 1fr); }
+  .pipeline { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+html { scroll-behavior: smooth; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="toc" aria-label="Sections">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#summary">Summary</a></li>
+    <li><a href="#workflow">End-to-end workflow</a></li>
+    <li><a href="#settings">How the settings were built</a></li>
+    <li><a href="#changes">Changes and why</a></li>
+    <li><a href="#verdicts">What worked, what didn't</a></li>
+    <li><a href="#performance">Performance</a></li>
+    <li><a href="#calibration">Calibration quality</a></li>
+    <li><a href="#open">Open problems</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <p class="eyebrow">tb_acf · branch multisetting-demo · November 2026</p>
+  <h1>Multi-setting TB calibration demo</h1>
+  <p class="lede">A synthetic demonstration of calibrating three TB settings at once with summer4's calibration
+  workflow. Natural history is shared between settings through the Stage 1 fit to historical cohorts of
+  untreated TB. It is a working demo of the method and the pipeline, not a result for publication. Every
+  number below was measured on the Mac mini (4 chains, one CPU device each).</p>
+  <p class="lede"><strong>Since then:</strong> the equilibrium start, <code>dev_eq</code> and <code>dev_eq_age</code> were removed
+  (they assume a constant population). Every setting now runs from the seed, and <code>dev</code> uses a 4 × 4 grid and stops at
+  R-hat &lt; 1.2. Current configurations and timings: <code>docs/multisetting-demo.md</code> section 6.</p>
+</header>
+
+<section id="summary">
+<h2>Summary</h2>
+<div class="figures">
+  <div class="figure"><span class="num">48 → 3.1<small> min</small></span><span class="lbl">a whole joint calibration, from the first pipeline to the dev configuration with the equilibrium start</span></div>
+  <div class="figure"><span class="num">135 → 0.01</span><span class="lbl">worst gap between finite-difference and autodiff gradients, after the switch to smooth (Scharfetter–Gummel) drift rates</span></div>
+  <div class="figure"><span class="num">58 → 27</span><span class="lbl">gradients per NUTS draw, with a dense metric started from the Laplace approximation</span></div>
+  <div class="figure"><span class="num">24 → 6<small> ms</small></span><span class="lbl">per gradient inside NUTS, starting each setting at equilibrium instead of a seed</span></div>
+</div>
+<p>The joint posterior recovers the true transmission and natural history of settings A and B. Setting C's data
+were deliberately left with an unlucky noise draw, and its posterior follows those data, as it should. Development runs stop
+at R-hat ≤ 1.05 and ESS ≥ 100. The report configuration (R-hat ≤ 1.01, ESS ≥ 400) is defined but hasn't
+been run.</p>
+</section>
+
+<section id="workflow">
+<h2>End-to-end workflow</h2>
+<p>Two stages. Stage 1 learns how natural history varies between populations, from historical cohorts.
+Stage 2 calibrates the settings jointly, with Stage 1's answer as the prior on how much they can differ.</p>
+
+<div class="flow" role="img" aria-label="Workflow: Stage 1 cohorts give priors; settings give synthetic data and models; the joint model goes through lhs, Newton, Laplace metric, NUTS warm-up, sampling, and outputs">
+  <div class="flow-inputs">
+    <div class="flow-col">
+      <p class="flow-head">Stage 1: historical cohorts</p>
+      <div class="step">41 smear-positive untreated cohorts, 177 observations</div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="step">Hierarchical cohort model <span class="where">notebook 01, tools/run_cohort_stage.py</span></div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="step">Posterior of <code>airway_drift_mean</code>, <code>airway_drift_between_sd</code> <span class="where">CohortStageSummary → priors</span></div>
+    </div>
+    <div class="flow-col">
+      <p class="flow-head">Stage 2: settings</p>
+      <div class="step">Designs A, B, C: truth, window, targets</div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="step">Simulate truth, add log-normal noise <span class="where">synthetic survey data</span></div>
+      <div class="arrow" aria-hidden="true">↓</div>
+      <div class="step">One <code>BayesianModel</code> per setting</div>
+    </div>
+  </div>
+  <div class="arrow" aria-hidden="true">↓</div>
+  <div class="step join">Joint numpyro model: Stage 1 priors plus the sum of the settings' log-likelihoods</div>
+  <div class="arrow" aria-hidden="true">↓</div>
+  <ol class="pipeline">
+    <li><span>Latin hypercube</span><span class="where">64 points</span></li>
+    <li><span>Damped Newton</span><span class="where">from the best 4, finite-difference Hessian</span></li>
+    <li><span>Laplace metric</span><span class="where">Newton's last Hessian</span></li>
+    <li><span>NUTS warm-up</span><span class="where">dense metric, one round of 150</span></li>
+    <li><span>Sample until the stop rule</span><span class="where">R-hat 1.05, ESS 100</span></li>
+    <li><span>Recovery, posterior runs</span><span class="where">fit.json with phase timings</span></li>
+  </ol>
+</div>
+
+<h3>Stage 1</h3>
+<p>The hierarchical cohort model in <code>notebooks/03-CohortStage.ipynb</code> fits each cohort's
+<code>extent_drift_airway</code> (the drift towards far-advanced disease at the top of the pulmonary-focus axis)
+as a draw from a population distribution. <code>tools/run_cohort_stage.py</code> runs the notebook's own cells and saves
+the posterior to <code>results/cohort_stage/sg_1000x2500</code>: 1000 warm-up and 2500 draws × 4 chains, 29 s, no divergences,
+max R-hat 1.0005. It gives <code>airway_drift_mean</code> 0.0743 ± 0.0229 and a between-cohort SD with median 0.138.</p>
+
+<h3>Stage 2</h3>
+<p>Each setting is one population with its own <code>contact_rate</code> and <code>extent_drift_airway</code>, its own time
+window and its own targets, so each has its own model build and its own <code>BayesianModel</code>. There's no
+vmap across settings, because real settings will differ in period and data. The joint model samples:</p>
+<ul>
+  <li><code>airway_drift_mean</code> and <code>airway_drift_between_sd</code>, with Stage 1's posterior summarised as Normal and log-Normal priors;</li>
+  <li>per setting, <code>contact_rate_s</code> (log-Normal, median 60) and a non-centred offset <code>airway_drift_z_s ~ N(0, 1)</code>, with
+  <code>extent_drift_airway_s = airway_drift_mean + airway_drift_between_sd × airway_drift_z_s</code>.</li>
+</ul>
+
+<h3>Running it</h3>
+<pre><code>pixi run python tools/run_cohort_stage.py --warmup 1000 --samples 2500 --chains 4 --out results/cohort_stage/sg_1000x2500
+pixi run python tools/run_sim_stage.py all --config dev                 # 4 x 4 grid, about 3 min
+pixi run python tools/run_sim_stage.py all --config dev --init dev      # reuse the saved mode
+pixi run python tools/run_sim_stage.py all --config dev_age             # with three age groups, about 7 min</code></pre>
+<p>On the shared machine every run goes through the queue: <code>devq build -- pixi run python …</code>. Each run writes
+<code>summary.csv</code>, <code>recovery.csv</code>, <code>posterior.nc</code>, <code>posterior_runs_quantiles.csv</code> and
+<code>fit.json</code> (configuration, seconds per phase, mode, sampler statistics) to <code>results/sim_stage/&lt;name&gt;/</code>.</p>
+
+<div class="tablebox"><table>
+  <thead><tr><th></th><th>dev</th><th>dev_eq</th><th>report</th></tr></thead>
+  <tbody>
+    <tr><td>Start</td><td>seed</td><td>equilibrium</td><td>seed</td></tr>
+    <tr><td>Likelihood in NUTS</td><td>inlined</td><td>host callback</td><td>inlined</td></tr>
+    <tr><td>Mode</td><td>64-point lhs, Newton from the best 4</td><td>same</td><td>256-point lhs, Adam from the best 8</td></tr>
+    <tr><td>Starting metric</td><td>Laplace, finite-difference Hessian</td><td>same</td><td>Laplace, exact Hessian</td></tr>
+    <tr><td>NUTS</td><td>dense, target acceptance 0.9</td><td>same</td><td>same</td></tr>
+    <tr><td>Warm-up</td><td>one round of 150</td><td>same</td><td>doubling from 200 to 800</td></tr>
+    <tr><td>Stop</td><td>R-hat ≤ 1.05, ESS ≥ 100</td><td>same</td><td>R-hat ≤ 1.01, ESS ≥ 400</td></tr>
+  </tbody>
+</table></div>
+</section>
+
+<section id="settings">
+<h2>How the demo settings were built</h2>
+<p>The three settings are synthetic. Their parameters were picked so the demo exercises the parts of the
+method that matter, not to mimic any real place.</p>
+<ul>
+  <li><strong>Natural history from Stage 1.</strong> Each setting's true <code>extent_drift_airway</code> sits near the
+  15th, 50th and 85th percentile of a new cohort under the Stage 1 posterior (about Normal(0.074, 0.144)),
+  so the settings span the plausible range.</li>
+  <li><strong>Transmission set for a realistic burden.</strong> Contact rates were chosen so true prevalence is about
+  400 per 100k at the end of each window (391, 421 and 435). Prevalence climbs steeply with contact rate
+  (for A, 100 per 100k at 40 and 1260 at 70), so the truths sit clear of the near-extinction region. They were
+  re-tuned from 70, 45 and 55 after the drift-rate change raised prevalence to 700–1550.</li>
+  <li><strong>Different data, like real settings.</strong> Prevalence alone can't separate transmission from natural
+  history. The mortality-to-prevalence ratio and the far-advanced share depend almost only on the drift, so each
+  setting gets one of them to break the tie, and the settings differ in window and survey count.</li>
+  <li><strong>Survey-style noise.</strong> Observations are the truth times log-Normal noise, fitted on the log
+  scale: log SD 0.15 for prevalence, 0.20 for mortality and 0.12 for far-advanced share.</li>
+</ul>
+<div class="tablebox"><table>
+  <thead><tr><th>Setting</th><th class="n">Contact</th><th class="n">Drift</th><th>Window</th><th>Targets</th><th class="n">True prevalence</th></tr></thead>
+  <tbody>
+    <tr><td>A</td><td class="n">50</td><td class="n">−0.07</td><td>0–100 y</td><td>prevalence at 100; TB mortality 96–100</td><td class="n">391</td></tr>
+    <tr><td>B</td><td class="n">40</td><td class="n">0.08</td><td>0–80 y</td><td>prevalence at 70 and 80; TB mortality 76–80</td><td class="n">421</td></tr>
+    <tr><td>C</td><td class="n">38</td><td class="n">0.23</td><td>0–110 y</td><td>prevalence and far-advanced share at 110</td><td class="n">435</td></tr>
+  </tbody>
+</table></div>
+<div class="note">C's noise draw is unlucky. Its observed prevalence is 2.0 SD above the truth (590 against 435) and its
+far-advanced share 2.6 SD below (0.119 against 0.162). It was kept on purpose, to show what the posterior and the
+pooling do when one setting's data mislead.</div>
+<p>With the equilibrium start (below) each setting is instead at its own equilibrium one year before its first
+observation, and its data are simulated that way. The designs are the same; the observed values differ slightly.</p>
+</section>
+
+<section id="changes">
+<h2>Changes and why</h2>
+
+<h3>Model</h3>
+<div class="tablebox"><table>
+  <thead><tr><th>Change</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Scharfetter–Gummel extent rates in place of upwind <code>max(v, 0)</code></td>
+        <td>The upwind rates put kinks in the likelihood where a row's drift changes sign. NUTS diverged there, and finite
+        differences disagreed with autodiff gradients by up to 135. The new rates are smooth, keep the drift exact and give
+        a single row's death probability exactly σ(v/D) at any grid size; the worst gradient gap is now 0.01.</td></tr>
+    <tr><td>Stage 1 re-fitted under the new rates</td>
+        <td>The settings' prior has to come from the same model. <code>airway_drift_mean</code> moved from 0.0788 to 0.0743.</td></tr>
+    <tr><td>Designs re-tuned</td><td>The same contact rates now gave 700–1550 per 100k; they were lowered to 50, 40 and 38.</td></tr>
+    <tr><td>Population model as a function (<code>population.py</code>), multi-setting helpers (<code>multisetting.py</code>)</td>
+        <td>Each setting needs its own build; the notebook's model had to be importable and tested.</td></tr>
+    <tr><td>Equilibrium start, an option (<code>start=equilibrium</code>)</td>
+        <td>Every setting began at 1,000 per 100k and decayed towards equilibrium over decades, so most of each 80–110-year solve was
+        that transient. Now 25 implicit-Euler steps with a doubling step size find the equilibrium (gradient by the implicit function theorem)
+        and only the 1–11-year observation window is solved.</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Numerics and environment</h3>
+<div class="tablebox"><table>
+  <thead><tr><th>Change</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Adaptive Tsit5 (summer4's default), not Euler</td><td>Accuracy at the stability limit: about 780 steps per 100 years on 6 × 6 at any tolerance from 1e-4 to 1e-6.</td></tr>
+    <tr><td><code>XLA_FLAGS=--xla_cpu_use_thunk_runtime=false</code>, project-wide in <code>pixi.toml</code></td><td>JAX's default CPU runtime dispatches each small operation separately; the old runtime cut a reverse-mode gradient from 41 ms to 9 ms.</td></tr>
+    <tr><td>A DirectAdjoint twin of each posterior, for the exact Hessian only</td><td><code>jax.hessian</code> can't go through diffrax's default reverse-only adjoint.</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Pipeline</h3>
+<div class="tablebox"><table>
+  <thead><tr><th>Change</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td><code>CachedPmap</code>, a <code>chain_method</code> that keeps the pmapped sampler</td><td>numpyro re-wraps the sampler in <code>jax.pmap</code> on every <code>MCMC.run</code>, so every stop-rule chunk recompiled: about 27 s each.</td></tr>
+    <tr><td>Damped Newton with a finite-difference Hessian</td><td>Adam took 244 s for 4 starts and left 2 unconverged (condition number about 1e4). Newton converged all 4 in 79 s.</td></tr>
+    <tr><td>Laplace metric from Newton's last Hessian</td><td>Free, and matches the exact Hessian (condition number 11,627 against 11,629).</td></tr>
+    <tr><td>Dense metric started from Laplace, target acceptance 0.9</td><td>27 gradients per draw against 58 for the diagonal metric.</td></tr>
+    <tr><td>One fixed warm-up round in dev</td><td>The doubling warm-up never passed <code>WarmupRule</code> and spent 41 of the first fit's 48 minutes.</td></tr>
+    <tr><td>Separate dev and report configurations</td><td>Rapid iteration on the model and settings now; R-hat ≤ 1.01 only when reporting.</td></tr>
+    <tr><td>Likelihood behind a host callback (<code>CallbackLikelihood</code>)</td><td>NUTS inlines the likelihood gradient in several places, so with the equilibrium start its programs took about 140 s each to compile.
+        Compiling each setting's gradient once and calling it through <code>pure_callback</code> with a custom VJP cut that to seconds.</td></tr>
+  </tbody>
+</table></div>
+</section>
+
+<section id="verdicts">
+<h2>What worked, what didn't</h2>
+<div class="verdicts">
+  <div class="verdict"><span><span class="pill good">Worked</span></span><div><h4>Smooth drift rates</h4><p>Removed the gradient kinks behind the first round of divergences.</p></div></div>
+  <div class="verdict"><span><span class="pill good">Worked</span></span><div><h4>Caching the pmapped sampler</h4><p>Repeat sampling chunks cost nothing extra, with identical draws.</p></div></div>
+  <div class="verdict"><span><span class="pill good">Worked</span></span><div><h4>Newton plus finite-difference Laplace</h4><p>Faster, converges where Adam didn't, and gives the starting metric for free.</p></div></div>
+  <div class="verdict"><span><span class="pill good">Worked</span></span><div><h4>Dense Laplace-started metric</h4><p>Half the gradients per draw of the diagonal metric.</p></div></div>
+  <div class="verdict"><span><span class="pill good">Worked</span></span><div><h4>Equilibrium start with callback likelihood</h4><p>A quarter of the cost per gradient, and compile times back down to seconds.</p></div></div>
+  <div class="verdict"><span><span class="pill bad">Didn't</span></span><div><h4>Implicit solvers (Kvaerno3, Kvaerno5)</h4><p>40–100 times slower per gradient.</p></div></div>
+  <div class="verdict"><span><span class="pill bad">Didn't</span></span><div><h4>Looser tolerances, coarser save spacing</h4><p>No change: the step count is set by stability, not accuracy.</p></div></div>
+  <div class="verdict"><span><span class="pill bad">Didn't</span></span><div><h4>Vectorised chains</h4><p>7 times slower per gradient than one device per chain.</p></div></div>
+  <div class="verdict"><span><span class="pill bad">Didn't</span></span><div><h4>Fixed Laplace metric (step size only)</h4><p>6 divergences in sampling.</p></div></div>
+  <div class="verdict"><span><span class="pill bad">Didn't</span></span><div><h4>Shorter warm-up (100)</h4><p>Smaller step size, 40 gradients per draw, slower overall.</p></div></div>
+  <div class="verdict"><span><span class="pill bad">Didn't</span></span><div><h4>JAX persistent compilation cache</h4><p>Stored nothing for these programs.</p></div></div>
+  <div class="verdict"><span><span class="pill bad">Didn't</span></span><div><h4>Plain Newton for the equilibrium</h4><p>From the seed it falls to the disease-free state; from one reference point it fails across the prior range. Pseudo-transient continuation works everywhere.</p></div></div>
+  <div class="verdict"><span><span class="pill bad">Didn't</span></span><div><h4>Pinning callbacks to devices</h4><p>Calls come from 6–7 threads, and each new device recompiles the gradient.</p></div></div>
+  <div class="verdict"><span><span class="pill warn">Mixed</span></span><div><h4>Callback likelihood with the seed start</h4><p>Saves the compile but slows each gradient from 24 to 35 ms, so it's no faster overall. It stays an option.</p></div></div>
+  <div class="verdict"><span><span class="pill warn">Mixed</span></span><div><h4>4 × 4 grid</h4><p>Runs in 2.2–2.9 minutes, but it's a different model (A's prevalence 651 against 391 on 6 × 6). Good for pipeline work, not for model checks.</p></div></div>
+</div>
+</section>
+
+<section id="performance">
+<h2>Performance</h2>
+<p>Wall-clock time of a whole joint calibration on 6 × 6, from Stage 2 setup to posterior runs. The machine was
+shared with other projects' builds, so times vary by perhaps 10%.</p>
+<div class="legend">
+  <span style="--c: var(--muted)">setup and lhs</span>
+  <span style="--c: var(--warn)">mode</span>
+  <span style="--c: var(--accent)">warm-up</span>
+  <span style="--c: var(--good)">sampling</span>
+</div>
+<div class="chartbox" id="timing-chart"></div>
+<p class="caption">Bars run from setup to the end of sampling; summaries and posterior runs add 5–20 s more. Draws per chain differ between runs, because each stops when its rule passes: 250 for the first fit (stop at
+R-hat 1.01, ESS 400), 200, 100, 75, 125 and 125 for the dev runs (R-hat 1.05, ESS 100).</p>
+
+<h3>The four changes that mattered most</h3>
+<ol>
+  <li><strong>Not doubling the warm-up.</strong> The first fit spent 41 of 48 minutes on warm-up rounds that restarted each time
+  <code>WarmupRule</code> failed. One round of 150 is enough for dev, and sampling still has 0–2 divergences.</li>
+  <li><strong>The equilibrium start, with the likelihood behind callbacks.</strong> Gradients cost a quarter as much (24 → 6 ms in NUTS),
+  and the callback keeps NUTS's compile time to seconds. Together they take warm-up from about 146 s to 45 s and sampling from 109 s
+  to 35 s. A fresh dev run is now 3.1 minutes and a run from a saved mode 2.3 minutes, with setup the largest part: about 56 s,
+  mostly compiling each setting's gradient and the equilibrium used to simulate its truth.</li>
+  <li><strong>Caching the pmapped sampler.</strong> 27 s of recompiling saved on every sampling chunk.</li>
+  <li><strong>Newton and the dense Laplace metric.</strong> The mode in 79 s instead of 244 s, then half as many gradients per draw.</li>
+</ol>
+
+<div class="tablebox"><table>
+  <thead><tr><th>dev run (6 × 6)</th><th class="n">Total</th><th class="n">Setup + lhs</th><th class="n">Mode</th><th class="n">Warm-up</th><th class="n">Sampling</th><th class="n">Draws/chain</th><th class="n">Max R-hat</th><th class="n">Min ESS</th></tr></thead>
+  <tbody>
+    <tr><td>First fit (stop 1.01 / 400)</td><td class="n">48 min</td><td class="n">—</td><td class="n">—</td><td class="n">41 min</td><td class="n">7 min</td><td class="n">250</td><td class="n">1.007</td><td class="n">533</td></tr>
+    <tr><td>Seed start, fresh</td><td class="n">6.4 min</td><td class="n">45 s</td><td class="n">79 s</td><td class="n">146 s</td><td class="n">109 s</td><td class="n">100</td><td class="n">1.023</td><td class="n">133</td></tr>
+    <tr><td>Seed start, <code>--init</code></td><td class="n">4.8 min</td><td class="n">8 s</td><td class="n">21 s</td><td class="n">145 s</td><td class="n">108 s</td><td class="n">100</td><td class="n">1.023</td><td class="n">133</td></tr>
+    <tr><td>Equilibrium, inlined, fresh</td><td class="n">8.3 min</td><td class="n">113 s</td><td class="n">79 s</td><td class="n">165 s</td><td class="n">130 s</td><td class="n">75</td><td class="n">1.028</td><td class="n">135</td></tr>
+    <tr><td><code>dev_eq</code>, fresh</td><td class="n">3.1 min</td><td class="n">58 s</td><td class="n">35 s</td><td class="n">45 s</td><td class="n">35 s</td><td class="n">125</td><td class="n">1.036</td><td class="n">149</td></tr>
+    <tr><td><code>dev_eq</code>, <code>--init</code></td><td class="n">2.3 min</td><td class="n">59 s</td><td class="n">0.4 s</td><td class="n">36 s</td><td class="n">28 s</td><td class="n">125</td><td class="n">1.036</td><td class="n">149</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Per-gradient cost (6 × 6)</h3>
+<div class="tablebox"><table>
+  <thead><tr><th></th><th class="n">Seed start</th><th class="n">Equilibrium start</th></tr></thead>
+  <tbody>
+    <tr><td>One setting, value and gradient (A, B, C)</td><td class="n">8.3, 6.6, 9.1 ms</td><td class="n">2.9, 3.2, 2.6 ms</td></tr>
+    <tr><td>Joint, called directly</td><td class="n">26.7 ms</td><td class="n">8.3 ms</td></tr>
+    <tr><td>Inside NUTS, likelihood inlined</td><td class="n">24 ms</td><td class="n">6 ms</td></tr>
+    <tr><td>Inside NUTS, likelihood behind callbacks</td><td class="n">35 ms</td><td class="n">8–10 ms</td></tr>
+    <tr><td>NUTS compile, per phase, inlined</td><td class="n">about 50 s</td><td class="n">about 140 s</td></tr>
+    <tr><td>NUTS compile, per phase, callbacks</td><td class="n">seconds</td><td class="n">seconds</td></tr>
+  </tbody>
+</table></div>
+</section>
+
+<section id="calibration">
+<h2>Calibration quality</h2>
+<p>Every fit, long or short, seed or equilibrium start, gives the same picture: A and B are recovered, and C follows its
+misleading data. The long fit (stop at R-hat 1.01, ESS 400):</p>
+<div class="tablebox"><table>
+  <thead><tr><th>Setting</th><th class="n">Truth</th><th>Contact, median (90%)</th><th>Drift, median (90%)</th><th>Truth inside</th></tr></thead>
+  <tbody>
+    <tr><td>A</td><td class="n">50, −0.07</td><td class="mono">47.3 (38.2–64.4)</td><td class="mono">−0.041 (−0.155–0.082)</td><td><span class="pill good">both</span></td></tr>
+    <tr><td>B</td><td class="n">40, 0.08</td><td class="mono">39.9 (36.4–46.8)</td><td class="mono">0.080 (−0.017–0.192)</td><td><span class="pill good">both</span></td></tr>
+    <tr><td>C</td><td class="n">38, 0.23</td><td class="mono">49.6 (42.1–66.1)</td><td class="mono">−0.013 (−0.141–0.121)</td><td><span class="pill bad">neither</span></td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li><strong>Divergences fixed at the source.</strong> The smooth drift rates removed the kinks that caused the first divergences. What remains in
+  warm-up is mostly numpyro restarting its step-size search after each mass-matrix update: the search picks about 10 times the working step,
+  and the next transition diverges in every chain. Sampling has 0–2 divergences per run.</li>
+  <li><strong>Geometry.</strong> Contact rate and drift trade off strongly within each setting (correlation about −0.92 in the joint model), and the
+  joint posterior's condition number is about 1e4. The dense metric started from the Laplace approximation handles this; the identity metric ran to
+  maximum tree depth.</li>
+  <li><strong>Pooling.</strong> The hyperparameters barely move from the Stage 1 prior (<code>airway_drift_mean</code> median 0.068 against 0.074): three settings
+  add little to 41 cohorts. C's drift shrinks only slightly towards the mean, since two other settings say little about the between-setting spread.</li>
+  <li><strong>Posterior runs</strong> reproduce the observations, including C's: prevalence median 599 against an observed 590 (true 435).</li>
+</ul>
+</section>
+
+<section id="open">
+<h2>Open problems</h2>
+<ul>
+  <li><strong><code>WarmupRule</code> fails by construction on short warm-ups.</strong> The restart divergences alone make 1.3% of a 150-iteration
+  warm-up's checked half, against the rule's 1%. Counting divergences without the first draw after each window would fix it in summer4.</li>
+  <li><strong>The 6 × 6 extent grid isn't converged.</strong> On 10 × 10 the equilibrium prevalence is 20–25% lower at the same parameters. That's a
+  modelling question, and the equilibrium start makes finer grids affordable to check.</li>
+  <li><strong>The report configuration hasn't been run.</strong></li>
+  <li><strong>Upstream summer4 issues:</strong> <code>Candidates.save</code> and <code>load</code> disagree about file names; numpyro's parallel chains recompile
+  on every chunk (<code>CachedPmap</code> belongs in <code>sample_until</code>); there's no public hook for a parameter-dependent initial state.</li>
+  <li><strong>Notebook 03</strong> fails <code>pixi run check</code>: its cell 11 calls its own <code>heatmaps()</code> without the grid size arguments.</li>
+</ul>
+</section>
+
+<footer>
+  Details and every measurement: <code>docs/multisetting-demo.md</code>. The demo run step by step, with plots: <code>notebooks/04-SimStage.ipynb</code>. Code: <code>src/tb_acf/tb_acf/multisetting.py</code>,
+  <code>tools/run_sim_stage.py</code>, <code>tools/run_cohort_stage.py</code>.
+</footer>
+</main>
+</div>
+
+<script>
+(function () {
+  // Phase timings in seconds, measured (fit.json of each run; the first fit from its log).
+  const runs = [
+    { label: "First fit (diagonal, Adam, doubling warm-up)", setup: 0, mode: 0, warm: 2462, samp: 398, note: "48 min" },
+    { label: "dev, first version", setup: 40, mode: 244, warm: 215, samp: 262 },
+    { label: "dev, seed start", setup: 45, mode: 79, warm: 146, samp: 109 },
+    { label: "dev, seed start, --init", setup: 8, mode: 21, warm: 145, samp: 108 },
+    { label: "dev, equilibrium start, inlined", setup: 113, mode: 79, warm: 165, samp: 130 },
+    { label: "dev_eq (equilibrium, callbacks)", setup: 58.4, mode: 35.3, warm: 44.7, samp: 35.3 },
+    { label: "dev_eq, --init", setup: 59.4, mode: 0.4, warm: 36.3, samp: 28.1 },
+  ];
+  const box = document.getElementById("timing-chart");
+  const max = 900; // seconds shown; the first fit runs off the scale and is labelled
+  const W = 720, rowH = 30, left = 250, right = 70, top = 8, bottom = 28;
+  const H = top + runs.length * rowH + bottom;
+  const x = s => left + (Math.min(s, max) / max) * (W - left - right);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wall-clock time of each joint calibration, by phase">`;
+  for (let t = 0; t <= max; t += 150) {
+    svg += `<line class="grid" x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${H - bottom}"/>`;
+    svg += `<text class="axis" x="${x(t)}" y="${H - 10}" text-anchor="middle">${t / 60} min</text>`;
+  }
+  runs.forEach((r, i) => {
+    const y = top + i * rowH + 6, h = rowH - 12;
+    svg += `<text x="${left - 10}" y="${y + h / 2 + 4}" text-anchor="end">${r.label}</text>`;
+    let s = 0;
+    [["setup", "var(--muted)"], ["mode", "var(--warn)"], ["warm", "var(--accent)"], ["samp", "var(--good)"]].forEach(([k, c]) => {
+      if (!r[k]) return;
+      const a = x(s), b = x(s + r[k]);
+      if (b > a) svg += `<rect x="${a}" y="${y}" width="${b - a}" height="${h}" fill="${c}" rx="2"/>`;
+      s += r[k];
+    });
+    const total = r.note || (s / 60).toFixed(1) + " min";
+    svg += `<text x="${Math.min(x(s), W - right) + 6}" y="${y + h / 2 + 4}">${total}${s > max ? " ›" : ""}</text>`;
+  });
+  svg += `</svg>`;
+  box.innerHTML = svg;
+})();
+</script>
+</body>
+</html>

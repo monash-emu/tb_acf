@@ -1,0 +1,118 @@
+"""Every model parameter, defined once: what it represents, its units, and its fixed value.
+
+Model time is in years, so every rate is per year. Each entry of ``PARAMETERS`` gives:
+
+- ``symbol``: the symbol used in the docs (Markdown maths), where there is one;
+- ``meaning``: what the parameter represents;
+- ``units``;
+- ``value``: the fixed value, or ``None`` if the parameter is estimated;
+- ``source``: where the value comes from, or how it is estimated.
+
+``FIXED_PARAMS`` (name -> value of every fixed parameter) is what the models are run with;
+estimated parameters are added to it per draw.
+
+The cohort stage's hyperparameters and the sim stage's per-setting sites are described where
+their priors are defined (``tb_acf.cohort_stage.fit`` and ``tb_acf.sim_stage.joint``).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ParameterInfo:
+    symbol: str
+    meaning: str
+    units: str
+    value: float | None
+    source: str
+
+
+NOT_YET_DOCUMENTED = "placeholder value; source not yet documented"
+
+PARAMETERS: dict[str, ParameterInfo] = {
+    # --- Transmission (sim stage) -------------------------------------------------------------
+    "contact_rate": ParameterInfo(
+        r"$\beta$",
+        "effective contacts per year made by one person with maximal infectiousness (an active-TB "
+        "cell's infectiousness is x * y, its extent times its focus coordinate, so at most about 1); "
+        "frequency-dependent, homogeneous mixing",
+        "per year", None, "estimated in the sim stage, one value per setting",
+    ),
+    "rel_susceptibility_contained": ParameterInfo(
+        "", "susceptibility to reinfection of people with contained infection, relative to Mtb-naive people",
+        "ratio", 0.55, NOT_YET_DOCUMENTED,
+    ),
+    "rel_susceptibility_cleared": ParameterInfo(
+        "", "susceptibility to reinfection of people who have cleared infection, relative to Mtb-naive people",
+        "ratio", 0.8, NOT_YET_DOCUMENTED,
+    ),
+    "rel_susceptibility_recovered": ParameterInfo(
+        "", "susceptibility to reinfection of people who have recovered from active TB, relative to "
+        "Mtb-naive people (until the restructure this reused rel_susceptibility_cleared; same value)",
+        "ratio", 0.8, NOT_YET_DOCUMENTED,
+    ),
+    # --- Infection and latency (sim stage) ----------------------------------------------------
+    "containment_rate": ParameterInfo(
+        "", "rate at which incipient (recent) infection becomes contained", "per year", 2.0, NOT_YET_DOCUMENTED,
+    ),
+    "containment_breakdown_rate": ParameterInfo(
+        "", "rate at which contained infection breaks down to incipient infection again", "per year", 0.05,
+        NOT_YET_DOCUMENTED,
+    ),
+    "clearance_rate": ParameterInfo(
+        "", "rate at which contained infection is cleared", "per year", 0.088, NOT_YET_DOCUMENTED,
+    ),
+    "progression_rate": ParameterInfo(
+        "", "rate at which incipient infection progresses to active TB (entering the minimal-extent "
+        "column, spread evenly over the focus rows)", "per year", 0.1, NOT_YET_DOCUMENTED,
+    ),
+    # --- Active-TB landscape (both stages; docs/active-tb-landscape.md) -------------------------
+    "extent_drift_extrapul": ParameterInfo(
+        r"$v_\text{low}$", "drift towards greater extent at the extrapulmonary end of the focus axis (y = 0)",
+        "per year", -0.15, "illustrative; the smear-positive cohorts say little about it",
+    ),
+    "extent_drift_airway": ParameterInfo(
+        r"$v_\text{high}$", "drift towards greater extent at the airway end of the focus axis (y = 1); "
+        "drift in a row interpolates linearly between the two ends",
+        "per year", None,
+        "estimated: in the cohort stage it varies between cohorts (normal, mean airway_drift_mean, "
+        "SD airway_drift_between_sd); in the sim stage each setting has its own value",
+    ),
+    "extent_diffusion": ParameterInfo(
+        r"$D_x$", "waxing and waning of extent (diffusion along the extent axis, which has length 1)",
+        "per year", 0.13,
+        "profile likelihood against the smear-positive cohorts (hierarchical log-likelihood 85 at "
+        "0.13, against 63 at 0.08, 84 at 0.115, 83 at 0.145 and 60 at 0.2)",
+    ),
+    "focus_diffusion": ParameterInfo(
+        r"$D_y$", "leakage between focus rows (diffusion along the focus axis, which has length 1)",
+        "per year", 0.003, "illustrative; the smear-positive cohorts say little about it",
+    ),
+    "airway_pull": ParameterInfo(
+        r"$c$", "drift towards the airways at maximal extent (focus drift in a column is c * x)",
+        "per year", 0.3, "illustrative; the smear-positive cohorts say little about it",
+    ),
+    # --- Demography (both stages) -------------------------------------------------------------
+    "background_mortality_rate": ParameterInfo(
+        "", "death rate from causes other than TB (1 / life expectancy of 70 years); in the sim stage "
+        "births replace all deaths. With age groups it is the same in every band", "per year", 1.0 / 70.0, NOT_YET_DOCUMENTED,
+    ),
+}
+
+FIXED_PARAMS: dict[str, float] = {name: p.value for name, p in PARAMETERS.items() if p.value is not None}
+ESTIMATED_PARAMS: tuple[str, ...] = tuple(name for name, p in PARAMETERS.items() if p.value is None)
+
+
+def parameter_table(values: dict[str, float] | None = None) -> str:
+    """Markdown table of parameters: name, symbol, value, units and meaning.
+
+    ``values`` picks the parameters and their values to show; by default, every fixed parameter.
+    """
+    values = FIXED_PARAMS if values is None else values
+    lines = ["| Parameter | Symbol | Value | Units | Meaning |", "|---|---|---|---|---|"]
+    for name, value in values.items():
+        p = PARAMETERS[name]
+        lines.append(f"| `{name}` | {p.symbol} | {value:g} | {p.units} | {p.meaning} |")
+    return "\n".join(lines)

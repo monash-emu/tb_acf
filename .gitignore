@@ -211,3 +211,7 @@ __marimo__/
 
 # Mac-related
 .DS_Store
+
+# Project outputs: fit results, and local Jupyter kernel specs (machine-specific paths)
+results/
+notebooks/kernels/

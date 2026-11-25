@@ -13,7 +13,7 @@ from memory. This project has no copy of summer4's repository; the references ar
 
 - Read `docs/summer4-guide.md`: at least section 1 (concepts), the sections for what the
   task touches, and section 10 (pitfalls).
-- If the task resembles the example, read `notebooks/01-Example.ipynb`.
+- Read the project's population model (`src/tb_acf/tb_acf/sim_stage/model.py`) and `notebooks/04-SimStage.ipynb`.
 - `pixi run api --where` shows the installed version. The guide describes that version only.
 
 ## 2. Look up before you use
