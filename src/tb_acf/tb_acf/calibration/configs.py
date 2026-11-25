@@ -70,7 +70,7 @@ CONFIGS = {
 
 # dev with the project's age groups (AGE_BREAKPOINTS; TB processes the same at every age)
 CONFIGS["dev_age"] = replace(CONFIGS["dev"], name="dev_age", age_breakpoints=AGE_BREAKPOINTS)
-# dev_age with Vietnam's age-specific, time-varying death rates (UN WPP 2024), births replacing deaths
+# dev_age with Vietnam's demography (UN WPP 2024): age-specific death rates and population size
 CONFIGS["dev_demog"] = replace(CONFIGS["dev_age"], name="dev_demog", demography_iso3="VNM")
 
 

@@ -67,7 +67,7 @@ def demo_demography(design: SettingDesign, iso3: str, age_breakpoints) -> Demogr
 
 def setup(k: int = 6, age_breakpoints=None, iso3: str | None = None):
     """The cohort-stage summary (read from ``COHORT_STAGE_RESULTS``) and the three demo settings,
-    built on a k x k grid (with age groups, if ``age_breakpoints``; with the death rates of
+    built on a k x k grid (with age groups, if ``age_breakpoints``; with the demography of
     country ``iso3``, if given, which needs ``age_breakpoints``)."""
     focus, extent = grid(k, k)
     cohort_stage_summary = CohortStageSummary.from_posterior(COHORT_STAGE_RESULTS)

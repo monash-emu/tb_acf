@@ -252,8 +252,8 @@ differ (for example after adding a setting).
 | Posterior runs | 50 per setting | 200 per setting |
 
 Every setting runs from the seed at time 0 to the end of its window. `dev_age` is `dev` with
-the age groups in `AGE_BREAKPOINTS`, and `dev_demog` is `dev_age` with Vietnam's age-specific,
-time-varying death rates (each window ending in 2025; `tb_acf.sim_stage.demography`). The dev stop rule only shows that the chains are heading to
+the age groups in `AGE_BREAKPOINTS`, and `dev_demog` is `dev_age` with Vietnam's demography (age-specific, time-varying death rates and
+the UN population size, each window ending in 2025; `tb_acf.sim_stage.demography`). The dev stop rule only shows that the chains are heading to
 the posterior and starting to agree; R-hat computed on 25 draws per chain is noisy, so the ESS
 floor keeps it from stopping on a lucky first chunk. The `report` configuration has not been run yet.
 
@@ -336,7 +336,6 @@ ESS ≥ 40). Fresh runs, inlined likelihood against callbacks (seconds):
 | `dev_age` | 412 | 5 | 44 | 86 | 177 | 92 | 50 | 1.15 | 42 |
 | `dev_age`, callbacks | 542 | 40 | 5 | 266 | 124 | 102 | 100 | 1.05 | 96 |
 | `dev_age`, rerun with `dev_demog` | 405 | 6 | 46 | 87 | 169 | 91 | 50 | 1.15 | 23 |
-| `dev_demog` | 445 | 5 | 79 | 99 | 132 | 123 | 100 | 1.06 | 87 |
 
 - **Compiling dominates the inlined runs.** In `dev`, the first sampling chunk took 33 s and
   the next two 4 and 6 s; the lhs is mostly compiling too.
@@ -345,12 +344,16 @@ ESS ≥ 40). Fresh runs, inlined likelihood against callbacks (seconds):
 - **Age costs about 2.2 times** (412 against 187 s), against 3.8 times on 6 × 6 with the
   equilibrium start (11.5 against 3.0 min).
 - **Recovery is the same in all of them**: A and B inside their 90% intervals, C outside, as on 6 × 6.
-- **Data-driven death rates cost little.** `dev_demog` (Vietnam's UN death rates, interpolated in
-  time by band) took 445 s against 405 s for `dev_age` run back to back on the same machine. A
-  gradient costs about 10% more (6.0-8.5 ms against 5.7-7.4 ms per setting, called directly); the lhs
-  took longer (79 against 46 s, mostly compiling). `dev_demog` needed 100 draws per chain to
-  stop against 50 for `dev_age`, but at 18 gradients per draw against 34. The difference in totals is
-  within run-to-run variation of the stop rule.
+- **Data-driven demography costs 10-20%.** Measured as CPU time, because the machine was busy
+  with other work for most of these runs and wall-clock times varied threefold between repeats
+  (`dev_age`: 405 s on a quiet machine, 1277 s on a busy one, for the same 747-761 s of CPU).
+  `dev_demog` with Vietnam's death rates and population size (births = deaths + dP/dt) used
+  825-903 s of CPU in two runs, against 747-761 s for `dev_age` in three. Called directly, a
+  gradient costs 7.1-11.3 ms per setting against 5.5-7.5 ms; the solve takes 370 steps over 100
+  years. `dev_demog` stops at 100 draws per chain against 50 for `dev_age`, at 21 gradients per
+  draw against 34. A step-function dP/dt (exact on every 1 January) needed 895 steps and 18-24 ms
+  per gradient, which is why dP/dt is interpolated instead (`tb_acf.sim_stage.demography`).
+  Recovery is unchanged.
 
 ## 7. Known problems
 

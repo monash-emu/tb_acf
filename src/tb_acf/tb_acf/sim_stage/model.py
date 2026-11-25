@@ -3,7 +3,7 @@
 The structure: latency stages, the focus x extent active grid (``add_active_course``),
 homogeneous frequency-dependent infection weighted by focus x extent, background deaths
 replaced by births, and optionally age groups with ageing (``age_breakpoints``) and age-specific,
-time-varying death rates from UN data (``demography``). Outputs include survey-style quantities used as calibration targets
+time-varying death rates and population size from UN data (``demography``). Outputs include survey-style quantities used as calibration targets
 (prevalence, TB mortality, far-advanced share), each also on the log scale.
 """
 
@@ -160,8 +160,12 @@ def build_population_model(
     same ``age_breakpoints``): background ``death`` is age-specific and changes over time,
     from the UN deaths and population of the setting's country (``Demography.death_rate``;
     model time t is calendar year ``start_year + t``), replacing ``background_mortality_rate``.
-    Births still replace all deaths, so the population stays closed at its starting size; the
-    Mtb-naive population starts at the country's age distribution in ``start_year``.
+    Births are all deaths (background and TB) plus the growth of the target population,
+    ``Demography.population_growth``, so the population follows the target (to about 0.1%, the
+    interpolation of dP/dt between years). The model
+    starts at the target population in ``start_year`` (``population`` is then ignored), the seed
+    cases keeping their share of it (``seed_active / population``), and the Mtb-naive population
+    at the country's age distribution in ``start_year``.
 
     Outputs: ``incidence`` (progression to active TB per year), ``tb_deaths``, ``active``,
     ``population``, ``active_prevalence``, and the survey-style targets
@@ -241,15 +245,19 @@ def build_population_model(
             TransitionFlow("ageing", age.present(), age.present(), 1.0, pairing=TraitChain.from_breakpoints(age))
         )
         youngest, oldest = age.traits[0], age.traits[-1]
-        model.add_flow(EntryFlow("birth", state["mtb_naive"] & age[youngest], death.sum_by() + tb_death.sum_by()))
+        births = death.sum_by() + tb_death.sum_by()
         if demography is not None:
-            shares = demography.initial_shares
+            births = births + demography.population_growth()
+            seed = seed_active / population * demography.start_population
+            naive, shares = demography.start_population - seed, demography.initial_shares
         else:
+            seed, naive = seed_active, population
             shares = stable_age_distribution(age_breakpoints, FIXED_PARAMS["background_mortality_rate"])
+        model.add_flow(EntryFlow("birth", state["mtb_naive"] & age[youngest], births))
         model.set_initial_population(
             {
-                **{state["mtb_naive"] & age[a]: population * share for a, share in shares.items()},
-                state["active"] & focus[focus_high] & extent[extent_low] & age[oldest]: seed_active,
+                **{state["mtb_naive"] & age[a]: naive * share for a, share in shares.items()},
+                state["active"] & focus[focus_high] & extent[extent_low] & age[oldest]: seed,
             }
         )
     compiled = model.compile()
