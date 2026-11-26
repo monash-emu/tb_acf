@@ -40,6 +40,13 @@ PARAMETERS: dict[str, ParameterInfo] = {
         "frequency-dependent, homogeneous mixing",
         "per year", None, "estimated in the sim stage, one value per setting",
     ),
+    "within_age_mixing": ParameterInfo(
+        r"$d$", "per-pair contact rate between two people in the same age group, relative to two people "
+        "in different age groups (the diagonal of the per-pair contact matrix S, whose off-diagonal "
+        "entries are 1; tb_acf.sim_stage.mixing); 1 is homogeneous mixing, above 1 assortative. Used "
+        "only with age groups",
+        "ratio", 1.0, "homogeneous for now; to be estimated with a uniform prior on [1, 2]",
+    ),
     "rel_susceptibility_contained": ParameterInfo(
         "", "susceptibility to reinfection of people with contained infection, relative to Mtb-naive people",
         "ratio", 0.55, NOT_YET_DOCUMENTED,

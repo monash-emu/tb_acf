@@ -1,7 +1,8 @@
 """The sim-stage population model: transmission, latency and the active-TB landscape.
 
 The structure: latency stages, the focus x extent active grid (``add_active_course``),
-homogeneous frequency-dependent infection weighted by focus x extent, background deaths
+frequency-dependent infection weighted by focus x extent (with age mixing when there are age
+groups, ``tb_acf.sim_stage.mixing``), background deaths
 replaced by births, and optionally age groups with ageing (``age_breakpoints``) and age-specific,
 time-varying death rates and population size from UN data (``demography``). Outputs include survey-style quantities used as calibration targets
 (prevalence, TB mortality, far-advanced share), each also on the log scale.
@@ -27,14 +28,16 @@ from summer4 import (
     OutputSet,
     Param,
     Property,
+    Reduce,
     TraitChain,
     TransitionFlow,
     defer,
 )
 
-from summer4.epi import ForceOfInfection
+from summer4.epi import FOIKind, ForceOfInfection, MixingMatrix, MixingNormalize
 
 from tb_acf.parameters import FIXED_PARAMS
+from tb_acf.sim_stage.mixing import within_age_s_matrix
 from tb_acf.active_course import (
     add_active_course,
     infectiousness_pairs,
@@ -125,6 +128,7 @@ def build_population_model(
     far_advanced_from: int | None = None,
     age_breakpoints: Sequence[float] | None = None,
     demography: Demography | None = None,
+    s_matrix=None,
 ) -> PopulationModel:
     """Build and compile the population model on the given focus x extent grid.
 
@@ -134,7 +138,8 @@ def build_population_model(
       incipient, at the force of infection times their relative susceptibility. The force of
       infection is frequency-dependent and homogeneous: ``contact_rate`` times the
       infectiousness-weighted prevalence of active TB, a cell's infectiousness being x * y
-      (extent times focus, so both pathology and airway access are needed);
+      (extent times focus, so both pathology and airway access are needed). Without age
+      groups mixing is homogeneous; with them, see **Age mixing** below;
     - latency: ``containment`` (incipient to contained), ``clearance`` (contained to cleared),
       ``breakdown`` (contained to incipient), ``progression`` (incipient to the active grid's
       minimal-extent column, spread evenly over the focus rows);
@@ -167,6 +172,16 @@ def build_population_model(
     cases keeping their share of it (``seed_active / population``), and the Mtb-naive population
     at the country's age distribution in ``start_year``.
 
+    **Age mixing** (with age groups; ``tb_acf.sim_stage.mixing``): the force of infection is
+    frequency-dependent and computed per age group, lambda_i = ``contact_rate`` * sum_j c_ij I_j / N_j,
+    with the contact matrix C(t) = S diag(p(t)) from the per-pair contact matrix S and the current
+    age distribution p(t); evaluated as the identical (``contact_rate`` / N) * sum_j s_ij I_j.
+    By default S has ``within_age_mixing`` (d) on the diagonal and 1 elsewhere
+    (``within_age_s_matrix``); at its fixed value d = 1, S is flat, so every group has the
+    homogeneous force of infection ``contact_rate`` * I / N and the totals match the model without
+    age groups. ``s_matrix`` replaces S (rows the group being infected, in age-trait order; an
+    array, or a rate expression such as one built from parameters).
+
     Outputs: ``incidence`` (progression to active TB per year), ``tb_deaths``, ``active``,
     ``population``, ``active_prevalence``, and the survey-style targets
     ``prevalence_per_100k``, ``tb_mortality_per_100k`` (TB deaths per 100k per year) and
@@ -187,13 +202,31 @@ def build_population_model(
     extent_low = extent.traits[0]
 
     # Infectiousness needs both load and airway access: weight x * y at each cell centre.
-    # Homogeneous, frequency-dependent mixing over the whole population.
-    foi = ForceOfInfection(
-        "foi",
-        infectious=state["active"],
-        contact_rate=Param("contact_rate"),
-        infectiousness=infectiousness_pairs(focus, extent),
-    )
+    if age is None:
+        # Homogeneous, frequency-dependent mixing over the whole population
+        foi = ForceOfInfection(
+            "foi",
+            infectious=state["active"],
+            contact_rate=Param("contact_rate"),
+            infectiousness=infectiousness_pairs(focus, extent),
+        )
+    else:
+        # Frequency-dependent mixing between age groups, lambda_i = (beta / N) sum_j s_ij I_j: the
+        # same as beta sum_j c_ij I_j / N_j with C(t) = S diag(p(t)), but with the constant S as
+        # the matrix, so nothing is rebuilt at each step (tb_acf.sim_stage.mixing).
+        # kind=DENSITY only tells summer4 not to divide each I_j by N_j; dividing by the total N
+        # in the contact rate makes the transmission frequency-dependent (lambda is unchanged
+        # when every N_j and I_j is scaled by the same factor).
+        contacts = within_age_s_matrix(len(age.traits), Param("within_age_mixing")) if s_matrix is None else s_matrix
+        foi = ForceOfInfection(
+            "foi",
+            infectious=state["active"],
+            contact_rate=Param("contact_rate") / Reduce(),
+            infectiousness=infectiousness_pairs(focus, extent),
+            group_by=age,
+            kind=FOIKind.DENSITY,
+            mixing=MixingMatrix(age, contacts, normalize=MixingNormalize.NONE),
+        )
 
     # Susceptibility relative to Mtb-naive people (the reference, so their flow has no adjustment)
     rel_susceptibility = {
