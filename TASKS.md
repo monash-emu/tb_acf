@@ -58,6 +58,7 @@ effective than others, using one data-driven framework calibrated to several set
 - [ ] **A6. Passive case detection and treatment.** There is no diagnosis or treatment yet.
   Add detection rates that depend on the active-state cell (such as symptoms), treatment
   outcomes and notifications. Without this, notifications can't be used as a target.
+  Detection designed in `docs/case-detection.md` (not yet implemented).
 - [ ] **A7. Richer outputs.** So far: prevalence, TB mortality and far-advanced share. Still
   needed: prevalence by age and by active-state category (such as smear, culture,
   CXR-abnormal, symptomatic), incidence, notifications and case-finding yield. The outputs
@@ -83,6 +84,8 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
 - [ ] **B4. How screening tools see the grid.** Give each case-finding tool a sensitivity
   for each cell (CXR probably follows extent, sputum tests follow focus, symptom screening
   follows ...). This is probably the core of the intervention question.
+  Form decided in `docs/case-detection.md`: sensitivity $s\,x^k\,(a + (1-a)\,y)$ per
+  algorithm; mapping to observables still needed to estimate it.
 
 ## C. Natural history from closed cohorts (untreated TB)
 

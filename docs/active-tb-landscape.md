@@ -646,7 +646,8 @@ scheme), roughly halving with each doubling. Two consequences:
    extent (tasks B1, B4).
 4. **Where people go after healing:** to the recovered stage or back to the incipient stage
    (which may be restructured).
-5. **Case detection and treatment** (task A6), as exits that depend on the cell.
+5. **Case detection and treatment** (task A6), as exits that depend on the cell. *Detection
+   designed* in `docs/case-detection.md`; treatment still open.
 6. **Possible extensions, only if the data require them:** an extent drift that changes along the
    row ($a_x$); a freely estimated healing rate ($\kappa$); a separate death rate out of column $n$.
 
