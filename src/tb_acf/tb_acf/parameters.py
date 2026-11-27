@@ -106,8 +106,10 @@ PARAMETERS: dict[str, ParameterInfo] = {
         r"$r$", "effective passive detection rate of the most severe disease (far-advanced, and at the "
         "airway end once detect_focus_floor < 1) from 2014: presentation and diagnosis together. Earlier "
         "rates scale up to it from zero in 1957 (tb_acf.sim_stage.health_system.passive_detection_rate)",
-        "per year", 0.861,
-        "placeholder: tb_macroeconomics' value for Vietnam, where it was the rate for all clinical TB",
+        "per year", 2.0,
+        "placeholder, set with detect_extent_power by a rough manual sweep so the demo settings give "
+        "plausible notifications and TB deaths (tb_macroeconomics' Vietnam value, 0.861, was the rate for "
+        "all clinical TB and left TB deaths about equal to notifications here)",
     ),
     "rel_detect_2007": ParameterInfo(
         "", "passive detection rate in 2007 relative to detect_rate_current", "ratio", 0.6,
@@ -121,7 +123,9 @@ PARAMETERS: dict[str, ParameterInfo] = {
         r"$k$", "curvature of passive detection along extent, g(x) = x^k: above 1, detection stays low "
         "until disease is extensive. Expected to be above 1 in almost every setting, because presenting "
         "for care has a symptom threshold (a prior, not a constraint)",
-        "none", 2.0, "illustrative; to be estimated from the subclinical share of prevalent TB",
+        "none", 1.0,
+        "placeholder, set with detect_rate_current by a rough manual sweep (2 detected too little before "
+        "far-advanced disease); to be estimated from the subclinical share of prevalent TB",
     ),
     "detect_focus_floor": ParameterInfo(
         r"$a$", "passive detection rate of extrapulmonary disease (y = 0) relative to airway disease "
