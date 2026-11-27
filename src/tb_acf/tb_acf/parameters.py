@@ -101,6 +101,44 @@ PARAMETERS: dict[str, ParameterInfo] = {
         r"$c$", "drift towards the airways at maximal extent (focus drift in a column is c * x)",
         "per year", 0.3, "illustrative; the smear-positive cohorts say little about it",
     ),
+    # --- Passive case detection and treatment (sim stage; docs/case-detection.md) -----------
+    "detect_rate_current": ParameterInfo(
+        r"$r$", "effective passive detection rate of the most severe disease (far-advanced, and at the "
+        "airway end once detect_focus_floor < 1) from 2014: presentation and diagnosis together. Earlier "
+        "rates scale up to it from zero in 1957 (tb_acf.sim_stage.health_system.passive_detection_rate)",
+        "per year", 0.861,
+        "placeholder: tb_macroeconomics' value for Vietnam, where it was the rate for all clinical TB",
+    ),
+    "rel_detect_2007": ParameterInfo(
+        "", "passive detection rate in 2007 relative to detect_rate_current", "ratio", 0.6,
+        "placeholder: tb_macroeconomics' value for Vietnam",
+    ),
+    "rel_detect_1986": ParameterInfo(
+        "", "passive detection rate in 1986 relative to the 2007 rate", "ratio", 0.6,
+        "placeholder: tb_macroeconomics' value for Vietnam",
+    ),
+    "detect_extent_power": ParameterInfo(
+        r"$k$", "curvature of passive detection along extent, g(x) = x^k: above 1, detection stays low "
+        "until disease is extensive. Expected to be above 1 in almost every setting, because presenting "
+        "for care has a symptom threshold (a prior, not a constraint)",
+        "none", 2.0, "illustrative; to be estimated from the subclinical share of prevalent TB",
+    ),
+    "detect_focus_floor": ParameterInfo(
+        r"$a$", "passive detection rate of extrapulmonary disease (y = 0) relative to airway disease "
+        "(y = 1) at the same extent, h(y) = a + (1 - a) y; 1 means focus has no effect",
+        "ratio", 1.0, "no effect of focus for now; could be estimated from notifications by type",
+    ),
+    "rx_duration": ParameterInfo(
+        "", "duration of a course of treatment", "years", 0.5, "standard six-month regimen",
+    ),
+    "treatment_success_rate": ParameterInfo(
+        "", "proportion of treatment courses ending in success (cured or completed)", "proportion", 0.9,
+        "placeholder: Vietnam, WHO outcomes 2018-2021 (0.90-0.91)",
+    ),
+    "prop_unsuccessful_death": ParameterInfo(
+        "", "proportion of unsuccessful treatment outcomes that are deaths (the rest relapse)",
+        "proportion", 0.4, "placeholder: Vietnam, WHO outcomes 2018-2021 (0.35-0.43)",
+    ),
     # --- Demography (both stages) -------------------------------------------------------------
     "background_mortality_rate": ParameterInfo(
         "", "death rate from causes other than TB (1 / life expectancy of 70 years); in the sim stage "

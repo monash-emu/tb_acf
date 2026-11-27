@@ -55,10 +55,12 @@ effective than others, using one data-driven framework calibrated to several set
   demography (A4) breaks, and seeding several years into the epidemic is planned instead.
   It is in git history (`tb_acf.sim_stage.equilibrium`, before the `demographics` branch
   removed it).
-- [ ] **A6. Passive case detection and treatment.** There is no diagnosis or treatment yet.
-  Add detection rates that depend on the active-state cell (such as symptoms), treatment
-  outcomes and notifications. Without this, notifications can't be used as a target.
-  Detection designed in `docs/case-detection.md` (not yet implemented).
+- [ ] **A6. Passive case detection and treatment.** Done (`tb_acf.sim_stage.health_system`,
+  `docs/case-detection.md`): detection at r(t) x^k (a + (1 - a) y) with tb_macroeconomics'
+  historical scale-up, treatment outcomes as in tb_macroeconomics, and a `notifications` output.
+  Remaining: priors or estimation for k and the rates, outcomes that change over time,
+  notifications as a target, each setting's own scale-up, and re-measuring the numbers quoted in
+  `docs/multisetting-demo.md` and `04-SimStage.ipynb` (measured before detection).
 - [ ] **A7. Richer outputs.** So far: prevalence, TB mortality and far-advanced share. Still
   needed: prevalence by age and by active-state category (such as smear, culture,
   CXR-abnormal, symptomatic), incidence, notifications and case-finding yield. The outputs

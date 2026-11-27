@@ -67,6 +67,8 @@ class SettingDesign:
         targets: what is observed, and when.
         seed: random seed of the observation noise.
         note: a description of the setting's data, for tables.
+        start_year: calendar year at model time 0, which places the passive detection
+            scale-up (``build_population_model``); None for the model's default.
     """
 
     name: str
@@ -75,6 +77,7 @@ class SettingDesign:
     targets: tuple[TargetSpec, ...]
     seed: int
     note: str = ""
+    start_year: float | None = None
 
 
 @dataclass
@@ -120,7 +123,10 @@ def build_setting(design: SettingDesign, focus: Property, extent: Property, age_
     ``tb_acf.sim_stage.demography.Demography`` on the same bands) its data-driven death rates
     (``build_population_model``).
     """
-    population_model = build_population_model(focus, extent, age_breakpoints=age_breakpoints, demography=demography)
+    start_year = design.start_year if demography is None else None
+    population_model = build_population_model(
+        focus, extent, age_breakpoints=age_breakpoints, demography=demography, start_year=start_year
+    )
     run_kwargs = {**SOLVER, "t1": design.t1}
     res = simulate(population_model, design.truth, run_kwargs)
     rng = np.random.default_rng(design.seed)

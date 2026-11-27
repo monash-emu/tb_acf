@@ -52,13 +52,13 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 
 | Path | What goes there |
 |---|---|
-| `notebooks/` | Narrated runs, in the order of the method: `01-ActiveLandscape`, `02-HistoricalCohorts`, `03-CohortStage`, `04-SimStage`, then `05-AgeStructure` (structure being added to the population model). They import from the package and define no models. Committed **without outputs**. |
+| `notebooks/` | Narrated runs, in the order of the method: `01-ActiveLandscape`, `02-HistoricalCohorts`, `03-CohortStage`, `04-SimStage`, then `05-AgeStructure` and `06-PassiveDetection` (structure being added to the population model). They import from the package and define no models. Committed **without outputs**. |
 | `src/tb_acf/tb_acf/` | The method, installed in editable mode (`import tb_acf`). The outer `src/tb_acf/` holds its `pyproject.toml`. |
 | `  constants.py` | Structural choices defined once (for example `AGE_BREAKPOINTS`); notebooks and configs may override them locally. |
 | `  parameters.py` | Every parameter, defined once: meaning, units, fixed value or estimated, source. |
 | `  active_course.py` | The active-TB landscape (focus x extent grid), shared by both stages. |
 | `  cohort_stage/` | Stage 1: the cohort data, cohort model, hierarchical likelihood, fit, and the summary passed to the sim stage. |
-| `  sim_stage/` | Stage 2: the population model, demography (UN death rates), settings, the joint model, the demo settings, the end-to-end pipeline. |
+| `  sim_stage/` | Stage 2: the population model, passive detection and treatment (`health_system.py`), demography (UN death rates), settings, the joint model, the demo settings, the end-to-end pipeline. |
 | `  calibration/` | The calibration algorithm: configs, mode and Laplace metric, NUTS. |
 | `  _jax_helpers.py`, `io.py`, `inspect.py`, `plotting.py` | Numerical plumbing and utilities (lighter documentation). |
 | `tests/` | pytest tests, run by `pixi run check`. `test_regression.py` checks the code against reference values recorded before the restructure (`tests/golden/`); `test_summer4_guide.py` keeps the guide honest. |

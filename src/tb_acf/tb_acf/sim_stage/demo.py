@@ -30,39 +30,43 @@ COHORT_STAGE_RESULTS = ROOT / "results" / "cohort_stage" / "sg_1000x2500"
 
 # extent_drift_airway sits near the 15th, 50th and 85th percentiles of a new cohort under
 # the cohort stage (about Normal(0.074, 0.144)); contact rates give prevalence of about 400 per 100k
-# at the end of each window (391, 421 and 435). Prevalence climbs steeply with contact rate
-# here (A: 100 at 40, 1260 at 70), so these sit above the near-extinction region.
+# at the end of each window (382, 402 and 376 on the 6 x 6 grid, with passive detection). Prevalence
+# climbs steeply with contact rate here (A: 256 at 60, 694 at 80), so these sit above the
+# near-extinction region. Before passive detection the contact rates were 50, 40 and 38.
+
+# Every demo setting's window ends at the start of this calendar year, so model time 0 is
+# DEMO_END_YEAR - t1 (1925 for A, 1945 for B, 1915 for C). This places the passive detection
+# scale-up (from 1957) and, with demography, the UN data.
+DEMO_END_YEAR = 2025
+
 DESIGNS = (
     SettingDesign(
-        "A", {"contact_rate": 50.0, "extent_drift_airway": -0.07}, 100.0,
+        "A", {"contact_rate": 67.0, "extent_drift_airway": -0.07}, 100.0,
         (TargetSpec("prevalence_per_100k", (100.0,), 0.15),
          TargetSpec("tb_mortality_per_100k", (96.0, 97.0, 98.0, 99.0, 100.0), 0.20)),
-        seed=1, note="one prevalence survey, five years of vital registration",
+        seed=1, note="one prevalence survey, five years of vital registration", start_year=DEMO_END_YEAR - 100.0,
     ),
     SettingDesign(
-        "B", {"contact_rate": 40.0, "extent_drift_airway": 0.08}, 80.0,
+        "B", {"contact_rate": 54.0, "extent_drift_airway": 0.08}, 80.0,
         (TargetSpec("prevalence_per_100k", (70.0, 80.0), 0.15),
          TargetSpec("tb_mortality_per_100k", (76.0, 77.0, 78.0, 79.0, 80.0), 0.20)),
         seed=2, note="earlier window; two prevalence surveys, five years of vital registration",
+        start_year=DEMO_END_YEAR - 80.0,
     ),
     SettingDesign(
-        "C", {"contact_rate": 38.0, "extent_drift_airway": 0.23}, 110.0,
+        "C", {"contact_rate": 49.0, "extent_drift_airway": 0.23}, 110.0,
         (TargetSpec("prevalence_per_100k", (110.0,), 0.15),
          TargetSpec("far_advanced_share", (110.0,), 0.12)),
         seed=3, note="later window; one survey with CXR grading, no vital registration",
+        start_year=DEMO_END_YEAR - 110.0,
     ),
 )
-
-
-# With demography, every demo setting's window ends at the start of this calendar year, so
-# model time 0 is DEMO_END_YEAR - t1 (1925 for A, 1945 for B, 1915 for C).
-DEMO_END_YEAR = 2025
 
 
 def demo_demography(design: SettingDesign, iso3: str, age_breakpoints) -> Demography:
     """The demography of a demo setting placed in country ``iso3``, its window ending in
     ``DEMO_END_YEAR``."""
-    return Demography.from_un(iso3, DEMO_END_YEAR - design.t1, age_breakpoints)
+    return Demography.from_un(iso3, design.start_year, age_breakpoints)
 
 
 def setup(k: int = 6, age_breakpoints=None, iso3: str | None = None):

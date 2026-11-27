@@ -30,12 +30,21 @@ def run(population_model, params, **kw):
 
 
 def test_matches_notebook_and_conserves_population(population_model):
-    res = run(population_model, {"contact_rate": 45.0, "extent_drift_airway": 0.0})
+    # Passive detection off, which leaves the model of before detection was added
+    res = run(population_model, {"contact_rate": 45.0, "extent_drift_airway": 0.0, "detect_rate_current": 0.0})
     pop = np.asarray(res["population"].values)
     np.testing.assert_allclose(pop, 10100.0, rtol=1e-9)  # births replace all deaths
     # Same structure as the population model of notebook 01 at bd2f213, cells 17-19 (257.87 measured there under the
     # upwind scheme; 439.63 after the Scharfetter-Gummel change on extent; 458.90 with it on focus too)
     assert float(res["prevalence_per_100k"].values[-1]) == pytest.approx(458.90, rel=1e-3)
+    assert float(np.abs(np.asarray(res["on_treatment"].values)).max()) == 0.0
+
+
+def test_conserves_population_with_detection(population_model):
+    # Births replace untreated TB deaths and TB deaths on treatment too
+    res = run(population_model, {"contact_rate": 45.0, "extent_drift_airway": 0.0}, t1=130.0)
+    np.testing.assert_allclose(np.asarray(res["population"].values), 10100.0, rtol=1e-9)
+    assert float(res["notifications"].values[-1]) > 0.0
 
 
 def test_flow_edges(population_model):

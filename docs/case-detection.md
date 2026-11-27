@@ -1,12 +1,15 @@
 # Case detection on the active-TB landscape
 
-**Status:** agreed design, not yet implemented. It covers the detection part of tasks A6 (passive
-case detection) and B4 (how screening tools see the grid) in `TASKS.md`.
+**Status:** passive detection and treatment implemented in
+`src/tb_acf/tb_acf/sim_stage/health_system.py` (section 4); ACF agreed in outline (section 5), not
+yet implemented. It covers tasks A6 (passive case detection) and B4 (how screening tools see the
+grid) in `TASKS.md`.
 
 This note describes how people leave the active-TB landscape (`docs/active-tb-landscape.md`) by
 being diagnosed, either through passive case detection (people presenting for care) or through
-active case-finding (ACF, screening). Both processes use one functional form. This note records
-that form, the reasons for it and what is still open.
+active case-finding (ACF, screening). Both processes share one structure: a time-varying rate times
+separate effects of extent and focus. This note records that structure, the form chosen for each
+axis and process, the reasons for them, and what is still open.
 
 ---
 
@@ -18,9 +21,10 @@ In scope:
   for ACF;
 - how that rate changes over time.
 
+Also described: where detected people go (treatment, section 4.1), as first implemented.
+
 Out of scope here (section 9):
 
-- where detected people go (treatment, its outcomes, relapse);
 - how grid cells map to observable categories (smear, culture or Xpert, CXR, symptoms);
 - costs, false positives and the people screened who do not have TB.
 
@@ -35,7 +39,7 @@ $$\lambda_p(x, y, t) = r_p(t)\; s_p\; g_p(x)\; h_p(y).$$
 | Symbol | Meaning | Units |
 |---|---|---|
 | $r_p(t)$ | How intensively the process operates at time $t$ | per year |
-| $s_p \in [0, 1]$ | Maximum sensitivity: the probability of detection, per contact with the process, at far-advanced airway disease $(x, y) = (1, 1)$ | probability |
+| $s_p \in [0, 1]$ | Maximum sensitivity: the probability of detection, per contact with the process, at far-advanced airway disease $(x, y) = (1, 1)$. Only where $r_p$ is fixed by a programme (ACF); for passive detection it is absorbed into $r_p$ | probability |
 | $g_p(x)$ | Effect of extent, with $g_p(1) = 1$ | none |
 | $h_p(y)$ | Effect of focus, with $h_p(1) = 1$ | none |
 
@@ -63,54 +67,83 @@ What it cannot express is an effect of focus that changes with extent (for examp
 extrapulmonary disease only when it is far advanced). There is no case yet where this matters
 enough to justify the extra parameters.
 
-## 3. One shape family for both axes
+## 3. The form along each axis
 
-Both factors use the same two-parameter family on $[0, 1]$:
+Extent and focus have no natural scale: the dynamics define them (constant diffusion and drift on
+extent; uniform entry on focus, landscape note section 8), so there is no reason in advance for
+detection to be linear in either. Each axis gets the simplest form its clinical meaning allows,
+with a parameter only where the shape matters for the results and data could inform it. The two
+axes have different reasons, so they have different forms; there is no shared family.
 
-$$\varphi(z;\, a, k) = a + (1 - a)\, z^k, \qquad a \in [0, 1],\; k > 0,$$
+**Extent: $g(x) = x^k$.**
 
-so $\varphi(1) = 1$, $a$ is the value at the low end of the axis (the floor), and $k$ is the
-curvature: $k > 1$ keeps the rate low until $z$ is large, $k < 1$ brings it up quickly from the
-low end. Then
+- *No floor* ($g(0) = 0$), conceptually fixed and not a parameter. At minimal pathology there is
+  nothing to find, by any method; the incidental finds (a CXR taken for another reason, contacts)
+  are few, are closer to ACF, and could not be told apart from the curvature.
+- *Curvature $k$*, a parameter for each process. It sets how much undetected disease builds up at
+  low extent: the subclinical share of prevalent TB, and the pool ACF works on. It is the main
+  difference between passive detection and ACF (section 6).
 
-$$g_p(x) = \varphi(x;\, a_{x,p}, k_{x,p}), \qquad h_p(y) = \varphi(y;\, a_{y,p}, k_{y,p}).$$
+**Focus: $h(y) = a + (1 - a)\,y$.**
 
-**The axes differ only in which parameters are fixed, not in their functional form.** For now:
-
-| | Floor $a$ | Curvature $k$ | Reason |
-|---|---|---|---|
-| Extent, $g$ | $a_x = 0$ for every process | free ($k_p$) | At minimal pathology there is nothing to find, by any method. How quickly detection rises with extent is the main difference between passive detection and ACF (section 6). |
-| Focus, $h$ | free ($a_p$) | $k_y = 1$ for every process | Severe extrapulmonary disease ($y = 0$) is found by some processes (clinical diagnosis) and not others (sputum-based screening), so the floor matters. There is no evidence yet about curvature along focus. |
-
-So in practice $g_p(x) = x^{k_p}$ and $h_p(y) = a_p + (1 - a_p)\,y$. Either fixed parameter can be
-freed later without changing the form.
+- *Floor $a$*, a parameter for each process: detection of extrapulmonary disease ($y = 0$)
+  relative to airway disease ($y = 1$) at the same extent. Severe extrapulmonary disease is found
+  by clinical diagnosis but rarely by sputum-based screening, so this is where processes differ.
+- *Linear*, conceptually fixed: no data we expect to have could inform a curvature along focus.
 
 ## 4. Passive case detection
 
-$$\lambda_\text{passive}(x, y, t) = r_\text{passive}(t)\; x^{k_\text{passive}}.$$
+$$\lambda_\text{passive}(x, y, t) = r_\text{passive}(t)\; x^{k_\text{passive}}\; \big(a_\text{passive} + (1 - a_\text{passive})\,y\big),$$
 
-- **Focus has no effect ($a_\text{passive} = 1$).** Presenting for care is driven by how much
+with $k_\text{passive}$ (written $k$ below) = `detect_extent_power`, $a_\text{passive}$ ($a$) =
+`detect_focus_floor` and $r_\text{passive}(t)$ scaled up to
+`detect_rate_current` (`tb_acf.parameters` has the values, all placeholders for now).
+
+- **Focus has no effect for now ($a = 1$).** It is coded as a parameter because a fit to
+  notifications by type (bacteriologically confirmed, clinically diagnosed pulmonary,
+  extrapulmonary) will probably need it. Presenting for care is driven by how much
   disease a person has (symptoms, severity), not by where it is. Severe extrapulmonary disease
   ($x = 1$, $y = 0$) is diagnosed clinically. In practice laboratory tests that work better on
   sputum are part of passive diagnosis, so the true $h_\text{passive}$ probably rises somewhat with
   focus. Keeping it flat for now keeps passive detection clearly separate from ACF, which depends
   strongly on test results and so on focus.
-- **Detection rises slowly with extent at first ($k_\text{passive}$, prior centred above 1).**
+- **Detection rises slowly with extent at first ($k$, expected above 1 in almost every
+  setting; a prior, not a constraint).**
   Care-seeking is closer to a symptom threshold than to a straight line: with $k = 1$, a person at
   $x = 0.1$ would be detected at 10% of the far-advanced rate, which is probably too high for
   subclinical disease. This is the continuous version of tb_macroeconomics' rule that only clinical
   disease is detected passively.
-- **$s_\text{passive}$ is absorbed into $r_\text{passive}(t)$**, since only the product can be
-  estimated. So $r_\text{passive}(t)$ is the detection rate for far-advanced disease, *not* the
-  average rate over everyone with TB. The case detection rate (CDR) becomes a model output that
+- **No sensitivity parameter.** It and the rate could only be estimated as a product, so
+  $r_\text{passive}(t)$ is the *effective* rate at which the most severe disease (far-advanced,
+  and at the airway end once $a < 1$) is detected by the health system: presentation and
+  diagnosis together, not the rate of presenting for care. It is *not* the average rate over
+  everyone with TB. The case detection rate (CDR) becomes a model output that
   depends on where people are on the grid. Priors carried over from tb_macroeconomics need
   reinterpreting with this in mind.
-- **Time profile.** $r_\text{passive}(t)$ follows a historically informed scale-up, as in
-  tb_macroeconomics (`tb_macro.health_system.add_detection`): zero before programmatic TB
-  control, then a cosine-smoothed curve through anchor years to a current rate
-  (`detect_rate_current`), with each earlier anchor a multiple of the next one, plus any
-  temporary falls (COVID-19). The anchor years and events are specific to each setting and are
-  still to be chosen.
+- **Time profile.** $r_\text{passive}(t)$ follows tb_macroeconomics' historical scale-up
+  (`tb_macro.health_system.add_detection`, Vietnam's anchor years): zero until 1957, then a
+  half-cosine curve through 1986 (`rel_detect_1986` times the 2007 rate) and 2007
+  (`rel_detect_2007` times the current rate) to `detect_rate_current` in 2014, constant after.
+  tb_macroeconomics' COVID-19 fall is left out. Model time is placed in calendar time by the
+  setting's `start_year` (or its demography); the demo settings all end in 2025. All settings
+  share these anchor years and values for now; distinguishing settings comes later.
+
+### 4.1 Treatment
+
+As in tb_macroeconomics (`add_treatment_flows`): detected people move to `treatment`, which ends
+after `rx_duration` (6 months) in one of three outcomes, each proportion divided by the duration
+to give competing rates:
+
+- *success* (`treatment_success_rate`) to `recovered`;
+- *death* on treatment: `prop_unsuccessful_death` of the unsuccessful share, less the background
+  deaths expected during the course ($1 - e^{-\delta\mu}$, which leave through background death);
+- *relapse*, the rest of the unsuccessful share, back to the minimal-extent column of the active
+  grid, spread evenly over the focus rows like new disease (tb_macroeconomics sent it to
+  subclinical, low-infectious TB).
+
+Treatment success and the deaths' share are constant placeholders (Vietnam, WHO outcomes
+2018-2021), where tb_macroeconomics used yearly data. Deaths on treatment count as TB deaths in
+the `tb_deaths` and `tb_mortality_per_100k` outputs, and births replace them.
 
 ## 5. Active case-finding
 
@@ -174,22 +207,24 @@ $$\frac{\lambda_\text{ACF}}{\lambda_\text{passive}} \propto x^{\,k_\text{ACF} - 
 
 ## 8. Discretisation
 
-On the grid, each cell's rate should be the average of the shape over the cell rather than its
-value at the cell centre. For a power $z^k$ on a cell $[z_\text{lo}, z_\text{hi}]$ of width $1/n$:
+On the grid, each extent column's rate is the average of $x^k$ over the column rather than its
+value at the column centre. On a column $[x_\text{lo}, x_\text{hi}]$ of width $1/n$:
 
-$$\overline{\varphi} = a + (1 - a)\,\frac{n}{k + 1}\,\big(z_\text{hi}^{\,k+1} - z_\text{lo}^{\,k+1}\big).$$
+$$\overline{g} = \frac{n}{k + 1}\,\big(x_\text{hi}^{\,k+1} - x_\text{lo}^{\,k+1}\big)$$
 
-- For $k = 1$ (and for any linear shape, including focus and the infectiousness weight $x\,y$)
-  this equals the value at the centre, so nothing changes.
-- For $k < 1$, $z^k$ is steep near 0, so the centre value converges slowly as the grid is
-  refined; the cell average integrates the continuous removal term exactly over the cell.
-  The same applies to any other rate defined as a function of position.
+(`extent_detection_weights`). Focus is linear, so its value at the row centre is also its average.
+
+- For $k = 1$ (and for any linear shape, including the infectiousness weight $x\,y$) the average
+  equals the value at the centre.
+- Otherwise the cell average integrates the continuous removal term exactly over the cell, so it
+  converges faster as the grid is refined; this matters most for $k < 1$, where $x^k$ is steep
+  near 0. The same applies to any other rate defined as a function of position.
 
 ## 9. Open questions and next steps
 
-1. **Treatment pathway** (task A6): where detected people go (treatment success, failure, death on
-   treatment, relapse), the loss of people between diagnosis and treatment, and notifications as
-   an output. Both detection processes feed it.
+1. **Treatment pathway** (task A6): first version in section 4.1. Open: outcomes that change over
+   time (tb_macroeconomics used yearly WHO data), the loss of people between diagnosis and
+   treatment, and where relapse enters the grid. Both detection processes feed it.
 2. **Mapping to observables** (task B1): needed to use prevalence surveys and ACF yields as targets
    for the shape parameters.
 3. **Passive detection and focus.** A change of diagnostic over time (smear to Xpert) could appear
@@ -197,7 +232,8 @@ $$\overline{\varphi} = a + (1 - a)\,\frac{n}{k + 1}\,\big(z_\text{hi}^{\,k+1} - 
    fixed over time.
 4. **Screening rounds and repeated non-participation**, if continuous ACF at a constant hazard is
    not adequate.
-5. **Time profile of passive detection in each setting**: anchor years and events.
+5. **Time profile of passive detection in each setting**: all settings use tb_macroeconomics'
+   anchor years (Vietnam) and the same parameter values for now.
 
 ## 10. Decisions at a glance
 
@@ -205,9 +241,12 @@ $$\overline{\varphi} = a + (1 - a)\,\frac{n}{k + 1}\,\big(z_\text{hi}^{\,k+1} - 
 |---|---|---|
 | Every detection process has hazard $r(t)\,s\,g(x)\,h(y)$ | One form and one implementation for passive and active; separate shapes for each process | Different forms for passive and ACF; a value for each cell |
 | Extent and focus act independently (a product) | Few parameters; each factor has a clinical meaning; matches infectiousness | A full function of $(x, y)$ |
-| Same family $a + (1 - a)z^k$ on both axes | One form; the axes differ only in which parameters are fixed | Different functional forms for extent and focus |
-| Extent: floor 0, curvature free | Nothing to find at minimal pathology; curvature is the early-detection advantage | Linear in extent for every process (no early-detection advantage for ACF) |
-| Focus: linear, floor free (1 for passive, 0 for ACF to start) | Extrapulmonary disease is found clinically but rarely by screening | Curvature along focus without evidence for it |
+| Extent: $x^k$, no floor (not a parameter), curvature free | Nothing to find at minimal pathology; curvature is the early-detection advantage | Linear in extent for every process (no early-detection advantage for ACF); a floor parameter |
+| Focus: $a + (1 - a)y$, linear (not a parameter), floor free (1 for passive, 0 for ACF to start) | Extrapulmonary disease is found clinically but rarely by screening | Curvature along focus without evidence for it |
+| Different forms on the two axes | Each axis has its own clinical reasons; a shared family would never be used in general | One family $a + (1 - a)z^k$ on both axes |
+| No sensitivity parameter for passive detection | Only its product with the rate is estimable; the rate becomes the effective detection rate of the most severe disease | A separate presentation rate and sensitivity |
+| Passive scale-up from tb_macroeconomics, without the COVID-19 fall | Historically informed; one shape for all settings for now | Constant rate |
+| Treatment outcomes as in tb_macroeconomics, relapse to minimal extent | Same structure as the earlier model | Relapse to a particular focus row |
 | Passive detection independent of focus | Presenting for care follows severity; keeps passive separate from test-driven ACF | Weighting passive detection by sputum yield |
 | ACF intensity as 1 / time to screen the population once | Programme input, which leaves the sensitivity estimable | Estimating rate and sensitivity together |
 | $k_\text{passive} > 1$, $k_\text{ACF} < 1$ as priors | The difference is the main driver of ACF's value, so data should decide it | Fixing them, or constraining their order |

@@ -6,6 +6,9 @@ meant to run fairly quickly and show the pipeline and the multi-setting method. 
 meant to be publication ready. Every number here was measured on the Mac mini (4 chains,
 one CPU device each) and is written after the run that produced it.
 
+> **Numbers below predate passive detection.** Passive case detection and treatment (`docs/case-detection.md`) were added after the narrated numbers here were measured, and the synthetic truths' contact rates were raised (to 67, 54 and 49) to keep prevalence near 400 per 100k. The code runs; the quoted numbers need re-measuring.
+
+
 An illustrated overview of the workflow, the changes and the results is in
 [`multisetting-overview.html`](multisetting-overview.html). The demo itself, run step by step with the
 `dev` configuration, is [`notebooks/04-SimStage.ipynb`](../notebooks/04-SimStage.ipynb).
