@@ -15,7 +15,7 @@ import numpy as np
 from summer4.epi.calibration import workflow as wf
 
 from tb_acf.calibration.configs import CHAINS, Config
-from tb_acf.calibration.mode import fd_laplace_metric, laplace_summary, newton_modes
+from tb_acf.calibration.mode import laplace_summary, newton_modes
 from tb_acf.calibration.nuts import CHAIN_METHOD, mcmc_stats
 from tb_acf.io import log, save_idata
 from tb_acf.sim_stage.demo import ROOT, recovery_tables, setup
@@ -77,9 +77,10 @@ def run_joint_calibration(cfg: Config, out: Path, *, seed: int = 0, init: str | 
         converged, iterations = int(np.asarray(run.converged).sum()), None
         best = run.candidates.best(1)
         phase("optimize")
-        laplace = (fd_laplace_metric(post, run.candidates) if cfg.laplace == "fd"
-              else wf.laplace_metric(hessian_twin(cohort_stage_summary, settings), run.candidates))
-    best.save(out / "mode.npz")  # for --init on a later run (load() needs the .npz in the name)
+        laplace = (wf.laplace_metric(post, run.candidates, hessian="fd") if cfg.laplace == "fd"
+                   else wf.laplace_metric(hessian_twin(cohort_stage_summary, settings), run.candidates,
+                                          hessian="exact"))
+    best.save(out / "mode.npz")  # for --init on a later run
     phase("laplace")
 
     nuts_setting = wf.NutsSetting(cfg.name, cfg.nuts, laplace=True, num_warmup=cfg.num_warmup)

@@ -76,17 +76,6 @@ def laplace_from_hessian(fd: FlatDensity, x, hessian):
                             eigenvalues=vals, clipped=clipped)
 
 
-def fd_laplace_metric(post, cand):
-    """``wf.laplace_metric`` at the best candidate, with a finite-difference Hessian.
-
-    Uses the posterior's own reverse-mode gradient, so no second adjoint, no
-    forward-over-reverse compile, and no DirectAdjoint twin.
-    """
-    fd = FlatDensity(post, cand)
-    x = fd.row(cand.best(1), 0)
-    return laplace_from_hessian(fd, x, fd.hessian(x))
-
-
 def newton_modes(post, cand, *, max_iter=30, tol=1e-4):
     """Damped Newton ascent from each candidate, with finite-difference Hessians.
 
@@ -133,12 +122,8 @@ def newton_modes(post, cand, *, max_iter=30, tol=1e-4):
     return ends, laplace, starts
 
 
-def pipeline_to_mode(post, hess_post, m_design=256, n_starts=16, max_steps=1000, seed=0):
-    """lhs -> evaluate -> optimize -> laplace_metric, with diagnostics.
-
-    ``hess_post`` is the same posterior through a solver adjoint that supports
-    second derivatives (the Laplace step's jax.hessian); ``post`` does the rest.
-    """
+def pipeline_to_mode(post, m_design=256, n_starts=16, max_steps=1000, seed=0):
+    """lhs -> evaluate -> optimize -> laplace_metric (finite-difference Hessian), with diagnostics."""
     t0 = time.time()
     design = wf.evaluate(post, wf.lhs(post, m_design, seed=seed))
     ok = np.asarray(design.ok)
@@ -146,7 +131,7 @@ def pipeline_to_mode(post, hess_post, m_design=256, n_starts=16, max_steps=1000,
     gfin = np.all(np.stack([np.all(np.isfinite(np.asarray(v)).reshape(m_design, -1), axis=1) for v in grads.values()]), axis=0)
     run = wf.optimize(post, design.best(n_starts), max_steps=max_steps, seed=seed)
     ends = run.candidates.to_frame()
-    laplace = wf.laplace_metric(hess_post, run.candidates)
+    laplace = wf.laplace_metric(post, run.candidates, hessian="fd")
     best = {k: float(np.asarray(v)) for k, v in run.best_params.items()}
     ld = ends["log_density"].to_numpy(float)
     summary = {

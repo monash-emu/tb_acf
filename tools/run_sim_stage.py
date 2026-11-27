@@ -13,7 +13,7 @@ fast iteration, "report" for reported results); see docs/multisetting-demo.md se
 Each stage writes to results/sim_stage/<stage>/ (JSON summaries, CSV tables, NetCDF3
 posteriors). The cohort-stage posterior is read from results/cohort_stage/sg_1000x2500.
 
-Chains: 4, one CPU device each (parallel chains through CachedPmap); no stage runs more.
+Chains: 4, one CPU device each (chain_method="parallel"); no stage runs more.
 """
 
 from __future__ import annotations
@@ -33,14 +33,13 @@ import numpy as np
 import pandas as pd
 from summer4.epi.calibration import workflow as wf
 
-from tb_acf._jax_helpers import hessian_solver
 from tb_acf.calibration.configs import CHAINS, CONFIGS, MAX_WARMUP, parse_overrides
 from tb_acf.calibration.mode import pipeline_to_mode
 from tb_acf.calibration.nuts import CHAIN_METHOD, mcmc_stats, sample_with_laplace
 from tb_acf.io import log, save_idata
 from tb_acf.sim_stage.calibrate import run_joint_calibration
 from tb_acf.sim_stage.demo import setup, truth_sites
-from tb_acf.sim_stage.joint import hessian_twin, joint_posterior
+from tb_acf.sim_stage.joint import joint_posterior
 from tb_acf.sim_stage.posterior_runs import posterior_runs
 from tb_acf.sim_stage.settings import setting_model
 
@@ -58,8 +57,7 @@ def stage_geometry(args):
     result = {"cohort_stage": cohort_stage_summary.__dict__, "settings": {}}
     for n, setting in settings.items():
         bayesian_model = setting_model(setting, cohort_stage_summary.new_setting_prior())
-        bayesian_model_hessian = setting_model(setting, cohort_stage_summary.new_setting_prior(), solver=hessian_solver())
-        summ, run, laplace, ends = pipeline_to_mode(bayesian_model, bayesian_model_hessian)
+        summ, run, laplace, ends = pipeline_to_mode(bayesian_model)
         summ["truth"] = setting.design.truth
         summ["gradient_ms"] = wf.time_gradient(bayesian_model, run.candidates) * 1e3
         result["settings"][n] = summ
@@ -67,13 +65,13 @@ def stage_geometry(args):
         log(f"[{n}] {json.dumps({k: summ[k] for k in ('design_ok_frac', 'design_finite_grad_frac', 'converged', 'starts_within_0.1_of_best', 'map', 'truth', 'gradient_ms')})}")
         log(f"     laplace: cond {summ['laplace']['condition_number']:.0f}, clipped {summ['laplace']['clipped']}, corr {summ['laplace']['strong_correlations']}")
     post, _ = joint_posterior(cohort_stage_summary, settings)
-    summ, run, laplace, ends = pipeline_to_mode(post, hessian_twin(cohort_stage_summary, settings), n_starts=8, max_steps=1500)
+    summ, run, laplace, ends = pipeline_to_mode(post, n_starts=8, max_steps=1500)
     summ["gradient_ms"] = wf.time_gradient(post, run.candidates) * 1e3
     summ["truth_sites"] = truth_sites(cohort_stage_summary, settings)
     summ["log_density_at_truth"] = float(post.log_density(post.unconstrain(truth_sites(cohort_stage_summary, settings))))
     result["joint"] = summ
     ends.to_csv(out / "optimise_ends_joint.csv", index=False)
-    run.candidates.save(out / "joint_mode_candidates.npz")  # load() needs the .npz in the name
+    run.candidates.save(out / "joint_mode_candidates.npz")
     log(f"[joint] rows in optimiser end table: {len(ends)}")
     log(ends.round(3).to_string(index=False))
     log(f"[joint] {json.dumps({k: summ[k] for k in ('design_ok_frac', 'design_finite_grad_frac', 'converged', 'starts_within_0.1_of_best', 'end_log_density_range', 'gradient_ms', 'log_density_at_truth')})}")
@@ -89,8 +87,7 @@ def stage_recovery(args):
         out.mkdir(parents=True, exist_ok=True)
         setting = settings[n]
         bayesian_model = setting_model(setting, cohort_stage_summary.new_setting_prior())
-        bayesian_model_hessian = setting_model(setting, cohort_stage_summary.new_setting_prior(), solver=hessian_solver())
-        mode, run, laplace, _ = pipeline_to_mode(bayesian_model, bayesian_model_hessian)
+        mode, run, laplace, _ = pipeline_to_mode(bayesian_model)
         stop = wf.StopRule(rhat=1.05, ess=200, max_samples=3000)
         warm, mcmc_run, t_w, t_s = sample_with_laplace(bayesian_model, run, laplace, num_warmup=200, chunk=250, stop=stop)
         stats, summ = mcmc_stats(mcmc_run, warm, t_w, t_s)
@@ -128,12 +125,11 @@ def stage_tune(args):
     post, _ = joint_posterior(cohort_stage_summary, settings)
     init = wf.Candidates.load(OUT / "geometry" / "joint_mode_candidates.npz")
     t0 = time.time()
-    # tune_nuts(laplace=True) would take the Hessian through the sampling posterior's
-    # reverse-only adjoint, so build NutsTuning with a metric from the Hessian twin and run
-    # tune_nuts's two stages explicitly (the same calls tune_nuts makes).
-    metric = wf.laplace_metric(hessian_twin(cohort_stage_summary, settings), init)
+    # tune_nuts's two stages, run explicitly to screen only the Laplace-started metrics (below).
+    # NutsTuning takes the metric itself (laplace_metric, hessian="auto": finite differences
+    # through this adjoint).
     on_pilot = lambda row: log("pilot:", {k: row[k] for k in row if k in ("label", "usable", "why", "warmup_passed", "num_warmup", "rhat_max", "ess_min", "divergences", "mean_num_steps", "cost_grads", "cost_seconds")})
-    tuning = wf.NutsTuning(post, init, laplace=True, metric=metric, num_chains=CHAINS, pilot_samples=200,
+    tuning = wf.NutsTuning(post, init, laplace=True, num_chains=CHAINS, pilot_samples=200,
                            chain_method=CHAIN_METHOD, on_pilot=on_pilot)
     # Only the Laplace-started metrics: the joint posterior's condition number is about 1e4 with
     # contact/offset correlations near -0.93, so the plain diag and dense starts (identity
@@ -158,7 +154,7 @@ def stage_fit(args):
     init = wf.Candidates.load(OUT / "geometry" / "joint_mode_candidates.npz")
     rec = json.loads((OUT / "tune" / "recommended.json").read_text())
     nuts_setting = wf.NutsSetting(rec["label"], rec["kwargs"], laplace=rec["laplace"], num_warmup=rec["num_warmup"])
-    laplace = wf.laplace_metric(hessian_twin(cohort_stage_summary, settings), init) if rec["laplace"] else None
+    laplace = wf.laplace_metric(post, init, hessian="fd") if rec["laplace"] else None
     make = nuts_setting.make_mcmc(post.numpyro_model(), num_samples=args.chunk, num_chains=CHAINS,
                              chain_method=CHAIN_METHOD, metric=laplace)
     t0 = time.time()

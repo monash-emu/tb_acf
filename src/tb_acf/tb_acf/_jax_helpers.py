@@ -55,35 +55,11 @@ def hessian_solver():
 
     The default adjoint (RecursiveCheckpointAdjoint) is reverse-mode only, so jax.hessian
     (forward over reverse, as in summer4's laplace_metric) fails through it. DirectAdjoint
-    supports both modes at a higher cost, so use it for the Laplace step only.
+    supports both modes at a higher cost. summer4's ``laplace_metric(hessian="fd")`` (or
+    ``"auto"``) works through the default adjoint, so this is only for an exact cross-check.
     """
     import diffrax
     from summer4.solvers import Diffrax
 
     return Diffrax(diffrax.Tsit5(), stepsize_controller=diffrax.PIDController(rtol=1e-6, atol=1e-9),
                    adjoint=diffrax.DirectAdjoint())
-
-
-class CachedPmap:
-    """numpyro ``chain_method``: parallel chains (``jax.pmap``) without a recompile per run.
-
-    numpyro's ``chain_method="parallel"`` calls ``pmap(partial(...))`` on a new partial at every
-    ``MCMC.run``, so each ``sample_until`` chunk re-traces and recompiles the whole sampler
-    (measured: about 27 s per call on the 6 x 6 model, whether it draws 2 draws or 50). This
-    keeps one pmapped function per MCMC object and per everything numpyro reads while
-    tracing (collected fields, collection window, warm-up length), so later chunks reuse the
-    compiled program. A change of input structure (first run vs a warmed-up state) still
-    retraces, through pmap's own cache.
-    """
-
-    def __init__(self):
-        self._fns = {}
-
-    def __call__(self, fn):
-        mcmc = fn.func.__self__
-        key = (id(mcmc), fn.keywords["collect_fields"], fn.keywords["remove_sites"],
-               tuple(sorted(mcmc._collection_params.items())), mcmc.num_warmup, mcmc.num_samples,
-               mcmc.thinning)
-        if key not in self._fns:
-            self._fns[key] = jax.pmap(fn)
-        return self._fns[key]

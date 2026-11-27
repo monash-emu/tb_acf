@@ -1,6 +1,6 @@
 # summer4 guide for this project
 
-This is a working reference for **summer4 0.3.0a3**, the version pinned in `pixi.toml`.
+This is a working reference for **summer4 0.3.0a6**, the version pinned in `pixi.toml`.
 It is written for people and coding agents who have not used summer4 before and have no
 copy of its repository: only what `pixi install` puts in `.pixi/`.
 
@@ -256,11 +256,13 @@ faster = compiled.run({**params, "recovery_time": 5.0}, t0=0.0, t1=365.0, dt=1.0
 
 ## 7. Results
 
-`result.keys()` lists what a default run saved: `"compartments"`, every **flow** by name,
-every **force of infection** by name, and every **parameter** by name, in one namespace.
+`result.keys()` lists what a default run saved: `"compartments"`, every **flow** by name
+and every **force of infection** by name, in one namespace. Parameters are not saved (since
+0.3.0a6); read them from the `params` you passed.
 
 ```python
-assert {"compartments", "infection", "recovery", "foi", "contact_rate"} <= set(result.keys())
+assert {"compartments", "infection", "recovery", "foi"} <= set(result.keys())
+assert "contact_rate" not in result.keys()
 
 comps = result["compartments"]
 assert comps.dims == ("time", "compartment")

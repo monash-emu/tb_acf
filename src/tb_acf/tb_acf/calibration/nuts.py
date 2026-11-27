@@ -7,11 +7,12 @@ import time
 import numpy as np
 from summer4.epi.calibration import workflow as wf
 
-from tb_acf._jax_helpers import CachedPmap
 from tb_acf.calibration.configs import CHAINS, MAX_WARMUP
 
 
-CHAIN_METHOD = CachedPmap()
+# A string, not a callable: summer4's sample_until keeps the pmapped sampler compiled between
+# chunks only for chain_method="parallel" or "vectorized" (0.3.0a6).
+CHAIN_METHOD = "parallel"
 
 
 def sample_with_laplace(post, run, laplace, *, num_warmup, chunk, stop, seed=0):
