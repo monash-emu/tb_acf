@@ -698,8 +698,12 @@ Helpers:
 - $D_x = 0.13$ is fixed at the best value from a profile-likelihood check (unchanged by the new
   cohort start). Freeing it is possible, but costs about ten times more per likelihood
   evaluation, because the gradient then has to go through the ODE solves.
-- $v_\text{low}$, $D_y$ and $c$ are fixed at illustrative values until the smear-negative cohorts
-  and prevalence-survey data are added.
+- $v_\text{low} = -2.25$ is fixed at the best value from a profile-likelihood check against the
+  smear-positive and smear-negative cohorts together (values in `tb_acf.parameters`). It is what
+  lets the closed cohorts die more slowly than the open ones under one natural history; at the
+  earlier illustrative $-0.15$ the joint fit could not separate them.
+- $D_y$ and $c$ are fixed at illustrative values; they barely change the open/closed gap, so the
+  cohorts say little about them.
 
 ## 14. Decisions at a glance
 

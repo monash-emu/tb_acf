@@ -3,8 +3,10 @@
 ``tests/golden/reference_values.json`` was first written from commit bd2f213 (the last commit
 before the code was reorganised into the cohort stage and the sim stage), to show that the
 restructure changed no results. It has since been re-recorded from the current code by
-``tests/golden/make_reference_values.py`` after a deliberate model change: focus moves switched
-from upwind to Scharfetter-Gummel rates. Refactoring must leave the values unchanged. If a
+``tests/golden/make_reference_values.py`` after deliberate model changes: focus moves switched
+from upwind to Scharfetter-Gummel rates, and ``extent_drift_extrapul`` was set to -2.25 from a
+profile against the smear-positive and smear-negative cohorts (it was an illustrative -0.15). The
+cohort-stage values here still use the smear-positive cohorts only. Refactoring must leave the values unchanged. If a
 deliberate model change moves them, re-run that script and say so in the commit message.
 
 Names: some names changed after bd2f213 (``RENAMES``), so reference names are translated, and
@@ -86,9 +88,9 @@ def test_cohort_data(cohort):
 
 def test_cohort_curves_and_start(cohort):
     ref = REF["cohort_stage"]
-    close(cohort.grid_log_curves(), ref["grid_log_curves"])
+    close(cohort.grid_log_curves()[:, 0, :], ref["grid_log_curves"])  # every cohort smear-positive here
     close(cohort.curve(0.08), ref["cohort_curve_0.08"])
-    close(cohort.model.smear_positive_start(cohort.model.params(0.08)), ref["open_start_0.08"])
+    close(cohort.model.start(cohort.model.params(0.08), "positive"), ref["open_start_0.08"])
 
 
 def test_cohort_loglik_and_gradient(cohort):

@@ -78,7 +78,11 @@ PARAMETERS: dict[str, ParameterInfo] = {
     # --- Active-TB landscape (both stages; docs/active-tb-landscape.md) -------------------------
     "extent_drift_extrapul": ParameterInfo(
         r"$v_\text{low}$", "drift towards greater extent at the extrapulmonary end of the focus axis (y = 0)",
-        "per year", -0.15, "illustrative; the smear-positive cohorts say little about it",
+        "per year", -2.25,
+        "profile likelihood against the smear-positive and smear-negative cohorts together "
+        "(hierarchical log-likelihood -147.9 at -2.25, against -319.7 at -0.15, -183.5 at -1.0, "
+        "-148.6 at -2.0, -149.2 at -2.5 and -154.9 at -3.0); it sets how much more slowly "
+        "smear-negative cohorts die than smear-positive ones",
     ),
     "extent_drift_airway": ParameterInfo(
         r"$v_\text{high}$", "drift towards greater extent at the airway end of the focus axis (y = 1); "

@@ -73,12 +73,14 @@ def plot_cohort_fits(
     typical_curves: np.ndarray,
     new_curves: np.ndarray,
     interval: float = 0.95,
+    label: str = "smear-positive",
 ) -> go.Figure:
     """Observed cohorts against posterior cumulative-death curves, pooled vs hierarchical.
 
     Each ``*_curves`` array is (posterior draws x times), on the time points ``times``.
     ``cohort_obs`` needs columns cohort_id, time_years and perc_death; ``cohorts`` is
     indexed by cohort id with columns author and cohort_size (used for hover labels).
+    ``label`` names the cohorts in the title (for example their smear status).
     """
     pct = f"{interval:.0%}"
     fig = make_subplots(
@@ -123,7 +125,7 @@ def plot_cohort_fits(
 
     n_cohorts = cohort_obs["cohort_id"].nunique()
     fig.update_layout(
-        title=f"Cumulative proportion dead: {n_cohorts} smear-positive cohorts",
+        title=f"Cumulative proportion dead: {n_cohorts} {label} cohorts",
         yaxis=dict(range=[0, 1], title="Cumulative proportion dead"),
         hovermode="closest",
         template="plotly_white",

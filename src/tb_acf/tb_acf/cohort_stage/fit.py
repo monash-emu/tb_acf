@@ -129,10 +129,10 @@ def save_fit(idata, likelihood: CohortLikelihood, out: Path, *, mcmc_settings: d
     # so compute them once and do the rest in numpy.
     from scipy.special import logsumexp, softmax
 
-    log_curves = np.asarray(likelihood.grid_log_curves())  # candidate x year
+    log_curves = np.asarray(likelihood.grid_log_curves())  # candidate x cohort x year
     grid = np.asarray(likelihood.airway_drift_grid)
     log_obs, mask = likelihood.data.log_observed, likelihood.data.observed_mask
-    resid = log_curves[:, None, :] - log_obs[None]  # candidate x cohort x year
+    resid = log_curves - log_obs[None]  # candidate x cohort x year
     sq = np.where(mask[None], resid**2, 0.0).sum(-1)  # candidate x cohort
     n_obs = mask.sum(-1)
 
@@ -159,6 +159,7 @@ def save_fit(idata, likelihood: CohortLikelihood, out: Path, *, mcmc_settings: d
     cohort_fit = pd.DataFrame(
         {
             "author": cohorts.loc[ids, "author"].values,
+            "smear_status": likelihood.data.smear_status,
             "cohort_size": cohorts.loc[ids, "cohort_size"].values,
             "n_obs": n_obs,
             "own_airway_drift_mean": own_mean,
@@ -184,6 +185,7 @@ def save_fit(idata, likelihood: CohortLikelihood, out: Path, *, mcmc_settings: d
         "grid": {"n_focus": len(model.focus.traits), "n_extent": len(model.extent.traits),
                  "airway_drift_grid": [float(grid[0]), float(grid[-1]), int(grid.size)]},
         "n_cohorts": int(len(ids)),
+        "n_cohorts_by_smear_status": {s: int((likelihood.data.smear_status == s).sum()) for s in likelihood.statuses},
         "n_observations": int(n_obs.sum()),
         "divergences": int(extra["diverging"].values.sum()),
         "max_rhat": float(summary["r_hat"].max()),

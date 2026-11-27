@@ -39,9 +39,10 @@ def main():
     out = (ROOT / args.out) if not args.out.is_absolute() else args.out
     out.mkdir(parents=True, exist_ok=True)
 
-    data = load_cohorts("positive")
+    data = load_cohorts()  # smear-positive and smear-negative
     likelihood = CohortLikelihood(build_cohort_model(*grid(6, 6)), data)
-    print(f"{data.cohort_ids.size} smear-positive cohorts, {data.n_observations} observations, to year {data.t_end:.0f}")
+    counts = {s: int((data.smear_status == s).sum()) for s in likelihood.statuses}
+    print(f"{data.cohort_ids.size} cohorts {counts}, {data.n_observations} observations, to year {data.t_end:.0f}")
     mcmc_settings = {**MCMC_SETTINGS, "num_warmup": args.warmup, "num_samples": args.samples, "num_chains": args.chains}
     print("MCMC_SETTINGS:", mcmc_settings, flush=True)
 

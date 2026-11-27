@@ -63,9 +63,9 @@ cohort_stage = {
     "cohort_ids": [int(i) for i in data.cohort_ids],
     "n_observations": int(data.n_observations),
     "log_observed_masked_sum": float(np.where(data.observed_mask, data.log_observed, 0.0).sum()),
-    "grid_log_curves": arr(cohort.grid_log_curves()),
+    "grid_log_curves": arr(cohort.grid_log_curves()[:, 0, :]),  # every cohort smear-positive here
     "cohort_curve_0.08": arr(cohort.curve(0.08)),
-    "open_start_0.08": arr(cohort.model.smear_positive_start(cohort.model.params(0.08))),
+    "open_start_0.08": arr(cohort.model.start(cohort.model.params(0.08), "positive")),
     "loglik": loglik,
 }
 
