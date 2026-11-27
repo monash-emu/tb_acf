@@ -70,5 +70,8 @@ def joint_posterior(cohort_stage_summary, settings, solver=None, likelihood="inl
 
 
 def hessian_twin(cohort_stage_summary, settings):
-    """The joint posterior through DirectAdjoint: same density, supports jax.hessian."""
+    """The joint posterior through DirectAdjoint: same density, supports jax.hessian.
+
+    Only for ``laplace="exact"`` (a cross-check): summer4's ``laplace_metric(hessian="fd")``
+    works through the ordinary posterior and agrees with it."""
     return joint_posterior(cohort_stage_summary, settings, solver=hessian_solver())[0]

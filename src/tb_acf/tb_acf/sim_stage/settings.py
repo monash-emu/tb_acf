@@ -151,7 +151,7 @@ def setting_model(setting: Setting, airway_drift_prior: NormalPrior, outputs=Non
     of the two free parameters only set the model's defaults, never a fit.
 
     ``outputs`` restricts the targets to those outputs (default: all of the setting's).
-    ``solver`` replaces the default solver, e.g. :func:`hessian_solver` for a Laplace metric.
+    ``solver`` replaces the default solver, e.g. :func:`hessian_solver` for an exact Hessian.
     """
     targets = setting.targets
     if outputs is not None:
