@@ -292,7 +292,7 @@ def setting_model(setting: Setting, v_high_prior: NormalPrior, outputs=None, sol
     """Single-setting BayesianModel: contact_rate and extent_drift_high free.
 
     ``outputs`` restricts the targets to those outputs (default: all of the setting's).
-    ``solver`` replaces the default solver, e.g. :func:`hessian_solver` for a Laplace metric.
+    ``solver`` replaces the default solver, e.g. :func:`hessian_solver` for an exact Hessian.
     """
     targets = setting.targets
     if outputs is not None:
@@ -309,7 +309,8 @@ def hessian_solver():
 
     The default adjoint (RecursiveCheckpointAdjoint) is reverse-mode only, so jax.hessian
     (forward over reverse, as in summer4's laplace_metric) fails through it. DirectAdjoint
-    supports both modes at a higher cost, so use it for the Laplace step only.
+    supports both modes at a higher cost. summer4's ``laplace_metric(hessian="fd")`` (or
+    ``"auto"``) works through the default adjoint, so this is only for an exact cross-check.
     """
     import diffrax
     from summer4.solvers import Diffrax

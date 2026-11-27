@@ -88,12 +88,13 @@ to show what the posterior and the pooling do when one setting's data mislead.
   and 55).
 - **Solver.** summer4's default adaptive solver (Tsit5, rtol 1e-6, atol 1e-9) with `dt` 0.2,
   not Euler. Its step count is set by stability, about 780 steps per 100 years on the 6 × 6
-  grid, so looser tolerances buy nothing. The project sets
-  `XLA_FLAGS=--xla_cpu_use_thunk_runtime=false` in `pixi.toml`, which cut a reverse-mode
-  gradient from 41 ms to 9 ms.
-- **Laplace step.** `jax.hessian` cannot go through diffrax's default reverse-only adjoint,
-  so `hessian_solver()` gives a twin of each posterior with `DirectAdjoint`, used only for
-  `laplace_metric`.
+  grid, so looser tolerances buy nothing. XLA's older CPU runtime
+  (`--xla_cpu_use_thunk_runtime=false`) cut a reverse-mode gradient from 41 ms to 9 ms. The
+  project used to set it in `pixi.toml`; since 0.3.0a6 summer4 sets it on import.
+- **Laplace step.** `jax.hessian` cannot go through diffrax's default reverse-only adjoint.
+  Since 0.3.0a6 `wf.laplace_metric(..., hessian="fd")` takes central differences of the
+  ordinary gradient instead, and every stage uses it; `hessian_solver()` gives a
+  `DirectAdjoint` twin of each posterior only for `laplace="exact"`, a cross-check.
 - The population model's unused `stages` output was removed, because
   `BayesianModel.posterior_runs` only accepts scalar time series.
 
@@ -216,10 +217,10 @@ with other projects' builds, so times vary by perhaps 10%.
 
 - **Recompiling every chunk.** numpyro's `chain_method="parallel"` wraps a new function in
   `jax.pmap` on every `MCMC.run`, so every `sample_until` chunk re-traced and recompiled the
-  sampler: about 27 s per chunk on the 6 × 6 model, whether it drew 2 draws or 50.
-  `CachedPmap` (in the runner) is a `chain_method` callable that keeps one pmapped function
-  per MCMC object and per everything numpyro reads while tracing. Repeat chunks now cost
-  nothing extra, and the draws are identical. Every stage of the runner uses it.
+  sampler: about 27 s per chunk on the 6 × 6 model, whether it drew 2 draws or 50. The
+  runner first fixed this with its own `chain_method` callable (`CachedPmap`); summer4
+  0.3.0a6 fixed it in `sample_until`, for `chain_method="parallel"` passed as a string, and
+  the runner now does that. Repeat chunks cost nothing extra, and the draws are identical.
 - **Mode finding.** Adam took 244 s for 4 starts × 500 steps and left 2 unconverged (the
   joint posterior's condition number is about 1e4). A damped Newton method with a
   finite-difference Hessian (`newton_modes`, 2 × 8 gradients per step for the 8 parameters) converged all 4
@@ -375,9 +376,13 @@ same posterior: 0 divergences in sampling, 27.5 gradients per draw.
     (−0.12 to −0.16), so A's curved contact-rate/drift ridge contributes. That's about 0.9%
     of the warm-up draws, close to the rule's 1% threshold.
 
-  None of this points to a pathology in the posterior. Possible fixes: count divergences in
-  `WarmupRule` without the first draw after each window boundary (a summer4 change); use a
-  report-config rule with `max_divergence_frac` of about 0.02; reparameterise A's ridge.
+  None of this points to a pathology in the posterior. summer4 0.3.0a6 made the first fix:
+  `warmup_until` now leaves the draw after each step-size restart out of the check
+  (`skip_after_reset=1`). It is not enough here. On the laptop, `all --config dev_eq` on
+  0.3.0a6 left 4 restart divergences out and still failed: 1.35% divergences (against 2.0%
+  on 0.3.0a3) and R-hat 1.11. So the runner keeps doubling the warm-up in the report
+  configuration. Remaining options: a report-config rule with `max_divergence_frac` of about
+  0.02, or reparameterising A's ridge.
 - **summer4 `Candidates.save`/`load` mismatch.** `save(path)` writes `path.npz` and
   `path.json`, but `load(path)` reads `path` and `path.json`. They only agree when the path
   already ends in `.npz`, so the runner saves to `joint_mode_candidates.npz`.

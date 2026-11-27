@@ -308,8 +308,8 @@ observation, and its data are simulated that way. The designs are the same; the 
   <thead><tr><th>Change</th><th>Why</th></tr></thead>
   <tbody>
     <tr><td>Adaptive Tsit5 (summer4's default), not Euler</td><td>Accuracy at the stability limit: about 780 steps per 100 years on 6 × 6 at any tolerance from 1e-4 to 1e-6.</td></tr>
-    <tr><td><code>XLA_FLAGS=--xla_cpu_use_thunk_runtime=false</code>, project-wide in <code>pixi.toml</code></td><td>JAX's default CPU runtime dispatches each small operation separately; the old runtime cut a reverse-mode gradient from 41 ms to 9 ms.</td></tr>
-    <tr><td>A DirectAdjoint twin of each posterior, for the exact Hessian only</td><td><code>jax.hessian</code> can't go through diffrax's default reverse-only adjoint.</td></tr>
+    <tr><td>XLA's older CPU runtime (<code>--xla_cpu_use_thunk_runtime=false</code>), set by summer4 on import since 0.3.0a6 (was in <code>pixi.toml</code>)</td><td>JAX's default CPU runtime dispatches each small operation separately; the old runtime cut a reverse-mode gradient from 41 ms to 9 ms.</td></tr>
+    <tr><td>Finite-difference Hessians (<code>laplace_metric(hessian="fd")</code>, summer4 0.3.0a6); a DirectAdjoint twin only for an exact cross-check</td><td><code>jax.hessian</code> can't go through diffrax's default reverse-only adjoint.</td></tr>
   </tbody>
 </table></div>
 
@@ -317,7 +317,7 @@ observation, and its data are simulated that way. The designs are the same; the 
 <div class="tablebox"><table>
   <thead><tr><th>Change</th><th>Why</th></tr></thead>
   <tbody>
-    <tr><td><code>CachedPmap</code>, a <code>chain_method</code> that keeps the pmapped sampler</td><td>numpyro re-wraps the sampler in <code>jax.pmap</code> on every <code>MCMC.run</code>, so every stop-rule chunk recompiled: about 27 s each.</td></tr>
+    <tr><td>A cached pmapped sampler: first the runner's <code>CachedPmap</code>, now summer4's <code>sample_until</code> (0.3.0a6, <code>chain_method="parallel"</code>)</td><td>numpyro re-wraps the sampler in <code>jax.pmap</code> on every <code>MCMC.run</code>, so every stop-rule chunk recompiled: about 27 s each.</td></tr>
     <tr><td>Damped Newton with a finite-difference Hessian</td><td>Adam took 244 s for 4 starts and left 2 unconverged (condition number about 1e4). Newton converged all 4 in 79 s.</td></tr>
     <tr><td>Laplace metric from Newton's last Hessian</td><td>Free, and matches the exact Hessian (condition number 11,627 against 11,629).</td></tr>
     <tr><td>Dense metric started from Laplace, target acceptance 0.9</td><td>27 gradients per draw against 58 for the diagonal metric.</td></tr>
@@ -431,12 +431,12 @@ misleading data. The long fit (stop at R-hat 1.01, ESS 400):</p>
 <h2>Open problems</h2>
 <ul>
   <li><strong><code>WarmupRule</code> fails by construction on short warm-ups.</strong> The restart divergences alone make 1.3% of a 150-iteration
-  warm-up's checked half, against the rule's 1%. Counting divergences without the first draw after each window would fix it in summer4.</li>
+  warm-up's checked half, against the rule's 1%. summer4 0.3.0a6 now leaves those draws out, but the dev run still fails: 1.35% divergences, R-hat 1.11.</li>
   <li><strong>The 6 × 6 extent grid isn't converged.</strong> On 10 × 10 the equilibrium prevalence is 20–25% lower at the same parameters. That's a
   modelling question, and the equilibrium start makes finer grids affordable to check.</li>
   <li><strong>The report configuration hasn't been run.</strong></li>
-  <li><strong>Upstream summer4 issues:</strong> <code>Candidates.save</code> and <code>load</code> disagree about file names; numpyro's parallel chains recompile
-  on every chunk (<code>CachedPmap</code> belongs in <code>sample_until</code>); there's no public hook for a parameter-dependent initial state.</li>
+  <li><strong>Upstream summer4 issues:</strong> there's no public hook for a parameter-dependent initial state. (0.3.0a6 fixed the
+  <code>Candidates.save</code>/<code>load</code> file names and the per-chunk recompile.)</li>
   <li><strong>Notebook 03</strong> fails <code>pixi run check</code>: its cell 11 calls its own <code>heatmaps()</code> without the grid size arguments.</li>
 </ul>
 </section>

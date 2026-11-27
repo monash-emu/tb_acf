@@ -13,7 +13,7 @@ fast iteration, "report" for reported results); see docs/multisetting-demo.md se
 Each stage writes to results/multisetting/<stage>/ (JSON summaries, CSV tables, NetCDF3
 posteriors). The Stage 1 posterior is read from results/stage1/sg_1000x2500.
 
-Chains: 4, one CPU device each (parallel chains through CachedPmap); no stage runs more.
+Chains: 4, one CPU device each (chain_method="parallel"); no stage runs more.
 """
 
 from __future__ import annotations
@@ -44,32 +44,9 @@ STAGE1 = ROOT / "results" / "stage1" / "sg_1000x2500"
 CHAINS = 4
 
 
-class CachedPmap:
-    """numpyro ``chain_method``: parallel chains (``jax.pmap``) without a recompile per run.
-
-    numpyro's ``chain_method="parallel"`` calls ``pmap(partial(...))`` on a new partial at every
-    ``MCMC.run``, so each ``sample_until`` chunk re-traces and recompiles the whole sampler
-    (measured: about 27 s per call on the 6 x 6 model, whether it draws 2 draws or 50). This
-    keeps one pmapped function per MCMC object and per everything numpyro reads while
-    tracing (collected fields, collection window, warm-up length), so later chunks reuse the
-    compiled program. A change of input structure (first run vs a warmed-up state) still
-    retraces, through pmap's own cache.
-    """
-
-    def __init__(self):
-        self._fns = {}
-
-    def __call__(self, fn):
-        mcmc = fn.func.__self__
-        key = (id(mcmc), fn.keywords["collect_fields"], fn.keywords["remove_sites"],
-               tuple(sorted(mcmc._collection_params.items())), mcmc.num_warmup, mcmc.num_samples,
-               mcmc.thinning)
-        if key not in self._fns:
-            self._fns[key] = jax.pmap(fn)
-        return self._fns[key]
-
-
-CHAIN_METHOD = CachedPmap()
+# A string, not a callable: summer4's sample_until keeps the pmapped sampler compiled between
+# chunks only for chain_method="parallel" or "vectorized" (0.3.0a6).
+CHAIN_METHOD = "parallel"
 MAX_WARMUP = 800  # warmup_until doubles from num_warmup up to this
 
 
@@ -78,9 +55,10 @@ class Config:
     """One calibration pipeline configuration for the ``all`` stage (mode -> metric -> NUTS).
 
     ``optimizer="newton"`` refines the best lhs points with :func:`newton_modes` and takes the
-    Laplace metric from its last Hessian (``laplace`` is then ignored). ``laplace`` picks how the starting metric's Hessian is taken: ``"fd"`` by central
-    differences of the ordinary reverse-mode gradient (2 x 8 gradients), ``"exact"`` by
-    jax.hessian through the DirectAdjoint twin (slow to compile and run).
+    Laplace metric from its last Hessian (``laplace`` is then ignored). ``laplace`` picks how the
+    starting metric's Hessian is taken: ``"fd"`` by ``wf.laplace_metric(hessian="fd")``, central
+    differences of the ordinary reverse-mode gradient (2 x 8 gradients); ``"exact"`` by
+    jax.hessian through the DirectAdjoint twin (slow to compile and run; a cross-check).
     ``grow_warmup`` doubles the warm-up with ``warmup_until`` until ``WarmupRule`` passes (up to
     ``max_warmup``); otherwise there is one round of ``num_warmup``.
     ``start`` is how each setting starts (``ms.START_MODES``): ``"seed"`` runs from the seed at
@@ -89,7 +67,7 @@ class Config:
     ``likelihood="callback"`` compiles each setting's likelihood gradient once and calls it
     from NUTS, Newton and the lhs through a host callback, so their programs compile in
     seconds; it pays off when the likelihood is slow to compile but quick to run (the
-    equilibrium start). The exact Laplace metric still goes through the inline twin.
+    equilibrium start). ``laplace="exact"`` still goes through the inline twin.
     """
 
     name: str
@@ -119,7 +97,7 @@ CONFIGS = {
                   grow_warmup=False, max_warmup=150, chunk=25, rhat=1.05, ess=100.0,
                   max_samples=2000, n_runs=50),
     # Results to report (AGENTS.md: R-hat <= 1.01).
-    "report": Config("report", grid=6, lhs_points=256, n_starts=8, optimizer="adam", opt_max_steps=1500, laplace="exact",
+    "report": Config("report", grid=6, lhs_points=256, n_starts=8, optimizer="adam", opt_max_steps=1500, laplace="fd",
                      nuts={"dense_mass": True, "target_accept_prob": 0.9}, num_warmup=200,
                      grow_warmup=True, max_warmup=800, chunk=100, rhat=1.01, ess=400.0,
                      max_samples=4000, n_runs=200),
@@ -173,7 +151,10 @@ def joint_posterior(s1, settings, solver=None, likelihood="inline"):
 
 
 def hessian_twin(s1, settings):
-    """The joint posterior through DirectAdjoint: same density, supports jax.hessian."""
+    """The joint posterior through DirectAdjoint: same density, supports jax.hessian.
+
+    Only for ``laplace="exact"`` (a cross-check): summer4's ``laplace_metric(hessian="fd")``
+    works through the ordinary posterior and agrees with it."""
     return joint_posterior(s1, settings, solver=ms.hessian_solver())[0]
 
 
@@ -248,17 +229,6 @@ def laplace_from_hessian(fd: FlatDensity, x, hessian):
                             eigenvalues=vals, clipped=clipped)
 
 
-def fd_laplace_metric(post, cand):
-    """``wf.laplace_metric`` at the best candidate, with a finite-difference Hessian.
-
-    Uses the posterior's own reverse-mode gradient, so no second adjoint, no
-    forward-over-reverse compile, and no DirectAdjoint twin.
-    """
-    fd = FlatDensity(post, cand)
-    x = fd.row(cand.best(1), 0)
-    return laplace_from_hessian(fd, x, fd.hessian(x))
-
-
 def newton_modes(post, cand, *, max_iter=30, tol=1e-4):
     """Damped Newton ascent from each candidate, with finite-difference Hessians.
 
@@ -305,12 +275,8 @@ def newton_modes(post, cand, *, max_iter=30, tol=1e-4):
     return ends, lm, starts
 
 
-def pipeline_to_mode(post, hess_post, m_design=256, n_starts=16, max_steps=1000, seed=0):
-    """lhs -> evaluate -> optimize -> laplace_metric, with diagnostics.
-
-    ``hess_post`` is the same posterior through a solver adjoint that supports
-    second derivatives (the Laplace step's jax.hessian); ``post`` does the rest.
-    """
+def pipeline_to_mode(post, m_design=256, n_starts=16, max_steps=1000, seed=0):
+    """lhs -> evaluate -> optimize -> laplace_metric (finite-difference Hessian), with diagnostics."""
     t0 = time.time()
     design = wf.evaluate(post, wf.lhs(post, m_design, seed=seed))
     ok = np.asarray(design.ok)
@@ -318,7 +284,7 @@ def pipeline_to_mode(post, hess_post, m_design=256, n_starts=16, max_steps=1000,
     gfin = np.all(np.stack([np.all(np.isfinite(np.asarray(v)).reshape(m_design, -1), axis=1) for v in grads.values()]), axis=0)
     run = wf.optimize(post, design.best(n_starts), max_steps=max_steps, seed=seed)
     ends = run.candidates.to_frame()
-    lm = wf.laplace_metric(hess_post, run.candidates)
+    lm = wf.laplace_metric(post, run.candidates, hessian="fd")
     best = {k: float(np.asarray(v)) for k, v in run.best_params.items()}
     ld = ends["log_density"].to_numpy(float)
     summary = {
@@ -347,8 +313,7 @@ def stage_geometry(args):
     result = {"stage1": s1.__dict__, "settings": {}}
     for n, st in settings.items():
         bm = ms.setting_model(st, s1.new_setting_prior())
-        bmh = ms.setting_model(st, s1.new_setting_prior(), solver=ms.hessian_solver())
-        summ, run, lm, ends = pipeline_to_mode(bm, bmh)
+        summ, run, lm, ends = pipeline_to_mode(bm)
         summ["truth"] = st.design.truth
         summ["gradient_ms"] = wf.time_gradient(bm, run.candidates) * 1e3
         result["settings"][n] = summ
@@ -356,13 +321,13 @@ def stage_geometry(args):
         log(f"[{n}] {json.dumps({k: summ[k] for k in ('design_ok_frac', 'design_finite_grad_frac', 'converged', 'starts_within_0.1_of_best', 'map', 'truth', 'gradient_ms')})}")
         log(f"     laplace: cond {summ['laplace']['condition_number']:.0f}, clipped {summ['laplace']['clipped']}, corr {summ['laplace']['strong_correlations']}")
     post, _ = joint_posterior(s1, settings)
-    summ, run, lm, ends = pipeline_to_mode(post, hessian_twin(s1, settings), n_starts=8, max_steps=1500)
+    summ, run, lm, ends = pipeline_to_mode(post, n_starts=8, max_steps=1500)
     summ["gradient_ms"] = wf.time_gradient(post, run.candidates) * 1e3
     summ["truth_sites"] = truth_sites(s1, settings)
     summ["log_density_at_truth"] = float(post.log_density(post.unconstrain(truth_sites(s1, settings))))
     result["joint"] = summ
     ends.to_csv(out / "optimise_ends_joint.csv", index=False)
-    run.candidates.save(out / "joint_mode_candidates.npz")  # load() needs the .npz in the name
+    run.candidates.save(out / "joint_mode_candidates.npz")
     log(f"[joint] rows in optimiser end table: {len(ends)}")
     log(ends.round(3).to_string(index=False))
     log(f"[joint] {json.dumps({k: summ[k] for k in ('design_ok_frac', 'design_finite_grad_frac', 'converged', 'starts_within_0.1_of_best', 'end_log_density_range', 'gradient_ms', 'log_density_at_truth')})}")
@@ -420,8 +385,7 @@ def stage_recovery(args):
         out.mkdir(parents=True, exist_ok=True)
         st = settings[n]
         bm = ms.setting_model(st, s1.new_setting_prior())
-        bmh = ms.setting_model(st, s1.new_setting_prior(), solver=ms.hessian_solver())
-        mode, run, lm, _ = pipeline_to_mode(bm, bmh)
+        mode, run, lm, _ = pipeline_to_mode(bm)
         stop = wf.StopRule(rhat=1.05, ess=200, max_samples=3000)
         warm, mrun, t_w, t_s = sample_with_laplace(bm, run, lm, num_warmup=200, chunk=250, stop=stop)
         stats, summ = mcmc_stats(mrun, warm, t_w, t_s)
@@ -459,12 +423,11 @@ def stage_tune(args):
     post, _ = joint_posterior(s1, settings)
     init = wf.Candidates.load(OUT / "geometry" / "joint_mode_candidates.npz")
     t0 = time.time()
-    # tune_nuts(laplace=True) would take the Hessian through the sampling posterior's
-    # reverse-only adjoint, so build NutsTuning with a metric from the Hessian twin and run
-    # tune_nuts's two stages explicitly (the same calls tune_nuts makes).
-    metric = wf.laplace_metric(hessian_twin(s1, settings), init)
+    # tune_nuts's two stages, run explicitly to screen only the Laplace-started metrics (below).
+    # NutsTuning takes the metric itself (laplace_metric, hessian="auto": finite differences
+    # through this adjoint).
     on_pilot = lambda row: log("pilot:", {k: row[k] for k in row if k in ("label", "usable", "why", "warmup_passed", "num_warmup", "rhat_max", "ess_min", "divergences", "mean_num_steps", "cost_grads", "cost_seconds")})
-    tuning = wf.NutsTuning(post, init, laplace=True, metric=metric, num_chains=CHAINS, pilot_samples=200,
+    tuning = wf.NutsTuning(post, init, laplace=True, num_chains=CHAINS, pilot_samples=200,
                            chain_method=CHAIN_METHOD, on_pilot=on_pilot)
     # Only the Laplace-started metrics: the joint posterior's condition number is about 1e4 with
     # contact/offset correlations near -0.93, so the plain diag and dense starts (identity
@@ -489,7 +452,7 @@ def stage_fit(args):
     init = wf.Candidates.load(OUT / "geometry" / "joint_mode_candidates.npz")
     rec = json.loads((OUT / "tune" / "recommended.json").read_text())
     setting = wf.NutsSetting(rec["label"], rec["kwargs"], laplace=rec["laplace"], num_warmup=rec["num_warmup"])
-    lm = wf.laplace_metric(hessian_twin(s1, settings), init) if rec["laplace"] else None
+    lm = wf.laplace_metric(post, init, hessian="fd") if rec["laplace"] else None
     make = setting.make_mcmc(post.numpyro_model(), num_samples=args.chunk, num_chains=CHAINS,
                              chain_method=CHAIN_METHOD, metric=lm)
     t0 = time.time()
@@ -652,9 +615,9 @@ def stage_all(args):
         converged, iterations = int(np.asarray(run.converged).sum()), None
         best = run.candidates.best(1)
         phase("optimize")
-        lm = (fd_laplace_metric(post, run.candidates) if cfg.laplace == "fd"
-              else wf.laplace_metric(hessian_twin(s1, settings), run.candidates))
-    best.save(out / "mode.npz")  # for --init on a later run (load() needs the .npz in the name)
+        lm = (wf.laplace_metric(post, run.candidates, hessian="fd") if cfg.laplace == "fd"
+              else wf.laplace_metric(hessian_twin(s1, settings), run.candidates, hessian="exact"))
+    best.save(out / "mode.npz")  # for --init on a later run
     phase("laplace")
 
     setting = wf.NutsSetting(cfg.name, cfg.nuts, laplace=True, num_warmup=cfg.num_warmup)

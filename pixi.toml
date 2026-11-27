@@ -4,17 +4,6 @@ name = "summer4template"
 platforms = ["osx-arm64", "linux-64"]
 version = "0.1.0"
 
-[activation.env]
-# XLA's older CPU runtime. JAX's default CPU runtime (the "thunk" runtime) dispatches each
-# kernel separately, which is slow for ODE solves: thousands of steps of tiny operations.
-# The older runtime compiles whole loops into native code. Measured on the population model:
-# a reverse-mode gradient through the default adaptive solve takes 9 ms instead of 41 ms,
-# with identical results. It reaches every `pixi run` and notebook kernels started from this
-# environment (numpyro.set_host_device_count keeps it when it adds its own flag). The option
-# exists in the pinned JAX 0.6.2; newer XLA releases are removing it, so revisit this when
-# the JAX pins move.
-XLA_FLAGS = "--xla_cpu_use_thunk_runtime=false"
-
 [tasks]
 api ={ cmd = "python tools/summer4_api.py", description = "Look up the installed summer4 API: pixi run api [NAME | --search WORD | --source NAME | --where]" }
 check = { cmd = "python tools/check.py", description = "Run the tests, then every notebook headless (--quick: tests only)" }
@@ -25,8 +14,8 @@ python = "3.13.*"
 ipykernel = ">=7.2.0,<8"
 
 [pypi-dependencies]
-# summer4 v0.3.0a1 (https://github.com/monash-emu/summer4/releases/tag/v0.3.0a1)
-summer4 = { git = "https://github.com/monash-emu/summer4.git", tag = "v0.3.0a3", extras = ["calibration", "pandas", "frames"] }
+# summer4 v0.3.0a6 (https://github.com/monash-emu/summer4/releases/tag/v0.3.0a6)
+summer4 = { git = "https://github.com/monash-emu/summer4.git", tag = "v0.3.0a6", extras = ["calibration", "pandas", "frames"] }
 tb_acf = { path = "src/tb_acf", editable = true }
 # JAX stack pinned exactly, to the versions monash-emu/summer4template#3 resolved and tested
 # (summer4 develops on JAX 0.6). summer4's pyproject.toml only sets lower bounds, so without
@@ -34,6 +23,8 @@ tb_acf = { path = "src/tb_acf", editable = true }
 # chain_method="parallel" fails with a diffrax solver ("Closure-converted function called
 # with different dynamic arguments"). numpyro 0.20+ needs JAX >= 0.7.
 # To move them: change the pins, `pixi update jax jaxlib numpyro diffrax equinox`, `pixi run check`.
+# summer4 sets XLA:CPU's runtime flags itself on import, per jaxlib version (0.3.0a6;
+# `summer4.runtime_info()` shows them), so this project no longer sets XLA_FLAGS.
 jax = "==0.6.2"
 jaxlib = "==0.6.2"
 numpyro = "==0.19.0"
