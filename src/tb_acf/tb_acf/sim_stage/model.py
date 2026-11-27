@@ -1,6 +1,7 @@
-"""The sim-stage population model: transmission, latency and the active-TB landscape.
+"""The sim-stage population model: transmission, latency, the active-TB landscape, detection and treatment.
 
-The structure: latency stages, the focus x extent active grid (``add_active_course``),
+The structure: latency stages, the focus x extent active grid (``add_active_course``), passive
+case detection and treatment (``tb_acf.sim_stage.health_system``),
 frequency-dependent infection weighted by focus x extent (with age mixing when there are age
 groups, ``tb_acf.sim_stage.mixing``), background deaths
 replaced by births, and optionally age groups with ageing (``age_breakpoints``) and age-specific,
@@ -36,7 +37,9 @@ from summer4 import (
 
 from summer4.epi import FOIKind, ForceOfInfection, MixingMatrix, MixingNormalize
 
+from tb_acf.constants import DEFAULT_START_YEAR
 from tb_acf.parameters import FIXED_PARAMS
+from tb_acf.sim_stage.health_system import add_detection, add_treatment
 from tb_acf.sim_stage.mixing import within_age_s_matrix
 from tb_acf.active_course import (
     add_active_course,
@@ -51,8 +54,9 @@ if TYPE_CHECKING:
 
 # Disease states. Mtb-naive people are infected into "incipient" (recent infection), which
 # becomes "contained" or progresses to "active" (the focus x extent grid); contained infection
-# is "cleared" or breaks down to incipient again; active TB heals to "recovered" or kills.
-STATES = ["mtb_naive", "incipient", "contained", "cleared", "active", "recovered"]
+# is "cleared" or breaks down to incipient again; active TB heals to "recovered", kills, or is
+# detected onto "treatment", which ends in recovery, relapse or death.
+STATES = ["mtb_naive", "incipient", "contained", "cleared", "active", "recovered", "treatment"]
 
 
 INFECTABLE = ["mtb_naive", "contained", "cleared", "recovered"]
@@ -129,6 +133,7 @@ def build_population_model(
     age_breakpoints: Sequence[float] | None = None,
     demography: Demography | None = None,
     s_matrix=None,
+    start_year: float | None = None,
 ) -> PopulationModel:
     """Build and compile the population model on the given focus x extent grid.
 
@@ -145,8 +150,18 @@ def build_population_model(
       minimal-extent column, spread evenly over the focus rows);
     - the active course (``add_active_course``): moves within the grid, ``healing`` to
       recovered and ``tb_death`` out of the last extent column;
+    - passive case detection (``tb_acf.sim_stage.health_system``, docs/case-detection.md):
+      ``detection`` from each active cell to treatment at r(t) x^k (a + (1 - a) y), r(t) scaled
+      up over calendar time (model time t is calendar year ``start_year + t``);
+    - treatment outcomes: ``treatment_success`` to recovered, ``relapse`` to the minimal-extent
+      column (spread evenly over the focus rows) and ``rx_death`` (TB death on treatment);
     - demography: background ``death`` from every state, ``birth`` into Mtb-naive replacing
-      all deaths (background and TB), so the population stays constant.
+      all deaths (background and TB, untreated and on treatment), so the population stays
+      constant.
+
+    ``start_year`` places model time in calendar time for the detection scale-up. With
+    ``demography`` it defaults to (and must equal) ``demography.start_year``; otherwise it
+    defaults to ``tb_acf.constants.DEFAULT_START_YEAR``.
 
     The initial population is ``population`` Mtb-naive people and ``seed_active`` cases in
     the airway-end, minimal-extent cell (the seed start).
@@ -182,11 +197,13 @@ def build_population_model(
     age groups. ``s_matrix`` replaces S (rows the group being infected, in age-trait order; an
     array, or a rate expression such as one built from parameters).
 
-    Outputs: ``incidence`` (progression to active TB per year), ``tb_deaths``, ``active``,
-    ``population``, ``active_prevalence``, and the survey-style targets
-    ``prevalence_per_100k``, ``tb_mortality_per_100k`` (TB deaths per 100k per year) and
-    ``far_advanced_share`` (the share of prevalent TB in the far-advanced columns), each also
-    as ``log_<name>`` with a floor (``LOG_FLOOR``) where TB dies out.
+    Outputs: ``incidence`` (progression to active TB per year), ``tb_deaths`` (untreated TB
+    deaths plus TB deaths on treatment, per year), ``notifications`` (detections per year),
+    ``active``, ``on_treatment``, ``population``, ``active_prevalence``, and the survey-style
+    targets ``prevalence_per_100k``, ``tb_mortality_per_100k`` (TB deaths per 100k per year),
+    ``notifications_per_100k`` (per year) and ``far_advanced_share`` (the share of prevalent TB
+    in the far-advanced columns), each also as ``log_<name>`` with a floor (``LOG_FLOOR``) where
+    TB dies out.
 
     ``far_advanced_from`` is the first extent column counted as far-advanced in the
     ``far_advanced_share`` output (default: the last third of the columns).
@@ -260,12 +277,20 @@ def build_population_model(
     if demography is not None:
         if age is None:
             raise ValueError("demography needs age groups: pass age_breakpoints")
+        if start_year is not None and start_year != demography.start_year:
+            raise ValueError(f"start_year {start_year} differs from the demography's {demography.start_year}")
+        start_year = demography.start_year
         background_death_rate = demography.death_rate(age)
     else:
         background_death_rate = Param("background_mortality_rate")
+    if start_year is None:
+        start_year = DEFAULT_START_YEAR
+    add_detection(model, state, focus, extent, start_year)
+    rx_death = add_treatment(model, state, focus, extent, background_death_rate)
     death = model.add_flow(ExitFlow("death", state.present(), background_death_rate))
+    all_deaths = death.sum_by() + tb_death.sum_by() + rx_death.sum_by()
     if age is None:
-        model.add_flow(EntryFlow("birth", state["mtb_naive"], death.sum_by() + tb_death.sum_by()))
+        model.add_flow(EntryFlow("birth", state["mtb_naive"], all_deaths))
         model.set_initial_population(
             {
                 state["mtb_naive"]: population,
@@ -278,7 +303,7 @@ def build_population_model(
             TransitionFlow("ageing", age.present(), age.present(), 1.0, pairing=TraitChain.from_breakpoints(age))
         )
         youngest, oldest = age.traits[0], age.traits[-1]
-        births = death.sum_by() + tb_death.sum_by()
+        births = all_deaths
         if demography is not None:
             births = births + demography.population_growth()
             seed = seed_active / population * demography.start_population
@@ -301,18 +326,22 @@ def build_population_model(
 
     outputs = OutputSet()
     outputs["incidence"] = FlowMass("progression").sum_by()
-    outputs["tb_deaths"] = FlowMass("tb_death").sum_by()
+    outputs["tb_deaths"] = FlowMass("tb_death").sum_by() + FlowMass("rx_death").sum_by()
+    outputs["notifications"] = FlowMass("detection").sum_by()
     outputs["active"] = Compartments(where=state["active"]).sum_by()
+    outputs["on_treatment"] = Compartments(where=state["treatment"]).sum_by()
     outputs["population"] = Compartments().sum_by()
     outputs["active_prevalence"] = outputs.ref("active") / outputs.ref("population")
     # Survey-style quantities for synthetic targets
     outputs["prevalence_per_100k"] = 1e5 * outputs.ref("active_prevalence")
     outputs["tb_mortality_per_100k"] = 1e5 * outputs.ref("tb_deaths") / outputs.ref("population")
+    outputs["notifications_per_100k"] = 1e5 * outputs.ref("notifications") / outputs.ref("population")
     outputs["far_advanced"] = Compartments(where=state["active"] & IsIn(extent.name, tuple(far))).sum_by()
     outputs["far_advanced_share"] = outputs.ref("far_advanced") / outputs.ref("active")
     # Log scale, for log-normal targets (relative survey error; informative gradients even
     # where TB has nearly died out, unlike a likelihood on the natural scale)
     outputs["log_prevalence_per_100k"] = defer(_log_floor, name="log_floor_prev")(outputs.ref("prevalence_per_100k"))
     outputs["log_tb_mortality_per_100k"] = defer(_log_floor, name="log_floor_mort")(outputs.ref("tb_mortality_per_100k"))
+    outputs["log_notifications_per_100k"] = defer(_log_floor, name="log_floor_notif")(outputs.ref("notifications_per_100k"))
     outputs["log_far_advanced_share"] = defer(_log_floor, name="log_floor_far")(outputs.ref("far_advanced_share"))
     return PopulationModel(compiled, outputs, state, focus, extent, age)

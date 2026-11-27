@@ -55,9 +55,12 @@ effective than others, using one data-driven framework calibrated to several set
   demography (A4) breaks, and seeding several years into the epidemic is planned instead.
   It is in git history (`tb_acf.sim_stage.equilibrium`, before the `demographics` branch
   removed it).
-- [ ] **A6. Passive case detection and treatment.** There is no diagnosis or treatment yet.
-  Add detection rates that depend on the active-state cell (such as symptoms), treatment
-  outcomes and notifications. Without this, notifications can't be used as a target.
+- [ ] **A6. Passive case detection and treatment.** Done (`tb_acf.sim_stage.health_system`,
+  `docs/case-detection.md`): detection at r(t) x^k (a + (1 - a) y) with tb_macroeconomics'
+  historical scale-up, treatment outcomes as in tb_macroeconomics, and a `notifications` output.
+  Remaining: priors or estimation for k and the rates, outcomes that change over time,
+  notifications as a target, each setting's own scale-up, and re-measuring the numbers quoted in
+  `docs/multisetting-demo.md` and `04-SimStage.ipynb` (measured before detection).
 - [ ] **A7. Richer outputs.** So far: prevalence, TB mortality and far-advanced share. Still
   needed: prevalence by age and by active-state category (such as smear, culture,
   CXR-abnormal, symptomatic), incidence, notifications and case-finding yield. The outputs
@@ -83,6 +86,8 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
 - [ ] **B4. How screening tools see the grid.** Give each case-finding tool a sensitivity
   for each cell (CXR probably follows extent, sputum tests follow focus, symptom screening
   follows ...). This is probably the core of the intervention question.
+  Form decided in `docs/case-detection.md`: sensitivity $s\,x^k\,(a + (1-a)\,y)$ per
+  algorithm; mapping to observables still needed to estimate it.
 
 ## C. Natural history from closed cohorts (untreated TB)
 
