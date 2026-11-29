@@ -52,7 +52,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 
 | Path | What goes there |
 |---|---|
-| `notebooks/` | Narrated runs, in the order of the method: `01-ActiveLandscape`, `02-HistoricalCohorts`, `03-CohortStage`, `04-SimStage`, then `05-AgeStructure` and `06-PassiveDetection` (structure being added to the population model). They import from the package and define no models. Committed **without outputs**. |
+| `notebooks/` | Narrated runs, in the order of the method: `01-ActiveLandscape`, `02-HistoricalCohorts`, `03-CohortStage`, `04-SimStage`, then `05-AgeStructure` and `06-PassiveDetection` (structure being added to the population model), and `07-LatencyCohorts` (the raw latency cohort data, Trauer, Sloot and Reichler, before modelling). They import from the package and define no models. Committed **without outputs**. |
 | `src/tb_acf/tb_acf/` | The method, installed in editable mode (`import tb_acf`). The outer `src/tb_acf/` holds its `pyproject.toml`. |
 | `  constants.py` | Structural choices defined once (for example `AGE_BREAKPOINTS`); notebooks and configs may override them locally. |
 | `  parameters.py` | Every parameter, defined once: meaning, units, fixed value or estimated, source. |
@@ -65,7 +65,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 | `tests/` | pytest tests, run by `pixi run check`. `test_regression.py` checks the code against reference values recorded before the restructure (`tests/golden/`); `test_summer4_guide.py` keeps the guide honest. |
 | `docs/` | `summer4-guide.md` (the summer4 reference for the pinned version), `active-tb-landscape.md` (the landscape's design), `case-detection.md` (passive detection and ACF on the landscape), `multisetting-demo.md` (the sim-stage demo and its timings). |
 | `tools/` | `run_cohort_stage.py` and `run_sim_stage.py` (the two stages from the command line), `download_un_demography.py` (`pixi run download-demography`), `extract_latency_cohorts.py` (`pixi run extract-latency`), `summer4_api.py` (`pixi run api`), `check.py`, `clear_notebooks.py`. |
-| `data/` | Input data, each file stamped with the UTC time it was fetched; code reads the newest. Ragonnet cohorts (`pixi run extract-cohorts`), UN demography (`pixi run download-demography`) and the latency cohorts (`pixi run extract-latency`, from the papers' PDFs in `data/sources/`, which is gitignored: the PDFs are copyrighted, and each is pinned by its SHA-256 in `latency_data.SOURCES`). |
+| `data/` | Input data, each file stamped with the UTC time it was fetched; code reads the newest. Ragonnet cohorts (`pixi run extract-cohorts`), UN demography (`pixi run download-demography`) and the latency cohorts (`pixi run extract-latency`, from the papers' PDFs in `data/sources/`, which is gitignored: the PDFs are copyrighted, and each is pinned by a fingerprint of the page read, in `latency_data.SOURCES`). |
 | `results/` | Fit outputs (not committed). The sim stage reads the cohort stage's from `results/cohort_stage/sg_1000x2500`. |
 
 **Documentation tiers.** Anything epidemiological or algorithmic (model structure, parameters,

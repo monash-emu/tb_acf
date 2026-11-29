@@ -3,8 +3,10 @@
     pixi run extract-latency [--sources DIR] [--out DIR] [--overlays DIR]
 
 The PDFs are not in the repository (publisher copyright); put them in ``data/sources/`` under the
-names in ``tb_acf.latency_data.SOURCES``. Each is checked against its SHA-256 first, so the data
-always come from the same version of the paper. What is extracted, and how:
+names in ``tb_acf.latency_data.SOURCES``. The page read from each is checked against a fingerprint of
+its text and vector paths first, so the data always come from the same version of the paper (the
+fingerprint ignores file metadata and download stamps, which change whenever the file is saved
+again or downloaded). What is extracted, and how:
 
 - **Trauer, Figure 2, lower-left panel** ("By age group, raw data"). The figure is vector
   graphics: each Kaplan-Meier curve is a filled outline of a 0.5 pt line. The lower-right edge of
@@ -54,16 +56,28 @@ MINUS = "−"
 # --- Shared helpers ------------------------------------------------------------------------------
 
 
-def open_source(key: str, sources_dir: Path) -> pymupdf.Document:
-    """Open a source PDF after checking it is the exact file the extraction was written for."""
+def page_fingerprint(page: pymupdf.Page) -> str:
+    """SHA-256 of a page's text blocks and vector paths (positions to 0.1 pt), leaving out the
+    publisher's "Downloaded from ... on <date>" stamp."""
+    blocks = [(tuple(round(v, 1) for v in b[:4]), b[4]) for b in page.get_text("blocks")
+              if "Downloaded from" not in b[4]]
+    paths = [(d["type"], tuple(round(v, 1) for v in d["rect"]), d.get("dashes"), d.get("fill"), d.get("color"),
+              len(d["items"])) for d in page.get_drawings()]
+    return hashlib.sha256(repr((blocks, paths)).encode()).hexdigest()
+
+
+def open_source(key: str, sources_dir: Path) -> pymupdf.Page:
+    """The page the data are read from, after checking it is the version the extraction was
+    written for."""
     src = SOURCES[key]
     path = Path(sources_dir) / src.pdf
     if not path.exists():
         sys.exit(f"{path} not found: download {src.doi} and save it there.")
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if digest != src.sha256:
-        sys.exit(f"{path} has SHA-256 {digest}, not {src.sha256}: a different version of the paper.")
-    return pymupdf.open(path)
+    page = pymupdf.open(path)[src.page]
+    if (found := page_fingerprint(page)) != src.fingerprint:
+        sys.exit(f"{path} page {src.page + 1} has fingerprint {found}, not {src.fingerprint}: "
+                 "a different version of the paper.")
+    return page
 
 
 def fit_axis(ticks: list[float], labels: list[tuple[float, float]]) -> tuple[float, float]:
@@ -114,7 +128,6 @@ def assign_events(heights: list[float], single: list[float], total: int) -> list
 
 # --- Trauer 2016, Figure 2 -----------------------------------------------------------------------
 
-TRAUER_PAGE = 6  # 0-based
 TRAUER_PANEL = pymupdf.Rect(40, 195, 275, 330)  # "By age group, raw data"
 TRAUER_LINE = (0.14, 0.12, 0.13)  # fill of the black point-estimate lines (and of the axes)
 
@@ -142,22 +155,31 @@ def outline_staircase(items) -> tuple[list[tuple[float, float]], float]:
 
     The outline runs along the lower-right edge to the end of the line, then back along the
     upper-left edge. The lower-right edge is the centreline shifted by half the line width
-    (right and down), so each forward horizontal of that edge starts a plateau. The line ends at
-    its last plateau's level, half a width below the top of the end cap. Where two steps are
-    closer than the line width the drawing has short backward segments; those are skipped.
+    (right and down), so each forward horizontal of that edge starts a plateau. Every curve ends
+    with a step at its last time: a vertical segment with a flat (butt) end, so the outline runs
+    up the vertical's right side to the final level itself, across the end, and down its left
+    side to the last plateau. (The all-ages panel, read this way, ends at Table 1's 11.5%.) Where
+    two steps are closer than the line width the drawing has short backward segments; those are
+    skipped.
     """
     pts = [items[0][1]] + [it[2] for it in items]
     half = (max(p.y for p in pts if abs(p.x - pts[0].x) < 1e-3) - min(p.y for p in pts if abs(p.x - pts[0].x) < 1e-3)) / 2
     end = max(range(len(pts)), key=lambda i: (pts[i].x, -pts[i].y))
     edge = pts[: end + 1]
     plateaus = [(a.x - half, a.y - half) for a, b in zip(edge[:-1], edge[1:]) if abs(a.y - b.y) < 1e-3 and b.x > a.x]
-    plateaus.append((edge[-1].x - half, edge[-1].y + half))
+    # The end: up the right side of the last vertical, across its butt end (2 * half wide), then
+    # down its left side to the last plateau's upper edge
+    top, across, down = edge[-1], pts[end + 1], pts[end + 2]
+    if not (abs(across.y - top.y) < 1e-3 and abs(top.x - across.x - 2 * half) < 1e-3
+            and abs(down.x - across.x) < 1e-3 and down.y > top.y):
+        raise ValueError("curve does not end with a step drawn as expected")
+    plateaus.append((top.x - half, top.y))
     return plateaus, half
 
 
 def extract_trauer(sources_dir: Path) -> tuple[pd.DataFrame, list]:
     """Trauer's raw Kaplan-Meier steps by age (see ``tb_acf.latency_data.trauer_steps``)."""
-    page = open_source("trauer2016", sources_dir)[TRAUER_PAGE]
+    page = open_source("trauer2016", sources_dir)
     (x0, x_scale), (y0, y_scale) = trauer_calibration(page)
     lines = [d for d in page.get_drawings()
              if d.get("fill") and _rgb(d["fill"]) == TRAUER_LINE and len(d["items"]) > 10
@@ -192,7 +214,6 @@ def extract_trauer(sources_dir: Path) -> tuple[pd.DataFrame, list]:
 
 # --- Sloot 2014, Figure 3 ------------------------------------------------------------------------
 
-SLOOT_PAGE = 7
 SLOOT_PLOT = pymupdf.Rect(60, 70, 330, 260)
 SLOOT_TABLE = pymupdf.Rect(30, 270, 340, 385)
 SLOOT_CURVES = {"0-4": "[] 0", "5-14": "[ 5.5 2.5 ] 0"}  # dash pattern of each curve (legend)
@@ -227,7 +248,7 @@ def sloot_life_table_from(page: pymupdf.Page) -> pd.DataFrame:
 
 def extract_sloot(sources_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, list]:
     """Sloot's life table and the Kaplan-Meier steps of the < 5 and 5-14 curves."""
-    page = open_source("sloot2014", sources_dir)[SLOOT_PAGE]
+    page = open_source("sloot2014", sources_dir)
     table = sloot_life_table_from(page)
     drawings = [d for d in page.get_drawings() if d["type"] == "s" and SLOOT_PLOT.contains(d["rect"])]
     words = page.get_text("words", clip=SLOOT_PLOT)
@@ -274,13 +295,12 @@ def extract_sloot(sources_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, list]:
 
 # --- Reichler 2018, Table 3 ----------------------------------------------------------------------
 
-REICHLER_PAGE = 15
 LABEL = re.compile(rf"^(<0d|\d+|\d+[{MINUS}–-]\d+)$")
 
 
 def extract_reichler(sources_dir: Path) -> pd.DataFrame:
     """Reichler's Table 3 (see ``tb_acf.latency_data.reichler_life_table``)."""
-    page = open_source("reichler2018", sources_dir)[REICHLER_PAGE]
+    page = open_source("reichler2018", sources_dir)
     text = page.get_text()
     if "Table 3." not in text or "499 Contacts" not in text:
         raise ValueError("Reichler Table 3 is not on the expected page")
@@ -311,9 +331,9 @@ def extract_reichler(sources_dir: Path) -> pd.DataFrame:
 # --- Overlays ------------------------------------------------------------------------------------
 
 
-def draw_overlay(key: str, page_no: int, clip: pymupdf.Rect, marks: list, out: Path, sources_dir: Path) -> None:
+def draw_overlay(key: str, clip: pymupdf.Rect, marks: list, out: Path, sources_dir: Path) -> None:
     """Draw a red circle at each extracted step on the figure and save it as a PNG."""
-    page = open_source(key, sources_dir)[page_no]
+    page = open_source(key, sources_dir)
     for x, y in marks:
         page.draw_circle(pymupdf.Point(x, y), 1.2, color=(0.85, 0, 0), width=0.4)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -349,8 +369,8 @@ def main() -> int:
         path = args.out / f"{prefix}_{stamp}.csv"
         table.to_csv(path, index=False)
         print(f"wrote {path} ({len(table)} rows)")
-    draw_overlay("trauer2016", TRAUER_PAGE, TRAUER_PANEL, trauer_marks, args.overlays / "trauer2016_fig2.png", args.sources)
-    draw_overlay("sloot2014", SLOOT_PAGE, SLOOT_PLOT + (-25, 0, 0, 15), sloot_marks, args.overlays / "sloot2014_fig3.png", args.sources)
+    draw_overlay("trauer2016", TRAUER_PANEL, trauer_marks, args.overlays / "trauer2016_fig2.png", args.sources)
+    draw_overlay("sloot2014", SLOOT_PLOT + (-25, 0, 0, 15), sloot_marks, args.overlays / "sloot2014_fig3.png", args.sources)
     print(f"overlays in {args.overlays}")
     return 0
 

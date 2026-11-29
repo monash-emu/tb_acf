@@ -39,7 +39,7 @@ def test_trauer_cases_by_age_match_paper():
 def test_trauer_events_rebuild_published_kaplan_meier():
     """The whole cases assigned to the steps, with follow-up censored at the end of 2013 after
     uniform enrolment over 2005-2013, give Table 1's raw Kaplan-Meier risks (the drawn heights
-    alone fall short, by up to 0.9 percentage points)."""
+    alone fall short, by up to 0.7 percentage points for ages 15+)."""
     steps = trauer_steps()
     for age, group in steps.groupby("age_group"):
         surv, cases = 1.0, 0
@@ -103,3 +103,15 @@ def test_extraction_reproduces_committed_data():
         # round-trip through CSV so dtypes match what the loaders read
         tmp = pd.read_csv(pd.io.common.StringIO(table.to_csv(index=False)))
         pd.testing.assert_frame_equal(tmp, loaders[prefix](), check_exact=False, atol=1e-9)
+
+
+def test_preventive_therapy_counts_add_up():
+    from tb_acf.latency_data import SLOOT_PREVENTIVE_THERAPY as sloot, TRAUER_PREVENTIVE_THERAPY as trauer
+
+    assert sum(trauer.values()) == sum(TRAUER_CONTACTS.values()) == 613
+    assert trauer["developed_tb"] == sum(TRAUER_CASES.values())
+    # 739 infected = coprevalent + latent infection at risk after 180 days + 1 censored before then
+    assert sloot["coprevalent"] + sloot["ltbi_no_therapy"] + sloot["ltbi_started_therapy"] + 1 == 739
+    # Every case in the life table is coprevalent or incident
+    assert sloot_life_table().cases.sum() == (
+        sloot["coprevalent"] + sloot["incident_no_therapy"] + sloot["incident_started_therapy"])
