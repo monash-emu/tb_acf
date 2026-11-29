@@ -126,9 +126,11 @@ def bernoulli(z):
     Written as ``exp(-z/2) * r / sinh(r)`` with ``r = sqrt((z/2)^2 + eps^2)``: ``u / sinh(u)``
     is even, so replacing ``|z/2|`` by ``r`` changes it by ``O(eps^2)`` and removes the
     singular form at ``z = 0`` without a branch (rate expressions have no ``where``).
+    Evaluated as ``2 r exp(-z/2 - r) / (1 - exp(-2r))``, the same quantity, so that nothing
+    overflows at large ``|z|`` (small diffusion; ``sinh`` overflowed at ``|z|`` above about 1400).
     """
     r = np.sqrt((z / 2.0) ** 2 + BERNOULLI_EPS**2)
-    return np.exp(-z / 2.0) * r / np.sinh(r)
+    return 2.0 * r * np.exp(-z / 2.0 - r) / (1.0 - np.exp(-2.0 * r))
 
 
 # Rate floor (per year) in ``scharfetter_gummel_pair``, standing in for 0 / 0 when there is neither

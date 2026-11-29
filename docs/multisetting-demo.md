@@ -33,22 +33,27 @@ period and targets.
 
 ## 2. The two stages
 
-- **Stage 1** fits the Ragonnet untreated cohorts (41 smear-positive cohorts, 177
-  observations) with a hierarchical model. Its posterior gives the mean of
-  `extent_drift_airway` across cohorts (`airway_drift_mean`) and the between-cohort SD
-  (`airway_drift_between_sd`). The current fit (`results/cohort_stage/sg_1000x2500`, written by
-  `tools/run_cohort_stage.py`) has 1000 warm-up and 2500 draws × 4
-  chains. It took 29 s, with 0 divergences, max R-hat 1.0005 and min bulk ESS 7300:
-  - `airway_drift_mean` 0.0743 ± 0.0229;
-  - `airway_drift_between_sd` median 0.138 (log-scale SD 0.129).
-- **Stage 2** is the multi-setting model. `CohortStageSummary` summarises those two
+- **Stage 1** fits all 60 Ragonnet untreated cohorts (41 smear-positive, 19 smear-negative; 314
+  observations) with a hierarchical model in which each cohort has its own two extent drifts
+  (`notebooks/03-CohortStage.ipynb`). The current fit (`results/cohort_stage/nuts_200x200`,
+  written by `tools/run_cohort_stage.py`) has 200 warm-up and 200 draws × 4 chains. It took 3.8
+  hours, with 1 divergence, max R-hat 1.07 and min bulk ESS 49 (a development fit):
+  - `airway_drift_mean` 0.710 ± 0.092;
+  - `airway_drift_between_sd` median 0.146 (log-scale SD 0.466);
+  - the rest of the natural history (`extent_drift_extrapul`, `extent_diffusion`, `focus_diffusion`,
+    `airway_pull`) is fixed in Stage 2 at its Stage 1 posterior means (`tb_acf.parameters`), until
+    Stage 2 takes the joint Stage 1 posterior as its prior.
+- **Stage 2** is the multi-setting model. `CohortStageSummary` summarises the two drift
   hyperparameters as Normal and log-Normal, and they become the priors on the joint model's
   `airway_drift_mean` and `airway_drift_between_sd`. Each setting `s` has its own `contact_rate_s`
-  (log-Normal, median 60, log-scale SD 0.6) and a non-centred offset `airway_drift_z_s ~ N(0, 1)`,
+  (log-Normal, median 180, log-scale SD 0.6) and a non-centred offset `airway_drift_z_s ~ N(0, 1)`,
   with `extent_drift_airway_s = airway_drift_mean + airway_drift_between_sd × airway_drift_z_s`.
 
 For single-setting fits, `CohortStageSummary.new_setting_prior()` gives the prior of one new draw
-from the between-cohort distribution, about Normal(0.074, 0.142).
+from the between-cohort distribution, about Normal(0.71, 0.20).
+
+> **Numbers below this point predate the Stage 1 refit** (they were measured under the earlier
+> placeholder natural history and demo settings) and need re-measuring.
 
 ## 3. Synthetic settings and targets
 

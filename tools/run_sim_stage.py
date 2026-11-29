@@ -11,7 +11,7 @@
 fast iteration, "report" for reported results); see docs/multisetting-demo.md section 6.
 
 Each stage writes to results/sim_stage/<stage>/ (JSON summaries, CSV tables, NetCDF3
-posteriors). The cohort-stage posterior is read from results/cohort_stage/sg_1000x2500.
+posteriors). The cohort-stage posterior is read from results/cohort_stage/nuts_200x200 (tb_acf.cohort_stage.summary).
 
 Chains: 4, one CPU device each (chain_method="parallel"); no stage runs more.
 """

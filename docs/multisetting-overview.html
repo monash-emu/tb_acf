@@ -213,8 +213,9 @@ Stage 2 calibrates the settings jointly, with Stage 1's answer as the prior on h
 <p>The hierarchical cohort model in <code>notebooks/03-CohortStage.ipynb</code> fits each cohort's
 <code>extent_drift_airway</code> (the drift towards far-advanced disease at the top of the pulmonary-focus axis)
 as a draw from a population distribution. <code>tools/run_cohort_stage.py</code> runs the notebook's own cells and saves
-the posterior to <code>results/cohort_stage/sg_1000x2500</code>: 1000 warm-up and 2500 draws × 4 chains, 29 s, no divergences,
-max R-hat 1.0005. It gives <code>airway_drift_mean</code> 0.0743 ± 0.0229 and a between-cohort SD with median 0.138.</p>
+the posterior to <code>results/cohort_stage/nuts_200x200</code>: all 60 cohorts (smear-positive and smear-negative), each at its own two
+drifts; 200 warm-up and 200 draws × 4 chains, 3.8 hours, 1 divergence, max R-hat 1.07. It gives <code>airway_drift_mean</code>
+0.710 ± 0.092 and a between-cohort SD with median 0.146. (Numbers elsewhere on this page predate that refit.)</p>
 
 <h3>Stage 2</h3>
 <p>Each setting is one population with its own <code>contact_rate</code> and <code>extent_drift_airway</code>, its own time
@@ -227,7 +228,7 @@ vmap across settings, because real settings will differ in period and data. The 
 </ul>
 
 <h3>Running it</h3>
-<pre><code>pixi run python tools/run_cohort_stage.py --warmup 1000 --samples 2500 --chains 4 --out results/cohort_stage/sg_1000x2500
+<pre><code>pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 --out results/cohort_stage/nuts_200x200   # about 4 hours
 pixi run python tools/run_sim_stage.py all --config dev                 # 4 x 4 grid, about 3 min
 pixi run python tools/run_sim_stage.py all --config dev --init dev      # reuse the saved mode
 pixi run python tools/run_sim_stage.py all --config dev_age             # with three age groups, about 7 min</code></pre>

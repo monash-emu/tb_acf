@@ -8,13 +8,20 @@ from pathlib import Path
 import numpy as np
 from summer4.epi import NormalPrior
 
+ROOT = Path(__file__).resolve().parents[4]
+# The cohort-stage fit both stages read (not committed; written by tools/run_cohort_stage.py, about 4 hours)
+COHORT_STAGE_RESULTS = ROOT / "results" / "cohort_stage" / "nuts_200x200"
+COHORT_STAGE_COMMAND = ("pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 "
+                        "--out results/cohort_stage/nuts_200x200")
+
 
 @dataclass(frozen=True)
 class CohortStageSummary:
     """The cohort-stage posterior, summarised as the sim stage uses it.
 
     Only the two hyperparameters of the between-cohort distribution of ``extent_drift_airway``
-    carry over: ``airway_drift_mean`` as a Normal, ``airway_drift_between_sd`` as a log-Normal.
+    carry over for now (the other natural-history parameters are fixed in the sim stage at their
+    cohort-stage posterior means, ``tb_acf.parameters``): ``airway_drift_mean`` as a Normal, ``airway_drift_between_sd`` as a log-Normal.
     The observation-error SD of the cohorts (``cohort_obs_log_sd``) belongs to the cohort data
     and does not.
 
@@ -38,6 +45,8 @@ class CohortStageSummary:
         """Summarise a saved cohort-stage fit (``posterior.nc`` in ``path``)."""
         import xarray as xr
 
+        if not (Path(path) / "posterior.nc").exists():
+            raise FileNotFoundError(f"no cohort-stage fit in {path}; make it with: {COHORT_STAGE_COMMAND}")
         post = xr.open_dataset(Path(path) / "posterior.nc")
         m = post["airway_drift_mean"].values.ravel()
         s = post["airway_drift_between_sd"].values.ravel()

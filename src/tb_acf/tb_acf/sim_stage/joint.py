@@ -11,7 +11,7 @@ Sampled sites (all independent a priori):
 =============================  ===================================================================
 ``airway_drift_mean``          Normal, from the cohort-stage posterior
 ``airway_drift_between_sd``    log-Normal, from the cohort-stage posterior
-``contact_rate_<s>``           log-Normal, median 60, log-scale SD 0.6 (``CONTACT_PRIOR``)
+``contact_rate_<s>``           log-Normal, median 180, log-scale SD 0.6 (``CONTACT_PRIOR``)
 ``airway_drift_z_<s>``         Normal(0, 1), the setting's standardised offset
 =============================  ===================================================================
 

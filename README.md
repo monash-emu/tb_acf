@@ -25,7 +25,7 @@ currently runs on three synthetic settings (`tb_acf.sim_stage.demo`); real setti
 
 ```bash
 pixi install
-pixi run python tools/run_cohort_stage.py --warmup 1000 --samples 2500 --out results/cohort_stage/sg_1000x2500
+pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 --out results/cohort_stage/nuts_200x200   # about 4 hours
 pixi run python tools/run_sim_stage.py all --config dev
 pixi run check            # tests, then every notebook headless
 ```

@@ -65,7 +65,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 | `docs/` | `summer4-guide.md` (the summer4 reference for the pinned version), `active-tb-landscape.md` (the landscape's design), `case-detection.md` (passive detection and ACF on the landscape), `multisetting-demo.md` (the sim-stage demo and its timings). |
 | `tools/` | `run_cohort_stage.py` and `run_sim_stage.py` (the two stages from the command line), `download_un_demography.py` (`pixi run download-demography`), `summer4_api.py` (`pixi run api`), `check.py`, `clear_notebooks.py`. |
 | `data/` | Input data, each file stamped with the UTC time it was fetched; code reads the newest. Ragonnet cohorts (`pixi run extract-cohorts`) and UN demography (`pixi run download-demography`). |
-| `results/` | Fit outputs (not committed). The sim stage reads the cohort stage's from `results/cohort_stage/sg_1000x2500`. |
+| `results/` | Fit outputs (not committed). The sim stage and notebook 03 read the cohort stage's from `results/cohort_stage/nuts_200x200` (about 4 hours to make; see `tools/run_cohort_stage.py`). |
 
 **Documentation tiers.** Anything epidemiological or algorithmic (model structure, parameters,
 priors, likelihoods, hierarchical links, the calibration steps) gets a docstring that says what it

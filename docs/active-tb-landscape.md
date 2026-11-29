@@ -689,21 +689,24 @@ Helpers:
 - `solver="tsit5"` without tolerances means *fixed* steps of `dt`. That is unstable with these
   rates and should not be used.
 
-**First calibration choices in `03-CohortStage.ipynb`:**
+**Calibration choices in `03-CohortStage.ipynb`:**
 
-- The smear-positive cohorts start from open prevalence ($y \ge 0.6$), recomputed for each
-  candidate $v_\text{high}$ (open question 1).
-- $v_\text{high}$ varies between cohorts, normally distributed and integrated out on a grid. It
-  takes over from the cohort-level TB death rate of the earlier model.
-- $D_x = 0.13$ is fixed at the best value from a profile-likelihood check (unchanged by the new
-  cohort start). Freeing it is possible, but costs about ten times more per likelihood
-  evaluation, because the gradient then has to go through the ODE solves.
-- $v_\text{low} = -2.25$ is fixed at the best value from a profile-likelihood check against the
-  smear-positive and smear-negative cohorts together (values in `tb_acf.parameters`). It is what
-  lets the closed cohorts die more slowly than the open ones under one natural history; at the
-  earlier illustrative $-0.15$ the joint fit could not separate them.
-- $D_y$ and $c$ are fixed at illustrative values; they barely change the open/closed gap, so the
-  cohorts say little about them.
+- Every cohort starts from steady-state prevalence in its smear status's focus band: open
+  ($y \ge 0.6$) for smear-positive cohorts, closed ($0.2 \le y < 0.6$) for smear-negative ones,
+  recomputed for each cohort's own natural history (open question 1).
+- All five landscape parameters are estimated. Each cohort has its own $v_\text{high}$ and
+  $v_\text{low}$, moved by one shared standardised cohort effect with a separate between-cohort SD
+  for each; $D_x$, $D_y$ and $c$ are shared by all cohorts. NUTS samples the cohort effects
+  directly (non-centred). $v_\text{high}$ takes over from the cohort-level TB death rate of the
+  earlier model; $v_\text{low}$ is what lets the closed cohorts die more slowly than the open ones
+  under one natural history.
+- Each cohort's curve is the exact solution of the linear cohort model, a matrix exponential
+  ($y(t + \Delta t) = e^{Q \Delta t} y(t)$), whose gradient compiles in seconds.
+- $D_x$ has a lognormal prior (median 0.05 per year): on a 6 x 6 grid, values below about 0.01
+  barely change the curves, because the grid's own numerical diffusion swamps them (section 7).
+- The cohorts bound $c$ only from above; it stays in the model because it shapes diagonal
+  prevalence in the sim stage.
+- The posterior means are the sim stage's fixed values for now (`tb_acf.parameters`).
 
 ## 14. Decisions at a glance
 

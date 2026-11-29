@@ -32,7 +32,7 @@ def test_symmetric_matrix_gives_reciprocal_contacts():
 
 # --- in the population model -----------------------------------------------------------------
 
-PARAMS = {**FIXED_PARAMS, "contact_rate": 50.0, "extent_drift_airway": -0.07}
+PARAMS = {**FIXED_PARAMS, "contact_rate": 180.0, "extent_drift_airway": 0.71}
 RUN = dict(t0=0.0, t1=100.0, dt=0.2)
 
 
@@ -124,6 +124,6 @@ def test_within_age_mixing_gradient():
         return model.outputs.evaluate(model.compiled.run(p, save=plan, **RUN), p)["log_prevalence_per_100k"].values[-1]
 
     grad = float(jax.grad(log_prev)(1.0))
-    step = 1e-4
+    step = 1e-3  # large enough that the adaptive solver's step-size noise doesn't swamp the difference
     fd = (float(log_prev(1.0 + step)) - float(log_prev(1.0 - step))) / (2 * step)
     assert np.isfinite(grad) and grad == pytest.approx(fd, rel=1e-4)

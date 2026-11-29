@@ -2,9 +2,9 @@
 
 Run from the repo root: pixi run python tests/golden/make_reference_values.py
 
-Rewrites tests/golden/reference_values.json in place. It keeps the inputs of the existing file (the
-points at which likelihoods and gradients are evaluated, and the frozen cohort-stage summary) and
-recomputes every model output from the current code, through the same calls that
+Rewrites tests/golden/reference_values.json in place. Its inputs (the points at which likelihoods
+and gradients are evaluated, and the frozen cohort-stage summary) are set here, and every model
+output is recomputed from the current code, through the same calls that
 tests/test_regression.py makes. Names and vector layouts are the current ones, so the test's
 renaming and reordering are the identity on the new file.
 
@@ -24,7 +24,9 @@ import numpy as np
 from summer4.epi.calibration import workflow as wf
 from tb_acf.active_course import grid
 from tb_acf.calibration.mode import newton_modes
+from numpyro.infer.util import log_density
 from tb_acf.cohort_stage.data import load_cohorts
+from tb_acf.cohort_stage.fit import INIT_VALUES, hierarchical_model
 from tb_acf.cohort_stage.model import CohortLikelihood, build_cohort_model
 from tb_acf.cohort_stage.summary import CohortStageSummary
 from tb_acf.inspect import flow_edge_label_pairs
@@ -51,22 +53,35 @@ def describe():
 
 
 # --- cohort stage -------------------------------------------------------------------------
-cohort = CohortLikelihood(build_cohort_model(*grid(6, 6)), load_cohorts("positive"))
+# Inputs (chosen when the cohort stage became the hierarchical per-cohort model): shared natural
+# history for the curves, drifts at which to record them, and points of the hierarchical model
+cohort = CohortLikelihood(build_cohort_model(*grid(6, 6)), load_cohorts())
 data = cohort.data
-cs_old = old["cohort_stage"]
-loglik = []
-for case in cs_old["loglik"]:
-    f = lambda x: cohort.loglik({"airway_drift_mean": x[0], "airway_drift_between_sd": x[1], "cohort_obs_log_sd": x[2]})
-    v, g = jax.value_and_grad(f)(jnp.asarray(case["point"]))
-    loglik.append({"point": case["point"], "value": float(v), "grad": arr(g)})
+n = data.cohort_ids.size
+COHORT_NH = {"extent_diffusion": 0.04, "focus_diffusion": 0.01, "airway_pull": 0.03, "extent_drift_extrapul": -1.8}
+DRIFTS = [-0.5, 0.0, 0.5, 0.7, 1.0, 1.5]
+POINTS = [
+    {**INIT_VALUES, "cohort_z": np.linspace(-1.5, 1.5, n)},
+    {"airway_drift_mean": 0.71, "airway_drift_between_sd": 0.16, "extrapul_drift_mean": -1.8, "extrapul_drift_between_sd": 0.23,
+     "cohort_obs_log_sd": 0.28, "log_extent_diffusion": np.log(0.038), "log_focus_diffusion": np.log(0.01), "airway_pull": 0.03,
+     "cohort_z": np.cos(np.arange(n))},
+]
+model = hierarchical_model(cohort)
+log_density_cases = []
+for point in POINTS:
+    params = {k: jnp.asarray(v, dtype=float) for k, v in point.items()}
+    v, g = jax.value_and_grad(lambda q: log_density(model, (), {}, q)[0])(params)
+    log_density_cases.append({"params": {k: arr(x) if np.ndim(x) else float(x) for k, x in point.items()},
+                              "value": float(v), "grad": {k: arr(x) if np.ndim(x) else float(x) for k, x in g.items()}})
 cohort_stage = {
     "cohort_ids": [int(i) for i in data.cohort_ids],
     "n_observations": int(data.n_observations),
     "log_observed_masked_sum": float(np.where(data.observed_mask, data.log_observed, 0.0).sum()),
-    "grid_log_curves": arr(cohort.grid_log_curves()[:, 0, :]),  # every cohort smear-positive here
-    "cohort_curve_0.08": arr(cohort.curve(0.08)),
-    "open_start_0.08": arr(cohort.model.start(cohort.model.params(0.08), "positive")),
-    "loglik": loglik,
+    "nh": COHORT_NH,
+    "drifts": DRIFTS,
+    "curves": {s: arr(cohort.curves(jnp.asarray(DRIFTS), s, COHORT_NH)) for s in cohort.statuses},
+    "start_0.71": {s: arr(cohort.model.start(cohort.model.params(0.71, COHORT_NH), s)) for s in cohort.statuses},
+    "log_density": log_density_cases,
 }
 
 # --- sim stage ----------------------------------------------------------------------------
@@ -80,7 +95,10 @@ times = np.array([0.2, 10.0, 50.0, 100.0])
 seed_run = {name: arr(np.asarray(res[name].at_times(times).values).ravel()) for name in ss_old["seed_run_45_0"]}
 vector_field_initial = arr(compiled.vector_field(0.0, compiled.initial_state(p), p).data)
 
-summary = CohortStageSummary(*ss_old["stage1_summary"], "golden")
+# The frozen cohort-stage summary (rounded from results/cohort_stage/nuts_200x200), and the points at
+# which each setting's likelihood is recorded: its truth, and 10% more transmission with faster drift
+STAGE1_SUMMARY = [0.71, 0.092, -1.92, 0.466, 0.18]
+summary = CohortStageSummary(*STAGE1_SUMMARY, "golden")
 prior = summary.new_setting_prior()
 
 settings_ref = {}
@@ -95,10 +113,11 @@ for key_old, case_old in ss_old["settings"].items():
     setting = build_setting(design, *grid(k, k))
     model = setting_model(setting, prior)
     f = jax.jit(jax.value_and_grad(lambda x: model.log_likelihood({"contact_rate": x[0], "extent_drift_airway": x[1]})))
+    c, v0 = design.truth["contact_rate"], design.truth["extent_drift_airway"]
     cases = []
-    for case in case_old["loglik"]:
-        v, g = f(jnp.asarray(case["point"]))
-        cases.append({"point": case["point"], "value": float(v), "grad": arr(g)})
+    for point in ([c, v0], [1.1 * c, v0 + 0.05]):
+        v, g = f(jnp.asarray(point))
+        cases.append({"point": point, "value": float(v), "grad": arr(g)})
     settings_ref[key] = {
         "run_kwargs": {kk: float(vv) for kk, vv in setting.run_kwargs.items()},
         "true": arr(setting.observations["true"]),
@@ -129,7 +148,7 @@ sim_stage = {
     "edges_6x6": {name: [list(e) for e in flow_edge_label_pairs(compiled, name)] for name in compiled.flows},
     "seed_run_45_0": seed_run,
     "vector_field_initial_45_0": vector_field_initial,
-    "stage1_summary": ss_old["stage1_summary"],
+    "stage1_summary": STAGE1_SUMMARY,
     "new_setting_prior": [float(prior.loc), float(prior.scale)],
     "settings": settings_ref,
     "joint_4x4": joint,

@@ -4,9 +4,10 @@
 before the code was reorganised into the cohort stage and the sim stage), to show that the
 restructure changed no results. It has since been re-recorded from the current code by
 ``tests/golden/make_reference_values.py`` after deliberate model changes: focus moves switched
-from upwind to Scharfetter-Gummel rates, and ``extent_drift_extrapul`` was set to -2.25 from a
-profile against the smear-positive and smear-negative cohorts (it was an illustrative -0.15). The
-cohort-stage values here still use the smear-positive cohorts only. Refactoring must leave the values unchanged. If a
+from upwind to Scharfetter-Gummel rates; and the cohort stage became a hierarchical model with
+each cohort at its own two drifts, fitted to the smear-positive and smear-negative cohorts, whose
+posterior means are now the natural history's fixed values in the sim stage (with new demo
+settings to match). Refactoring must leave the values unchanged. If a
 deliberate model change moves them, re-run that script and say so in the commit message.
 
 Names: some names changed after bd2f213 (``RENAMES``), so reference names are translated, and
@@ -74,8 +75,7 @@ def close(actual, expected, rtol=RTOL, atol=ATOL):
 
 @pytest.fixture(scope="module")
 def cohort():
-    data = load_cohorts("positive")
-    return CohortLikelihood(build_cohort_model(*grid(6, 6)), data)
+    return CohortLikelihood(build_cohort_model(*grid(6, 6)), load_cohorts())
 
 
 def test_cohort_data(cohort):
@@ -88,38 +88,22 @@ def test_cohort_data(cohort):
 
 def test_cohort_curves_and_start(cohort):
     ref = REF["cohort_stage"]
-    close(cohort.grid_log_curves()[:, 0, :], ref["grid_log_curves"])  # every cohort smear-positive here
-    close(cohort.curve(0.08), ref["cohort_curve_0.08"])
-    close(cohort.model.start(cohort.model.params(0.08), "positive"), ref["open_start_0.08"])
+    for s in cohort.statuses:
+        close(cohort.curves(jnp.asarray(ref["drifts"]), s, ref["nh"]), ref["curves"][s])
+        close(cohort.model.start(cohort.model.params(0.71, ref["nh"]), s), ref["start_0.71"][s])
 
 
-def test_cohort_loglik_and_gradient(cohort):
-    for case in REF["cohort_stage"]["loglik"]:
-        f = lambda x: cohort.loglik({"airway_drift_mean": x[0], "airway_drift_between_sd": x[1], "cohort_obs_log_sd": x[2]})
-        v, g = jax.value_and_grad(f)(jnp.asarray(case["point"]))
-        close(v, case["value"])
-        close(g, case["grad"], rtol=1e-7)
-
-
-def test_cohort_log_joint_density(cohort):
-    """Priors plus likelihood at the reference points.
-
-    Until the renames this test compared a short seeded NUTS run draw for draw. Renaming the
-    sites changed their alphabetical order, and so the layout of NUTS's parameter vector, so
-    draws are no longer comparable one to one (they are statistically equivalent; the long
-    cohort-stage fit was checked against the reference fit by its summaries). The density
-    NUTS samples from is: reference log-likelihood plus the analytic log priors,
-    Uniform(-0.6, 1), HalfNormal(0.5) and Uniform(0.01, 1).
-    """
+def test_cohort_log_density_and_gradient(cohort):
+    """The hierarchical model's log density (priors plus likelihood), the density NUTS samples, and its gradient."""
     from numpyro.infer.util import log_density
-    from scipy.stats import halfnorm
 
-    for case in REF["cohort_stage"]["loglik"]:
-        mean, between_sd, obs_sd = case["point"]
-        params = {"airway_drift_mean": mean, "airway_drift_between_sd": between_sd, "cohort_obs_log_sd": obs_sd}
-        value, _ = log_density(hierarchical_model(cohort), (), {}, params)
-        log_prior = -np.log(1.6) + halfnorm(scale=0.5).logpdf(between_sd) - np.log(0.99)
-        close(value, case["value"] + log_prior)
+    model = hierarchical_model(cohort)
+    for case in REF["cohort_stage"]["log_density"]:
+        params = {k: jnp.asarray(v, dtype=float) for k, v in case["params"].items()}
+        v, g = jax.value_and_grad(lambda q: log_density(model, (), {}, q)[0])(params)
+        close(v, case["value"])
+        for k, expected in case["grad"].items():
+            close(g[k], expected, rtol=1e-7, atol=1e-9)
 
 
 # --- sim stage ----------------------------------------------------------------------------

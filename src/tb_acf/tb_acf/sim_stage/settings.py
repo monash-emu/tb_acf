@@ -30,9 +30,11 @@ from tb_acf.sim_stage.model import PopulationModel, build_population_model
 SOLVER = dict(t0=0.0, dt=0.2)
 
 
-# Prior for each setting's contact rate: wide on the log scale, median 60, 95% about 18-200.
-# (An earlier Uniform(5, 80) truncated the posterior when extent_drift_airway is low.)
-CONTACT_PRIOR = dict(loc=float(np.log(60.0)), scale=0.6)
+# Prior for each setting's contact rate: wide on the log scale, median 180, 95% about 55-590.
+# The demo settings' contact rates are 170-200 with the natural history from the cohort stage
+# (tb_acf.sim_stage.demo). (The median was 60 under the earlier placeholder natural history; an
+# earlier Uniform(5, 80) truncated the posterior when extent_drift_airway is low.)
+CONTACT_PRIOR = dict(loc=float(np.log(180.0)), scale=0.6)
 
 
 @dataclass(frozen=True)
@@ -157,6 +159,6 @@ def setting_model(setting: Setting, airway_drift_prior: NormalPrior, outputs=Non
     if outputs is not None:
         targets = TargetSet(tuple(t for t in targets.targets if t.key.removeprefix("log_") in outputs))
     priors = [LogNormal("contact_rate", **CONTACT_PRIOR), airway_drift_prior]
-    fixed = {**FIXED_PARAMS, "contact_rate": 60.0, "extent_drift_airway": 0.08}
+    fixed = {**FIXED_PARAMS, "contact_rate": 180.0, "extent_drift_airway": 0.71}
     run_kwargs = setting.run_kwargs if solver is None else {**setting.run_kwargs, "solver": solver}
     return BayesianModel(setting.population_model.compiled, fixed, priors, targets, outputs=setting.population_model.outputs, run_kwargs=run_kwargs)

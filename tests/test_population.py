@@ -31,18 +31,20 @@ def run(population_model, params, **kw):
 
 def test_matches_notebook_and_conserves_population(population_model):
     # Passive detection off, which leaves the model of before detection was added
-    res = run(population_model, {"contact_rate": 45.0, "extent_drift_airway": 0.0, "detect_rate_current": 0.0})
+    res = run(population_model, {"contact_rate": 180.0, "extent_drift_airway": 0.71, "detect_rate_current": 0.0})
     pop = np.asarray(res["population"].values)
     np.testing.assert_allclose(pop, 10100.0, rtol=1e-9)  # births replace all deaths
-    # Same structure as the population model of notebook 01 at bd2f213, cells 17-19 (257.87 measured there under the
-    # upwind scheme; 439.63 after the Scharfetter-Gummel change on extent; 458.90 with it on focus too)
-    assert float(res["prevalence_per_100k"].values[-1]) == pytest.approx(458.90, rel=1e-3)
+    # Same structure as the population model of notebook 01 at bd2f213, cells 17-19. Recorded at the natural
+    # history from the cohort stage (tb_acf.parameters); earlier, at contact_rate 45 and extent_drift_airway 0
+    # under the placeholder natural history: 257.87 under the upwind scheme, 439.63 after the
+    # Scharfetter-Gummel change on extent, 458.90 with it on focus too)
+    assert float(res["prevalence_per_100k"].values[-1]) == pytest.approx(3841.35, rel=1e-3)
     assert float(np.abs(np.asarray(res["on_treatment"].values)).max()) == 0.0
 
 
 def test_conserves_population_with_detection(population_model):
     # Births replace untreated TB deaths and TB deaths on treatment too
-    res = run(population_model, {"contact_rate": 45.0, "extent_drift_airway": 0.0}, t1=130.0)
+    res = run(population_model, {"contact_rate": 180.0, "extent_drift_airway": 0.71}, t1=130.0)
     np.testing.assert_allclose(np.asarray(res["population"].values), 10100.0, rtol=1e-9)
     assert float(res["notifications"].values[-1]) > 0.0
 
@@ -90,7 +92,7 @@ def test_settings_have_own_models_and_targets():
     prev = a.observations.query("output == 'prevalence_per_100k'")
     assert float(prev["true"].iloc[0]) == pytest.approx(float(res["prevalence_per_100k"].values[-1]), rel=1e-9)
     # The single-setting model's likelihood is finite at the truth
-    cohort_stage_summary = CohortStageSummary(0.079, 0.024, -1.95, 0.13, 0.0, "test")
+    cohort_stage_summary = CohortStageSummary(0.71, 0.092, -1.92, 0.466, 0.18, "test")
     bayesian_model = setting_model(a, cohort_stage_summary.new_setting_prior())
     assert np.isfinite(float(bayesian_model.log_likelihood(a.design.truth)))
 
@@ -164,7 +166,7 @@ def test_age_flow_edges(aged_model):
 
 def test_age_groups_reproduce_model_without_age(population_model, aged_model):
     """Ageing only moves people between bands and every band has the same rates, so the totals are unchanged."""
-    params = {"contact_rate": 45.0, "extent_drift_airway": 0.0}
+    params = {"contact_rate": 180.0, "extent_drift_airway": 0.71}
     base, aged = run(population_model, params), run(aged_model, params)
     np.testing.assert_allclose(np.asarray(aged["population"].values), 10100.0, rtol=1e-9)
     for k in ("prevalence_per_100k", "tb_mortality_per_100k", "far_advanced_share", "incidence"):
