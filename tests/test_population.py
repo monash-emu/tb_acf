@@ -34,11 +34,12 @@ def test_matches_notebook_and_conserves_population(population_model):
     res = run(population_model, {"contact_rate": 180.0, "extent_drift_airway": 0.71, "detect_rate_current": 0.0})
     pop = np.asarray(res["population"].values)
     np.testing.assert_allclose(pop, 10100.0, rtol=1e-9)  # births replace all deaths
-    # Same structure as the population model of notebook 01 at bd2f213, cells 17-19. Recorded at the natural
-    # history from the cohort stage (tb_acf.parameters); earlier, at contact_rate 45 and extent_drift_airway 0
-    # under the placeholder natural history: 257.87 under the upwind scheme, 439.63 after the
-    # Scharfetter-Gummel change on extent, 458.90 with it on focus too)
-    assert float(res["prevalence_per_100k"].values[-1]) == pytest.approx(3841.35, rel=1e-3)
+    # Same structure as the population model of notebook 01 at bd2f213, cells 17-19, plus the extrapulmonary
+    # row. Recorded at the current fixed natural history (tb_acf.parameters): 3841.35 before the
+    # extrapulmonary row; earlier, at contact_rate 45 and extent_drift_airway 0 under the placeholder
+    # natural history, 257.87 under the upwind scheme, 439.63 after the Scharfetter-Gummel change on
+    # extent, 458.90 with it on focus too
+    assert float(res["prevalence_per_100k"].values[-1]) == pytest.approx(3928.38, rel=1e-3)
     assert float(np.abs(np.asarray(res["on_treatment"].values)).max()) == 0.0
 
 

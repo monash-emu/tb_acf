@@ -58,12 +58,13 @@ def describe():
 cohort = CohortLikelihood(build_cohort_model(*grid(6, 6)), load_cohorts())
 data = cohort.data
 n = data.cohort_ids.size
-COHORT_NH = {"extent_diffusion": 0.04, "focus_diffusion": 0.01, "airway_pull": 0.03, "extent_drift_extrapul": -1.8}
+COHORT_NH = {"extent_diffusion": 0.04, "focus_diffusion": 0.016, "airway_pull": 0.038, "extent_drift_parenchyma": -1.3,
+             "cohort_background_mortality_rate": 0.0085}
 DRIFTS = [-0.5, 0.0, 0.5, 0.7, 1.0, 1.5]
 POINTS = [
     {**INIT_VALUES, "cohort_z": np.linspace(-1.5, 1.5, n)},
-    {"airway_drift_mean": 0.71, "airway_drift_between_sd": 0.16, "extrapul_drift_mean": -1.8, "extrapul_drift_between_sd": 0.23,
-     "cohort_obs_log_sd": 0.28, "log_extent_diffusion": np.log(0.038), "log_focus_diffusion": np.log(0.01), "airway_pull": 0.03,
+    {"airway_drift_mean": 0.71, "airway_drift_between_sd": 0.16, "parenchyma_drift_mean": -1.3, "parenchyma_drift_between_sd": 0.2,
+     "cohort_overdispersion": 0.005, "log_extent_diffusion": np.log(0.038), "log_focus_diffusion": np.log(0.016), "airway_pull": 0.038,
      "cohort_z": np.cos(np.arange(n))},
 ]
 model = hierarchical_model(cohort)
@@ -76,7 +77,9 @@ for point in POINTS:
 cohort_stage = {
     "cohort_ids": [int(i) for i in data.cohort_ids],
     "n_observations": int(data.n_observations),
-    "log_observed_masked_sum": float(np.where(data.observed_mask, data.log_observed, 0.0).sum()),
+    "deaths_sum": float(data.deaths.sum()),
+    "at_risk_sum": float(data.at_risk.sum()),
+    "background_mortality": arr(data.background_mortality),
     "nh": COHORT_NH,
     "drifts": DRIFTS,
     "curves": {s: arr(cohort.curves(jnp.asarray(DRIFTS), s, COHORT_NH)) for s in cohort.statuses},

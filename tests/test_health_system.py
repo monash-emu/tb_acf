@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from tb_acf.active_course import grid
+from tb_acf.active_course import EP_TRAIT, grid
 from tb_acf.constants import AGE_BREAKPOINTS
 from tb_acf.inspect import flow_edge_label_pairs
 from tb_acf.parameters import FIXED_PARAMS
@@ -60,17 +60,19 @@ def test_flow_edges(model):
 
 @pytest.mark.parametrize("t", [5.0, 21.5, 40.0, 61.0, 74.0])
 def test_detection_rate_in_each_cell(model, frames, t):
-    """Each cell's flow / stock is r(t) x (cell average of x^k) x (a + (1 - a) y)."""
+    """Each cell's flow / stock is r(t) x (cell average of x^k) x (a + (1 - a) y), with y = 0 for the
+    extrapulmonary row."""
     comp, det = frames["compartments"], frames["detection"]
     i = int(np.argmin(np.abs(comp.index.to_numpy() - t)))
     r = reference_detection_rate(START_YEAR + comp.index[i], PARAMS)
     k, a = PARAMS["detect_extent_power"], PARAMS["detect_focus_floor"]
-    n, m = len(model.extent.traits), len(model.focus.traits)
-    for fi, f in enumerate(model.focus.traits):
-        h = a + (1.0 - a) * (fi + 0.5) / m
+    n, pulmonary = len(model.extent.traits), [f for f in model.focus.traits if f != EP_TRAIT]
+    for f in model.focus.traits:
+        y = 0.0 if f == EP_TRAIT else (pulmonary.index(f) + 0.5) / len(pulmonary)
+        h = a + (1.0 - a) * y
         for ej, e in enumerate(model.extent.traits):
             g = n * (((ej + 1) / n) ** (k + 1) - (ej / n) ** (k + 1)) / (k + 1)
-            cell = f"state=active_pulmonary_focus={f}_extent={e}"
+            cell = f"state=active_focus={f}_extent={e}"
             stock = comp[cell].iloc[i]
             flow = det[f"{cell} -> state=treatment"].iloc[i]
             assert flow == pytest.approx(r * g * h * stock, rel=1e-9, abs=1e-12)
@@ -88,7 +90,7 @@ def test_outcome_proportions():
 
 
 def test_relapse_rate(model, frames):
-    """Relapse is (relapse proportion / duration) x treatment stock, split evenly over the rows."""
+    """Relapse is (relapse proportion / duration) x treatment stock, split over the rows as at entry."""
     comp, rel = frames["compartments"], frames["relapse"]
     i = int(np.argmin(np.abs(comp.index.to_numpy() - 70.0)))
     prop = float(treatment_outcome_proportions(
@@ -97,7 +99,11 @@ def test_relapse_rate(model, frames):
     )["relapse"])
     expected = prop / PARAMS["rx_duration"] * comp["state=treatment"].iloc[i]
     assert rel.iloc[i].sum() == pytest.approx(expected, rel=1e-9)
-    np.testing.assert_allclose(rel.iloc[i].to_numpy(), expected / len(model.focus.traits), rtol=1e-9)
+    share = PARAMS["extrapulmonary_share"]
+    pulmonary = len(model.focus.traits) - 1
+    by_row = {c.split("focus=")[1].split("_")[0]: v for c, v in rel.iloc[i].items()}
+    assert by_row[EP_TRAIT] == pytest.approx(expected * share, rel=1e-9)
+    np.testing.assert_allclose([v for f, v in by_row.items() if f != EP_TRAIT], expected * (1 - share) / pulmonary, rtol=1e-9)
 
 
 def test_detection_keeps_age():

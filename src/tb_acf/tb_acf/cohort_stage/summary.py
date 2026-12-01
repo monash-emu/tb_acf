@@ -10,9 +10,9 @@ from summer4.epi import NormalPrior
 
 ROOT = Path(__file__).resolve().parents[4]
 # The cohort-stage fit both stages read (not committed; written by tools/run_cohort_stage.py, about 4 hours)
-COHORT_STAGE_RESULTS = ROOT / "results" / "cohort_stage" / "nuts_200x200"
-COHORT_STAGE_COMMAND = ("pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 "
-                        "--out results/cohort_stage/nuts_200x200")
+COHORT_STAGE_RESULTS = ROOT / "results" / "cohort_stage" / "dev_100x100"
+COHORT_STAGE_COMMAND = ("pixi run python tools/run_cohort_stage.py --warmup 100 --samples 100 "
+                        "--out results/cohort_stage/dev_100x100")
 
 
 @dataclass(frozen=True)
@@ -22,7 +22,7 @@ class CohortStageSummary:
     Only the two hyperparameters of the between-cohort distribution of ``extent_drift_airway``
     carry over for now (the other natural-history parameters are fixed in the sim stage at their
     cohort-stage posterior means, ``tb_acf.parameters``): ``airway_drift_mean`` as a Normal, ``airway_drift_between_sd`` as a log-Normal.
-    The observation-error SD of the cohorts (``cohort_obs_log_sd``) belongs to the cohort data
+    The overdispersion of the cohorts' deaths (``cohort_overdispersion``) belongs to the cohort data
     and does not.
 
     Attributes:

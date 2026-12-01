@@ -13,6 +13,8 @@ estimated parameters are added to it per draw.
 
 The cohort stage's hyperparameters and the sim stage's per-setting sites are described where
 their priors are defined (``tb_acf.cohort_stage.fit`` and ``tb_acf.sim_stage.joint``).
+The historical cohorts' background death rates are fixed per cohort, from data
+(``tb_acf.cohort_stage.background_mortality``).
 """
 
 from __future__ import annotations
@@ -73,19 +75,21 @@ PARAMETERS: dict[str, ParameterInfo] = {
     ),
     "progression_rate": ParameterInfo(
         "", "rate at which incipient infection progresses to active TB (entering the minimal-extent "
-        "column, spread evenly over the focus rows)", "per year", 0.1, NOT_YET_DOCUMENTED,
+        "column, split over the focus rows by extrapulmonary_share)", "per year", 0.1, NOT_YET_DOCUMENTED,
     ),
     # --- Active-TB landscape (both stages; docs/active-tb-landscape.md) -------------------------
-    "extent_drift_extrapul": ParameterInfo(
-        r"$v_\text{low}$", "drift towards greater extent at the extrapulmonary end of the focus axis (y = 0)",
-        "per year", -1.8,
-        "cohort-stage posterior mean (results/cohort_stage/nuts_200x200: tools/run_cohort_stage.py, 4 chains of 200 draws, notebooks/03-CohortStage.ipynb); fixed at that value in the sim stage until it takes the cohort-stage posterior as its prior. In the cohort stage it varies between cohorts (mean extrapul_drift_mean, SD "
-        "extrapul_drift_between_sd, moved by the same cohort effect as extent_drift_airway); it sets how much more "
-        "slowly smear-negative cohorts die than smear-positive ones",
+    "extent_drift_parenchyma": ParameterInfo(
+        r"$v_\text{low}$", "drift towards greater extent at the parenchymal end of the pulmonary focus axis (y = 0), "
+        "furthest from the airways; drift in a pulmonary row interpolates linearly between this and "
+        "extent_drift_airway",
+        "per year", -1.30,
+        "estimated in the cohort stage, where it varies between cohorts (mean parenchyma_drift_mean, SD "
+        "parenchyma_drift_between_sd, moved by the same cohort effect as extent_drift_airway); it sets how much more "
+        "slowly smear-negative cohorts die than smear-positive ones. Fixed in the sim stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) "
+        "(the earlier drift at y = 0.2, -1.8 * 0.8 + 0.71 * 0.2)",
     ),
     "extent_drift_airway": ParameterInfo(
-        r"$v_\text{high}$", "drift towards greater extent at the airway end of the focus axis (y = 1); "
-        "drift in a row interpolates linearly between the two ends",
+        r"$v_\text{high}$", "drift towards greater extent at the airway end of the pulmonary focus axis (y = 1)",
         "per year", None,
         "estimated: in the cohort stage it varies between cohorts (mean airway_drift_mean, SD "
         "airway_drift_between_sd); in the sim stage each setting has its own value",
@@ -93,16 +97,34 @@ PARAMETERS: dict[str, ParameterInfo] = {
     "extent_diffusion": ParameterInfo(
         r"$D_x$", "waxing and waning of extent (diffusion along the extent axis, which has length 1)",
         "per year", 0.038,
-        "cohort-stage posterior mean (results/cohort_stage/nuts_200x200: tools/run_cohort_stage.py, 4 chains of 200 draws, notebooks/03-CohortStage.ipynb); fixed at that value in the sim stage until it takes the cohort-stage posterior as its prior. Lognormal prior (median 0.05): below about 0.01 the 6 x 6 grid's numerical diffusion swamps it",
+        "estimated in the cohort stage (lognormal prior, median 0.05: below about 0.01 the 6 x 6 grid's numerical "
+        f"diffusion swamps it). Fixed in the sim stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (unchanged, extent is not rescaled)",
     ),
     "focus_diffusion": ParameterInfo(
-        r"$D_y$", "leakage between focus rows (diffusion along the focus axis, which has length 1)",
-        "per year", 0.010, "cohort-stage posterior mean (results/cohort_stage/nuts_200x200: tools/run_cohort_stage.py, 4 chains of 200 draws, notebooks/03-CohortStage.ipynb); fixed at that value in the sim stage until it takes the cohort-stage posterior as its prior",
+        r"$D_y$", "leakage between focus rows (diffusion along the pulmonary focus axis, which has length 1, and "
+        "between the extrapulmonary row and the first pulmonary row)",
+        "per year", 0.016,
+        f"estimated in the cohort stage. Fixed in the sim stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (0.010 / 0.8^2)",
     ),
     "airway_pull": ParameterInfo(
-        r"$c$", "drift towards the airways at maximal extent (focus drift in a column is c * x)",
-        "per year", 0.03,
-        "cohort-stage posterior mean (results/cohort_stage/nuts_200x200: tools/run_cohort_stage.py, 4 chains of 200 draws, notebooks/03-CohortStage.ipynb); fixed at that value in the sim stage until it takes the cohort-stage posterior as its prior. The cohorts give it only an upper bound (posterior 89% interval 0.001-0.10)",
+        r"$c$", "drift towards the airways at maximal extent between pulmonary rows (focus drift in a column is c * x)",
+        "per year", 0.038,
+        "estimated in the cohort stage, which bounds it only from above. Fixed in the sim stage; value: "
+        f"placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (0.03 / 0.8)",
+    ),
+    "extent_drift_extrapul": ParameterInfo(
+        r"$v_\text{EP}$", "drift towards greater extent (severity) in the extrapulmonary row",
+        "per year", -0.12,
+        "chosen so that extrapulmonary disease is about 17% of passive detections in demo setting B (6 x 6 grid, "
+        "with the placeholder detection parameters; 12% at -0.2, 19% at -0.1), as in most settings' notifications. "
+        "No cohort is extrapulmonary, so the cohort stage cannot estimate it; to be refined with programme data "
+        "in the sim stage",
+    ),
+    "extrapulmonary_share": ParameterInfo(
+        "", "share of new active TB that starts extrapulmonary (the rest is spread evenly over the pulmonary rows)",
+        "proportion", 0.2,
+        "the share in the earlier landscape (extrapulmonary disease was the band y < 0.2, with even entry over "
+        "focus); extrapulmonary TB is about 15-20% of notified TB in most settings",
     ),
     # --- Passive case detection and treatment (sim stage; docs/case-detection.md) -----------
     "detect_rate_current": ParameterInfo(
@@ -150,13 +172,6 @@ PARAMETERS: dict[str, ParameterInfo] = {
     "background_mortality_rate": ParameterInfo(
         "", "death rate from causes other than TB (1 / life expectancy of 70 years); in the sim stage "
         "births replace all deaths. With age groups it is the same in every band", "per year", 1.0 / 70.0, NOT_YET_DOCUMENTED,
-    ),
-    "cohort_background_mortality_rate": ParameterInfo(
-        "", "death rate from causes other than TB in the historical cohorts (cohort stage only), the same "
-        "for every cohort", "per year", 0.0085,
-        "Ragonnet et al. (CID 2021) supplement, section 3: all-cause mortality of about 0.01 per year for "
-        "adults in the first half of the 20th century (England and Wales life tables), less population-level "
-        "TB mortality of about 0.0005-0.002 per year (Sweden, Denmark, 1900-1935)",
     ),
 }
 

@@ -13,7 +13,15 @@ effective than others, using one data-driven framework calibrated to several set
   the two-stage calibration workflow (cohort stage → multi-setting sim stage, mode finding,
   Laplace-started NUTS, dev/report configurations) are settled. See
   `docs/active-tb-landscape.md` and `docs/multisetting-demo.md`.
-- Next: age stratification (A2), so the population models show where the project is
+- **Finishing Stage 1 (the cohort stage)**, in this order:
+  1. Review the algorithm as the one to run for this part of the project (C6;
+     `docs/cohort-stage.md` is the method in one place). Done so far: beta-binomial likelihood,
+     extrapulmonary disease as its own row (B5), threshold re-set on the pulmonary axis.
+  2. Cohort background mortality as Ragonnet et al. did it (C5): done.
+  3. A long calibration run overnight on a remote machine (F6).
+  4. Switch the documentation to the approach used previously (G4).
+  5. Terminology: symbols and names reconciled (G5), as one commit once the test fit is in.
+- Then: age stratification (A2), so the population models show where the project is
   heading.
 - Self-documenting report (G4): template to come.
 
@@ -61,7 +69,9 @@ effective than others, using one data-driven framework calibrated to several set
   Remaining: priors or estimation for k and the rates, outcomes that change over time,
   notifications as a target, each setting's own scale-up, and re-measuring the numbers quoted in
   `docs/multisetting-demo.md` and `04-SimStage.ipynb` (measured before detection).
-- [ ] **A7. Richer outputs.** So far: prevalence, TB mortality and far-advanced share. Still
+- [ ] **A7. Richer outputs.** So far: prevalence, TB mortality and far-advanced share. Note:
+  `prevalence_per_100k` counts every active compartment, extrapulmonary included, which a
+  prevalence survey would not find; survey targets should count pulmonary disease only. Still
   needed: prevalence by age and by active-state category (such as smear, culture,
   CXR-abnormal, symptomatic), incidence, notifications and case-finding yield. The outputs
   need to match what prevalence surveys and case-finding programmes actually measured.
@@ -83,6 +93,12 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
 - [ ] **B3. Entry and exit cells.** Entry decided (column 1, uniform across focus).
   Remaining: what "diagnosed" corresponds to in the grid, and where people go after healing
   (recovered stage or back to incipient).
+- [x] **B5. Extrapulmonary disease as its own focus row** (`docs/active-tb-landscape.md` section
+  3.1): the focus axis is pulmonary only; the extrapulmonary row has its own extent drift
+  (`extent_drift_extrapul`, fixed so that it is about 17% of passive detections in the demo
+  settings) and share of incidence, and exchanges with the first pulmonary row by focus
+  diffusion. Remaining: refine its drift per setting from notifications by site (E2); untreated
+  extrapulmonary case fatality and duration have no data behind them.
 - [ ] **B4. How screening tools see the grid.** Give each case-finding tool a sensitivity
   for each cell (CXR probably follows extent, sputum tests follow focus, symptom screening
   follows ...). This is probably the core of the intervention question.
@@ -91,21 +107,50 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
 
 ## C. Natural history from closed cohorts (untreated TB)
 
-- [x] C1. Hierarchical fit to the 41 smear-positive Ragonnet cohorts, with cohort-level
-  `extent_drift_airway` integrated out on a grid (replacing the earlier cohort-level
-  `mu_tb`). Current fit: `results/cohort_stage/sg_1000x2500`.
-- [ ] **C2. Smear-negative cohorts** (19 in the data). Depends on B1/B3: they differ from
-  smear-positive cohorts only in where they start in the grid (closed band,
-  0.2 <= y < 0.6, already available from `occupancy_start`).
-- [ ] **C3. Free more natural-history parameters.** `extent_diffusion` is fixed at 0.13
-  from a profile likelihood; `extent_drift_extrapul`, `focus_diffusion` and `airway_pull`
-  are fixed at illustrative values. Freeing `extent_diffusion` costs about ten times more
-  per likelihood evaluation. Depends on C2 and prevalence-survey data (E2).
+Method: `docs/cohort-stage.md`.
+
+- [x] C1. Hierarchical fit to the Ragonnet cohorts, replacing the earlier cohort-level
+  `mu_tb`. Now: each cohort at its own two extent drifts, moved by one shared cohort effect,
+  sampled by NUTS (the earlier grid integration over `extent_drift_airway` is gone). Current
+  fit: `results/cohort_stage/nuts_200x200` (development quality, R-hat <= 1.09).
+- [x] **C2. Smear-negative cohorts** (19). They differ from smear-positive cohorts only in
+  where they start (the closed focus band).
+- [x] **C3. Free the natural-history parameters.** All five landscape parameters are
+  estimated (`extent_diffusion` with a lognormal prior, because the grid hides values below
+  about 0.01). Remaining: the sim stage takes only `extent_drift_airway`'s hyperparameters as
+  priors and fixes the rest at Stage 1 posterior means; it should take their joint posterior.
+- [x] **C5. Cohort background mortality as in Ragonnet et al.** Done
+  (`tb_acf.cohort_stage.background_mortality`, `docs/cohort-stage.md` section 7): each cohort's
+  rate fixed at all-cause mortality (the centre of their prior: age- and sex-weighted England
+  and Wales life tables, or 0.01) minus population TB mortality (their exponential decline,
+  averaged over the recruitment years), their quirks included; it replaces the single
+  `cohort_background_mortality_rate`. Refitted with the long run (F6).
+- [ ] **C7. Baart de la Faille's cohorts (open question; kept as they are for now).** Tiemersma et
+  al. (PLoS ONE 2011) describe three groups by sputum smear at admission and before discharge:
+  positive/positive (534), positive/negative (597), negative/negative (2,484; 30% of these were
+  culture-positive in 1936). Ragonnet et al.'s four "smear-positive" Baart cohorts total 534 and
+  their four "smear-negative (smear_unsure)" ones 597: the latter were smear-positive at
+  admission and became negative during their sanatorium stay. So (i) we start those four in the
+  closed band although they were open at diagnosis; (ii) both groups are defined by smear status
+  at discharge, i.e. by their later course; (iii) the threshold check's 47% open for Baart is
+  534 / (534 + 597), whereas the open share at admission was about 1,131 / 3,615 = 31% (Magnusson
+  48% and Fuerth 68% look right). Kept as Ragonnet et al. used them, for consistency with their
+  analysis (CID 2021; and the Epidemics paper). To resolve properly: Baart de la Faille RL (1939),
+  Onderzoek naar de resultaten der tuberculosebehandeling in het sanatorium "Berg en Bosch",
+  thesis, Utrecht (does follow-up start at admission or discharge?), and a conversation with
+  Romain Ragonnet. Options then: start the positive/negative cohorts in the open band, drop all
+  eight, or keep them with the caveat.
+- [ ] **C6. Review the Stage 1 algorithm** as final for this part of the project. Done: the
+  likelihood is beta-binomial on the deaths between reports (as Ragonnet et al., with a shared
+  overdispersion); `SMEAR_POSITIVE_FOCUS_MIN` re-set (0.7 on the pulmonary axis) to match the
+  open share of the three studies; extrapulmonary disease is its own row (B5). Remaining: check
+  the test fit, then the long run (F6). Still open (`docs/cohort-stage.md` section 11): correlated
+  drifts, grid resolution (Stage 2 should use Stage 1's grid for reported runs).
 - [x] **C4. Cohort starting state.** Cohorts start from steady-state prevalence of untreated
   TB restricted to a focus band (`occupancy_start`): open (smear-positive) at y >= 0.6,
   closed (smear-negative) at 0.2 <= y < 0.6, extrapulmonary below 0.2 dropped. Thresholds
-  arbitrary; the implied open share (56-66% of pulmonary) is close to the three studies
-  reporting both (47-68%).
+  arbitrary; with the current fit the implied open share is 75-88% of pulmonary prevalence,
+  against 47-68% in the three studies reporting both (C6).
 
 ## D. Progression from infection to active TB
 
@@ -139,6 +184,9 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
 - [x] **F3. Mass matrix and warm start for the joint fit.** Multi-start mode finding (Adam
   or damped Newton), Laplace metric at the mode as NUTS's starting mass matrix, chains
   started from the optimiser's end points.
+- [ ] **F6. Remote overnight runs.** Run long calibrations (first the Stage 1 fit, to R-hat
+  <= 1.01) on a remote machine overnight, using the chunked, resumable runner
+  (`tools/run_cohort_stage.py --extend`), and bring the results back.
 - [ ] **F4. Report-quality runs**: R-hat ≤ 1.01, enough effective samples. The `report`
   configuration exists but has not been run.
 - [ ] **F5. Profile runtime** as structure is added (age × grid × settings), and decide
@@ -156,7 +204,41 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
 - [ ] **G3. Tests for structural checks**: flow edges, population conservation, first-step
   flow values, for each new piece of structure. In place for the landscape, the population
   model and the settings; extend with each new piece (A2 next). (Ongoing.)
-- [ ] **G4. Self-documenting report.** Generate a PDF with Quarto, through the notebooks,
+- [ ] **G5. Terminology: one word per concept, symbols built from it, code names spelling out the
+  symbols.** Agreed with the user (2026-12-01); implement as one commit (code, tests, golden
+  values, docs, notebooks, TASKS), after the test fit (rename the keys in its saved draws, or
+  refit). Prose introduces the two pulmonary ends once, conceptually: what Tiemersma et al. map to
+  smear-positive and smear-negative, historically mostly called "open" and "closed", then uses
+  **O** and **C** throughout (do not keep repeating "open"/"closed" or "smear-positive/negative"
+  in prose; O looking like zero is fine). Code names spell the words out where a bare letter
+  would be unreadable. Mapping (current -> new):
+
+  | Concept | Current | Symbol | Code |
+  |---|---|---|---|
+  | extent drift, airway end (y = 1) | $v_\text{high}$, `extent_drift_airway` | $v_O$ | `extent_drift_open` |
+  | extent drift, other pulmonary end (y = 0) | $v_\text{low}$, `extent_drift_parenchyma` | $v_C$ | `extent_drift_closed` |
+  | extent drift, extrapulmonary row | $v_\text{EP}$, `extent_drift_extrapul` | $v_E$ | `extent_drift_extrapulmonary` |
+  | pull towards the airways | $c$, `airway_pull` | $v_F$ ($v_y = v_F x$) | `focus_drift` |
+  | diffusions | $D_x$, $D_y$ | unchanged | unchanged |
+  | extrapulmonary share of incidence | `extrapulmonary_share` | $s_E$ | unchanged |
+  | extrapulmonary row trait and width | `ep`, `EP_TRAIT`, `EP_WIDTH` | $w_E$ | `extrapulmonary`, `EXTRAPULMONARY_TRAIT`, `EXTRAPULMONARY_WIDTH` |
+  | "extrapulmonary" generally | extrapul, EP, ep | $E$ | `extrapulmonary` |
+  | between-cohort means | $\mu_\text{high}$, `airway_drift_mean`; `parenchyma_drift_mean` | $\bar v_O$, $\bar v_C$ | `extent_drift_open_mean`, `extent_drift_closed_mean` |
+  | between-cohort SDs | $\sigma_\text{high}$, `airway_drift_between_sd`; `parenchyma_drift_between_sd` | $\sigma_O$, $\sigma_C$ | `extent_drift_open_sd`, `extent_drift_closed_sd` |
+  | each cohort's drifts (deterministic sites) | `airway_drift`, `parenchyma_drift` | $v_{O,i}$, $v_{C,i}$ | `extent_drift_open`, `extent_drift_closed` (one per cohort) |
+  | cohort effect | `cohort_z`; Stage 2 `airway_drift_z_<s>` | $z_i$ | `z`; `z_<s>` |
+  | overdispersion | `cohort_overdispersion` | $\rho$ | `overdispersion` |
+  | background mortality | $\mu_i$, `BACKGROUND`, `cohort_background_mortality_rate`, "non-TB mortality" | $\mu_i$ (free once means are $\bar v$) | `background_mortality_rate` (Stage 2's name) |
+  | all-cause, population TB mortality | $\psi_i$, $\pi_i$; `all_cause`, `population_tb` | unchanged | `all_cause_mortality_rate`, `population_tb_mortality_rate` |
+  | cohort types | smear-positive/negative, open/closed | O, C cohorts | data column `smear_status` stays (Ragonnet's label: positive = O, negative = C); `SMEAR_FOCUS_BANDS` keyed O/C |
+  | threshold between them | `SMEAR_POSITIVE_FOCUS_MIN` | $y_O$ | `OPEN_FOCUS_MIN` |
+  | the stages | cohort stage / Stage 1, sim stage / Stage 2 | | "Stage 1" / "Stage 2" in prose; module names unchanged |
+  | the landscape | landscape, active course | | "landscape" in prose; module name unchanged |
+
+  Also rename `CohortStageSummary`'s fields to match (`airway_drift_mean_loc` -> `extent_drift_open_mean_loc`, ...),
+  and the sim stage's sites (`extent_drift_airway_<s>` -> `extent_drift_open_<s>`).
+- [ ] **G4. Self-documenting report** (also: switch the documentation to this approach,
+  starting with Stage 1's `docs/cohort-stage.md`). Generate a PDF with Quarto, through the notebooks,
   from the docstrings of the functions that make up the code, so the method document is
   the code's own documentation and cannot drift from it. Builds on the parameter registry
   (`parameters.py`) and the tier-1 docstrings. Follow the existing template (to be

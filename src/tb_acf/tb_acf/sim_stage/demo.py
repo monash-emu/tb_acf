@@ -27,13 +27,13 @@ from tb_acf.sim_stage.settings import SettingDesign, TargetSpec, build_setting
 
 # extent_drift_airway sits near the 15th, 50th and 85th percentiles of a new cohort under
 # the cohort stage (results/cohort_stage/nuts_200x200: about Normal(0.71, 0.20)), with the rest of
-# the natural history at the cohort stage's posterior means (tb_acf.parameters). Contact rates were
-# solved for prevalence near 190 per 100k at the end of each window with the placeholder passive
-# detection, giving (6 x 6 grid, per 100k): prevalence 182, 194 and 184; notifications 79, 94 and
-# 95 per year; TB deaths 8, 16 and 23 per year; far-advanced share 0.04, 0.06 and 0.08. Prevalence
-# climbs steeply with contact rate (B: 123 at 150, 521 at 250). Under the earlier placeholder
-# natural history the settings were extent_drift_airway -0.07, 0.08 and 0.23 with contact rates
-# 125, 100 and 90 (50, 40 and 38 before passive detection).
+# the natural history fixed (tb_acf.parameters). Contact rates were solved for prevalence near 190
+# per 100k at the end of each window with the placeholder passive detection, giving (6 pulmonary
+# rows and the extrapulmonary row by 6 columns, per 100k): prevalence 195, 191 and 199 (every
+# active compartment, extrapulmonary included); notifications 81, 86 and 94 per year (16-19%
+# extrapulmonary); TB deaths 8, 13 and 20 per year; far-advanced share 0.04, 0.05 and 0.06. Before
+# the extrapulmonary row the contact rates were 200, 175 and 170; under the earlier placeholder
+# natural history the drifts were -0.07, 0.08 and 0.23 with contact rates 125, 100 and 90.
 
 # Every demo setting's window ends at the start of this calendar year, so model time 0 is
 # DEMO_END_YEAR - t1 (1925 for A, 1945 for B, 1915 for C). This places the passive detection
@@ -42,7 +42,7 @@ DEMO_END_YEAR = 2025
 
 DESIGNS = (
     SettingDesign(
-        "A", {"contact_rate": 200.0, "extent_drift_airway": 0.50}, 100.0,
+        "A", {"contact_rate": 190.0, "extent_drift_airway": 0.50}, 100.0,
         (TargetSpec("prevalence_per_100k", (100.0,), 0.15),
          TargetSpec("tb_mortality_per_100k", (96.0, 97.0, 98.0, 99.0, 100.0), 0.20)),
         seed=1, note="one prevalence survey, five years of vital registration", start_year=DEMO_END_YEAR - 100.0,

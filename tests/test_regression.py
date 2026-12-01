@@ -7,7 +7,9 @@ restructure changed no results. It has since been re-recorded from the current c
 from upwind to Scharfetter-Gummel rates; and the cohort stage became a hierarchical model with
 each cohort at its own two drifts, fitted to the smear-positive and smear-negative cohorts, whose
 posterior means are now the natural history's fixed values in the sim stage (with new demo
-settings to match). Refactoring must leave the values unchanged. If a
+settings to match); each cohort got its own background death rate, as Ragonnet et al. set it;
+extrapulmonary disease became its own focus row, outside a purely pulmonary focus axis; and the
+cohort likelihood became beta-binomial on the deaths between reports. Refactoring must leave the values unchanged. If a
 deliberate model change moves them, re-run that script and say so in the commit message.
 
 Names: some names changed after bd2f213 (``RENAMES``), so reference names are translated, and
@@ -83,7 +85,9 @@ def test_cohort_data(cohort):
     data = cohort.data
     assert [int(i) for i in data.cohort_ids] == ref["cohort_ids"]
     assert data.n_observations == ref["n_observations"]
-    close(np.where(data.observed_mask, data.log_observed, 0.0).sum(), ref["log_observed_masked_sum"])
+    close(data.deaths.sum(), ref["deaths_sum"])
+    close(data.at_risk.sum(), ref["at_risk_sum"])
+    close(data.background_mortality, ref["background_mortality"])
 
 
 def test_cohort_curves_and_start(cohort):

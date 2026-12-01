@@ -25,7 +25,7 @@ import numpy as np
 from summer4 import ExitFlow, FlowModel, Multiply, Param, Property, Time, TransitionFlow
 from summer4.timevarying import linear
 
-from tb_acf.active_course import cell_centres, uniform_focus_split
+from tb_acf.active_course import entry_focus_split, focus_centres_with_ep
 
 
 def cosine_curve(arg, times: Sequence[float], values: Sequence[object]):
@@ -82,9 +82,9 @@ def extent_detection_weights(extent: Property) -> dict[str, object]:
 
 def focus_detection_weights(focus: Property) -> dict[str, object]:
     """h(y) = a + (1 - a) y at each focus row's centre (a = ``detect_focus_floor``); h is linear,
-    so this is also its average over the row."""
+    so this is also its average over the row. The extrapulmonary row counts as y = 0 (h = a)."""
     a = Param("detect_focus_floor")
-    return {f: a + (1.0 - a) * y for f, y in cell_centres(focus).items()}
+    return {f: a + (1.0 - a) * y for f, y in focus_centres_with_ep(focus).items()}
 
 
 def add_detection(model: FlowModel, state: Property, focus: Property, extent: Property, start_year: float):
@@ -124,7 +124,7 @@ def add_treatment(model: FlowModel, state: Property, focus: Property, extent: Pr
     ``rx_duration`` as a competing rate (per year):
 
     - ``treatment_success`` to ``recovered``;
-    - ``relapse`` to the active grid's minimal-extent column, spread evenly over the focus rows
+    - ``relapse`` to the active grid's minimal-extent column, split over the focus rows as at entry (``entry_focus_split``)
       (as new disease is; tb_macroeconomics sent relapse to subclinical, low-infectious TB);
     - ``rx_death``, TB death on treatment (an exit; births replace it).
 
@@ -144,7 +144,7 @@ def add_treatment(model: FlowModel, state: Property, focus: Property, extent: Pr
             state["treatment"],
             state["active"] & extent[extent.traits[0]],
             props["relapse"] / duration,
-            split=uniform_focus_split(focus),
+            split=entry_focus_split(focus),
         )
     )
     return model.add_flow(ExitFlow("rx_death", state["treatment"], props["rx_death"] / duration))

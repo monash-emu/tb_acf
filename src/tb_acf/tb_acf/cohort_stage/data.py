@@ -8,6 +8,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from tb_acf.cohort_stage.background_mortality import background_mortality_table
+
 DATA_DIR = Path(__file__).resolve().parents[4] / "data"
 
 
@@ -26,22 +28,31 @@ class CohortData:
             of the arrays below is ``years[j]``.
         smear_status: each selected cohort's smear status (``"positive"`` or ``"negative"``),
             in ``cohort_ids`` order. It sets where the cohort starts on the landscape.
-        log_observed: log cumulative proportion dead, cohort x year; a reported zero counts as
-            half a death (0.5 / cohort size). Years a cohort didn't
-            report hold log(1) = 0, a finite filler that keeps gradients finite; they are
-            excluded by ``observed_mask``.
+        proportion_dead: cumulative proportion dead, cohort x year (NaN where not reported).
         observed_mask: True where the cohort reported that year, cohort x year.
+        deaths, at_risk: for each reported year, the deaths since the cohort's previous report
+            (or since diagnosis) and the number alive at that previous report, cohort x year
+            (0 where not reported). Reconstructed from the cumulative percentages and the
+            cohort size as Ragonnet et al. did: ``round((P_k - P_{k-1}) n / 100)`` and
+            ``round((1 - P_{k-1} / 100) n)``.
+        previous_year: the year of each report's previous report (0 for the first), cohort x year.
         t_end: the latest observation time (years), the end of every cohort run.
+        background_mortality: each selected cohort's background (non-TB) death rate, per year,
+            in ``cohort_ids`` order (``tb_acf.cohort_stage.background_mortality``).
     """
 
     cohorts: pd.DataFrame
     observations: pd.DataFrame
     cohort_ids: np.ndarray
     years: np.ndarray
-    log_observed: np.ndarray
+    proportion_dead: np.ndarray
     observed_mask: np.ndarray
+    deaths: np.ndarray
+    at_risk: np.ndarray
+    previous_year: np.ndarray
     t_end: float
     smear_status: np.ndarray
+    background_mortality: np.ndarray
 
     @property
     def n_observations(self) -> int:
@@ -60,6 +71,9 @@ def load_cohorts(smear_status: str | tuple[str, ...] = ("positive", "negative"),
     obs = pd.read_csv(next(Path(data_dir).glob("ragonnet_observations_*.csv")))
     statuses = (smear_status,) if isinstance(smear_status, str) else tuple(smear_status)
     selected = cohorts.index[cohorts["smear_status"].isin(statuses)]
+    at_zero = obs[obs["time_years"] == 0]
+    if (at_zero["perc_death"] != 0).any():
+        raise ValueError("every cohort should start with no deaths at time 0")
     observations = obs[obs["cohort_id"].isin(selected) & (obs["time_years"] > 0)]
 
     t_end = float(observations["time_years"].max())
@@ -69,10 +83,21 @@ def load_cohorts(smear_status: str | tuple[str, ...] = ("positive", "negative"),
         index=cohort_ids, columns=years
     )
     observed_mask = wide.notna().to_numpy()
-    # A report of no deaths (some small smear-negative cohorts) is counted as half a death
-    # (0.5 / cohort size), a continuity correction that keeps the log finite
-    half_death = 0.5 / cohorts.loc[cohort_ids, "cohort_size"].to_numpy()[:, None]
-    proportion = np.maximum(wide.to_numpy() / 100.0, half_death)
-    log_observed = np.log(np.where(observed_mask, proportion, 1.0))
+    percent = wide.to_numpy()
+    # Deaths in each interval between reports, and the number alive at its start (Ragonnet et al.)
+    size = cohorts.loc[cohort_ids, "cohort_size"].to_numpy(float)
+    deaths, at_risk = np.zeros(percent.shape), np.zeros(percent.shape)
+    previous_year = np.zeros(percent.shape, dtype=int)
+    for i in range(len(cohort_ids)):
+        prev_year, prev_percent = 0, 0.0
+        for j in np.flatnonzero(observed_mask[i]):
+            deaths[i, j] = np.round((percent[i, j] - prev_percent) * size[i] / 100.0)
+            at_risk[i, j] = np.round((1.0 - prev_percent / 100.0) * size[i])
+            previous_year[i, j] = prev_year
+            prev_year, prev_percent = years[j], percent[i, j]
+    if (deaths < 0).any() or (deaths > at_risk).any():
+        raise ValueError("cumulative deaths must not fall, nor exceed the number at risk")
     status = cohorts.loc[cohort_ids, "smear_status"].to_numpy()
-    return CohortData(cohorts, observations, cohort_ids, years, log_observed, observed_mask, t_end, status)
+    background = background_mortality_table(cohorts, data_dir).loc[cohort_ids, "background"].to_numpy()
+    return CohortData(cohorts, observations, cohort_ids, years, percent / 100.0, observed_mask, deaths, at_risk,
+                      previous_year, t_end, status, background)
