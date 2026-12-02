@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from tb_acf.active_course import EP_TRAIT, grid
+from tb_acf.active_course import EXTRAPULMONARY_TRAIT, grid
 from tb_acf.constants import AGE_BREAKPOINTS
 from tb_acf.inspect import flow_edge_label_pairs
 from tb_acf.parameters import FIXED_PARAMS
@@ -14,7 +14,7 @@ START_YEAR = 1950.0
 PARAMS = {
     **FIXED_PARAMS,
     "contact_rate": 60.0,
-    "extent_drift_airway": 0.05,
+    "extent_drift_open": 0.05,
     "detect_extent_power": 2.5,
     "detect_focus_floor": 0.3,
 }
@@ -66,9 +66,9 @@ def test_detection_rate_in_each_cell(model, frames, t):
     i = int(np.argmin(np.abs(comp.index.to_numpy() - t)))
     r = reference_detection_rate(START_YEAR + comp.index[i], PARAMS)
     k, a = PARAMS["detect_extent_power"], PARAMS["detect_focus_floor"]
-    n, pulmonary = len(model.extent.traits), [f for f in model.focus.traits if f != EP_TRAIT]
+    n, pulmonary = len(model.extent.traits), [f for f in model.focus.traits if f != EXTRAPULMONARY_TRAIT]
     for f in model.focus.traits:
-        y = 0.0 if f == EP_TRAIT else (pulmonary.index(f) + 0.5) / len(pulmonary)
+        y = 0.0 if f == EXTRAPULMONARY_TRAIT else (pulmonary.index(f) + 0.5) / len(pulmonary)
         h = a + (1.0 - a) * y
         for ej, e in enumerate(model.extent.traits):
             g = n * (((ej + 1) / n) ** (k + 1) - (ej / n) ** (k + 1)) / (k + 1)
@@ -102,8 +102,8 @@ def test_relapse_rate(model, frames):
     share = PARAMS["extrapulmonary_share"]
     pulmonary = len(model.focus.traits) - 1
     by_row = {c.split("focus=")[1].split("_")[0]: v for c, v in rel.iloc[i].items()}
-    assert by_row[EP_TRAIT] == pytest.approx(expected * share, rel=1e-9)
-    np.testing.assert_allclose([v for f, v in by_row.items() if f != EP_TRAIT], expected * (1 - share) / pulmonary, rtol=1e-9)
+    assert by_row[EXTRAPULMONARY_TRAIT] == pytest.approx(expected * share, rel=1e-9)
+    np.testing.assert_allclose([v for f, v in by_row.items() if f != EXTRAPULMONARY_TRAIT], expected * (1 - share) / pulmonary, rtol=1e-9)
 
 
 def test_detection_keeps_age():

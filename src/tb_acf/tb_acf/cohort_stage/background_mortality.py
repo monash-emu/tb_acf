@@ -141,15 +141,15 @@ def fit_tb_mortality_decline(tb_mortality: pd.DataFrame) -> TBMortalityDecline:
 
 def background_mortality_table(cohorts: pd.DataFrame, data_dir: Path = DATA_DIR) -> pd.DataFrame:
     """For each cohort (rows of the cohort CSV, indexed by ``cohort_id``): its life table
-    (``sex``), the year it is read at (``life_table_year``), ``all_cause`` (``psi_i``),
-    ``population_tb`` (``pi_i``) and ``background`` (``mu_i = psi_i - pi_i``), all per year."""
+    (``sex``), the year it is read at (``life_table_year``), ``all_cause_mortality_rate`` (``psi_i``),
+    ``population_tb_mortality_rate`` (``pi_i``) and ``background`` (``mu_i = psi_i - pi_i``), all per year."""
     tables = load_life_tables(data_dir)
     decline = fit_tb_mortality_decline(load_tb_mortality(data_dir))
     known = cohorts["age_distribution"].notna()
     out = pd.DataFrame(index=cohorts.index)
     out["sex"] = [cohort_sex(n) if k else None for n, k in zip(cohorts["cohort_name"], known)]
     out["life_table_year"] = np.where(known, np.floor((cohorts["year_start"] + cohorts["year_end"]) / 2), np.nan)
-    out["all_cause"] = [all_cause_mortality(row, tables) for _, row in cohorts.iterrows()]
-    out["population_tb"] = decline.average(cohorts["year_start"], cohorts["year_end"])
-    out["background"] = out["all_cause"] - out["population_tb"]
+    out["all_cause_mortality_rate"] = [all_cause_mortality(row, tables) for _, row in cohorts.iterrows()]
+    out["population_tb_mortality_rate"] = decline.average(cohorts["year_start"], cohorts["year_end"])
+    out["background"] = out["all_cause_mortality_rate"] - out["population_tb_mortality_rate"]
     return out

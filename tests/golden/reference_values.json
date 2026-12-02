@@ -1,5 +1,5 @@
 {
- "commit": "ec9508e-dirty",
+ "commit": "b45e1cd-dirty",
  "cohort_stage": {
   "cohort_ids": [
    1,
@@ -131,9 +131,9 @@
   "nh": {
    "extent_diffusion": 0.04,
    "focus_diffusion": 0.016,
-   "airway_pull": 0.038,
-   "extent_drift_parenchyma": -1.3,
-   "cohort_background_mortality_rate": 0.0085
+   "focus_drift": 0.038,
+   "extent_drift_closed": -1.3,
+   "background_mortality_rate": 0.0085
   },
   "drifts": [
    -0.5,
@@ -144,7 +144,7 @@
    1.5
   ],
   "curves": {
-   "positive": [
+   "O": [
     [
      2.220446049250313e-16,
      0.0008497416577016859,
@@ -2024,7 +2024,7 @@
      0.9852977791078554
     ]
    ],
-   "negative": [
+   "C": [
     [
      0.0,
      0.0008537140020649092,
@@ -3906,7 +3906,7 @@
    ]
   },
   "start_0.71": {
-   "positive": [
+   "O": [
     0.0,
     0.0,
     0.0,
@@ -3951,7 +3951,7 @@
     0.08270717623076182,
     0.0
    ],
-   "negative": [
+   "C": [
     0.0,
     0.0,
     0.0,
@@ -4000,15 +4000,16 @@
   "log_density": [
    {
     "params": {
-     "airway_drift_mean": 0.71,
-     "airway_drift_between_sd": 0.16,
-     "parenchyma_drift_mean": -1.3,
-     "parenchyma_drift_between_sd": 0.2,
-     "cohort_overdispersion": 0.01,
+     "extent_drift_open_mean": 0.71,
+     "extent_drift_open_sd": 0.16,
+     "extent_drift_closed_mean": -1.3,
+     "extent_drift_closed_sd": 0.2,
+     "overdispersion": 0.04,
+     "open_share_overdispersion": 0.05,
      "log_extent_diffusion": -3.270169119255751,
      "log_focus_diffusion": -4.135166556742356,
-     "airway_pull": 0.038,
-     "cohort_z": [
+     "focus_drift": 0.038,
+     "z": [
       -1.5,
       -1.4491525423728813,
       -1.3983050847457628,
@@ -4071,91 +4072,93 @@
       1.5
      ]
     },
-    "value": -2093.630785874046,
+    "value": -1381.6301781083214,
     "grad": {
-     "airway_drift_between_sd": -1254.8027333143593,
-     "airway_drift_mean": -3401.312962582928,
-     "airway_pull": -6023.066727240984,
-     "cohort_overdispersion": 87097.35305769721,
-     "cohort_z": [
-      5.852381736071919,
-      4.436718817143692,
-      7.340741659497027,
-      3.778788293922551,
-      4.566712463790395,
-      -2.061442429643151,
-      -0.6775241581919196,
-      -1.870020473294586,
-      -8.411541304768985,
-      -8.251049497519304,
-      -9.665753934957948,
-      -0.40390068508914956,
-      6.164911663229855,
-      -17.707735138895018,
-      -24.552169299142022,
-      6.060555940549852,
-      -15.189132553070387,
-      -7.421331858404036,
-      -35.116831858518175,
-      -32.4840855607787,
-      -34.234550698110155,
-      -6.3116219567862135,
-      -4.02237739614054,
-      -9.26790665610143,
-      -0.8526314014833858,
-      -2.0333313656981153,
-      -0.9367732672728833,
-      -0.44911224892098234,
-      -3.255283194512059,
-      -2.3665696946784474,
-      -2.3720102214243894,
-      -2.803465011905332,
-      -7.379159163562262,
-      -4.047232373111561,
-      -3.7076750689801026,
-      -3.0208652246213394,
-      -4.117925598664802,
-      -31.21472072509573,
-      -29.79178494027228,
-      -37.419579294429695,
-      -34.84446331495401,
-      -23.370044590011915,
-      -25.413633020622537,
-      -30.282613549918064,
-      -39.38661385205256,
-      -22.88975579748659,
-      -34.492343232561915,
-      -36.53081754073634,
-      -33.58377988986857,
-      -22.988413945099744,
-      -5.607643324306402,
-      -35.423454956030426,
-      -37.28549426755161,
-      -38.08057457470897,
-      -26.07370065345458,
-      -6.703151395608552,
-      -8.955057888730993,
-      -12.913430282558197,
-      -11.945877598264842,
-      -10.565156985615637
-     ],
-     "log_extent_diffusion": -154.29903194418407,
-     "log_focus_diffusion": 541.8763153370821,
-     "parenchyma_drift_between_sd": -853.4498348676811,
-     "parenchyma_drift_mean": -1341.7111516335685
+     "extent_drift_closed_mean": -391.2846656938036,
+     "extent_drift_closed_sd": -271.6881985490536,
+     "extent_drift_open_mean": -1000.3644879992263,
+     "extent_drift_open_sd": -387.29120244344244,
+     "focus_drift": -1732.707332565984,
+     "log_extent_diffusion": -50.04080743888112,
+     "log_focus_diffusion": 145.80875038992494,
+     "open_share_overdispersion": -8.990122849635153,
+     "overdispersion": 6123.320944518241,
+     "z": [
+      3.4065009360871277,
+      2.036650434856985,
+      3.3630401667336196,
+      2.411207511017202,
+      3.164453600858593,
+      0.2212971607998312,
+      0.9970562852706593,
+      0.09281258379029778,
+      -1.7318475124616048,
+      -1.6952409566304247,
+      -1.9477153538248646,
+      0.7877653478776745,
+      2.821615781948712,
+      -3.929641902529815,
+      -5.987522622072234,
+      2.614187469599843,
+      -3.100964057880362,
+      -1.1511646366493875,
+      -8.222924384317704,
+      -8.00924244742366,
+      -8.968566740405851,
+      -1.5834381156640913,
+      -1.0164380647229032,
+      -2.4730657284885913,
+      -0.7449444669200485,
+      -1.0636847361058588,
+      0.022803837526215565,
+      0.11815099420019815,
+      -2.269711154757429,
+      -1.0875690310257222,
+      -1.2368582282470182,
+      -1.5119944299150196,
+      -4.822949641328833,
+      -2.7036988843144414,
+      -2.2124828547995223,
+      -1.980431462502552,
+      -2.7299626809919406,
+      -8.27540961395059,
+      -10.095629928351343,
+      -11.022276292330833,
+      -10.815061332102363,
+      -6.870501128253408,
+      -8.23494577591828,
+      -9.55156914661683,
+      -12.808845438862225,
+      -7.067093906279654,
+      -10.314430099282553,
+      -10.861012795950606,
+      -10.136408758566652,
+      -7.224288623482242,
+      -2.240394393429918,
+      -10.422326713227733,
+      -11.0117354837687,
+      -11.347267812800155,
+      -8.087991570357824,
+      -2.720002631736619,
+      -4.423083813506224,
+      -5.344787298667869,
+      -4.866963825010079,
+      -4.4893546353432
+     ]
     }
    },
    {
     "params": {
-     "airway_drift_mean": 0.71,
-     "airway_drift_between_sd": 0.16,
-     "parenchyma_drift_mean": -1.3,
-     "parenchyma_drift_between_sd": 0.2,
-     "cohort_overdispersion": 0.005,
+     "extent_drift_open_mean": 0.71,
+     "extent_drift_open_sd": 0.16,
+     "extent_drift_closed_mean": -1.3,
+     "extent_drift_closed_sd": 0.2,
+     "overdispersion": 0.005,
+     "open_share_overdispersion": 0.1,
      "log_extent_diffusion": -3.270169119255751,
      "log_focus_diffusion": -4.135166556742356,
-     "airway_pull": 0.038,
-     "cohort_z": [
+     "focus_drift": 0.038,
+     "z": [
       1.0,
       0.5403023058681398,
       -0.4161468365471424,
@@ -4218,13 +4221,18 @@
       -0.7710802229758452
      ]
     },
-    "value": -2856.263943696623,
+    "value": -2875.1333369116924,
     "grad": {
-     "airway_drift_between_sd": -1932.5131813278074,
-     "airway_drift_mean": -5309.720831083678,
-     "airway_pull": -9719.759741556954,
-     "cohort_overdispersion": 259527.40011208676,
-     "cohort_z": [
+     "extent_drift_closed_mean": -2082.6330431689585,
+     "extent_drift_closed_sd": -1054.5896681731128,
+     "extent_drift_open_mean": -5309.510443535002,
+     "extent_drift_open_sd": -1932.5131813278074,
+     "focus_drift": -9720.020395875908,
+     "log_extent_diffusion": -234.70904236339473,
+     "log_focus_diffusion": 842.3163737693831,
+     "open_share_overdispersion": -11.64361158743142,
+     "overdispersion": 259527.40011208676,
+     "z": [
       -30.13697972791888,
       -20.489678218226437,
       -4.398356929910916,
@@ -4285,11 +4293,7 @@
       -19.980173241031594,
       -16.08300883054272,
       0.6041959948152569
-     ],
-     "log_extent_diffusion": -234.72412660962806,
-     "log_focus_diffusion": 842.3029858910165,
-     "parenchyma_drift_between_sd": -1054.5896681731128,
-     "parenchyma_drift_mean": -2082.7581728174837
+     ]
     }
    }
   ]
@@ -4300,12 +4304,12 @@
    "state=incipient",
    "state=contained",
    "state=cleared",
-   "state=active_focus=ep_extent=1",
-   "state=active_focus=ep_extent=2",
-   "state=active_focus=ep_extent=3",
-   "state=active_focus=ep_extent=4",
-   "state=active_focus=ep_extent=5",
-   "state=active_focus=ep_extent=6",
+   "state=active_focus=extrapulmonary_extent=1",
+   "state=active_focus=extrapulmonary_extent=2",
+   "state=active_focus=extrapulmonary_extent=3",
+   "state=active_focus=extrapulmonary_extent=4",
+   "state=active_focus=extrapulmonary_extent=5",
+   "state=active_focus=extrapulmonary_extent=6",
    "state=active_focus=1_extent=1",
    "state=active_focus=1_extent=2",
    "state=active_focus=1_extent=3",
@@ -4382,27 +4386,27 @@
      "OUT"
     ],
     [
-     "state=active_focus=ep_extent=1",
+     "state=active_focus=extrapulmonary_extent=1",
      "OUT"
     ],
     [
-     "state=active_focus=ep_extent=2",
+     "state=active_focus=extrapulmonary_extent=2",
      "OUT"
     ],
     [
-     "state=active_focus=ep_extent=3",
+     "state=active_focus=extrapulmonary_extent=3",
      "OUT"
     ],
     [
-     "state=active_focus=ep_extent=4",
+     "state=active_focus=extrapulmonary_extent=4",
      "OUT"
     ],
     [
-     "state=active_focus=ep_extent=5",
+     "state=active_focus=extrapulmonary_extent=5",
      "OUT"
     ],
     [
-     "state=active_focus=ep_extent=6",
+     "state=active_focus=extrapulmonary_extent=6",
      "OUT"
     ],
     [
@@ -4560,27 +4564,27 @@
    ],
    "detection": [
     [
-     "state=active_focus=ep_extent=1",
+     "state=active_focus=extrapulmonary_extent=1",
      "state=treatment"
     ],
     [
-     "state=active_focus=ep_extent=2",
+     "state=active_focus=extrapulmonary_extent=2",
      "state=treatment"
     ],
     [
-     "state=active_focus=ep_extent=3",
+     "state=active_focus=extrapulmonary_extent=3",
      "state=treatment"
     ],
     [
-     "state=active_focus=ep_extent=4",
+     "state=active_focus=extrapulmonary_extent=4",
      "state=treatment"
     ],
     [
-     "state=active_focus=ep_extent=5",
+     "state=active_focus=extrapulmonary_extent=5",
      "state=treatment"
     ],
     [
-     "state=active_focus=ep_extent=6",
+     "state=active_focus=extrapulmonary_extent=6",
      "state=treatment"
     ],
     [
@@ -4730,8 +4734,8 @@
    ],
    "extent_left": [
     [
-     "state=active_focus=ep_extent=2",
-     "state=active_focus=ep_extent=1"
+     "state=active_focus=extrapulmonary_extent=2",
+     "state=active_focus=extrapulmonary_extent=1"
     ],
     [
      "state=active_focus=1_extent=2",
@@ -4758,8 +4762,8 @@
      "state=active_focus=6_extent=1"
     ],
     [
-     "state=active_focus=ep_extent=3",
-     "state=active_focus=ep_extent=2"
+     "state=active_focus=extrapulmonary_extent=3",
+     "state=active_focus=extrapulmonary_extent=2"
     ],
     [
      "state=active_focus=1_extent=3",
@@ -4786,8 +4790,8 @@
      "state=active_focus=6_extent=2"
     ],
     [
-     "state=active_focus=ep_extent=4",
-     "state=active_focus=ep_extent=3"
+     "state=active_focus=extrapulmonary_extent=4",
+     "state=active_focus=extrapulmonary_extent=3"
     ],
     [
      "state=active_focus=1_extent=4",
@@ -4814,8 +4818,8 @@
      "state=active_focus=6_extent=3"
     ],
     [
-     "state=active_focus=ep_extent=5",
-     "state=active_focus=ep_extent=4"
+     "state=active_focus=extrapulmonary_extent=5",
+     "state=active_focus=extrapulmonary_extent=4"
     ],
     [
      "state=active_focus=1_extent=5",
@@ -4842,8 +4846,8 @@
      "state=active_focus=6_extent=4"
     ],
     [
-     "state=active_focus=ep_extent=6",
-     "state=active_focus=ep_extent=5"
+     "state=active_focus=extrapulmonary_extent=6",
+     "state=active_focus=extrapulmonary_extent=5"
     ],
     [
      "state=active_focus=1_extent=6",
@@ -4872,8 +4876,8 @@
    ],
    "extent_right": [
     [
-     "state=active_focus=ep_extent=1",
-     "state=active_focus=ep_extent=2"
+     "state=active_focus=extrapulmonary_extent=1",
+     "state=active_focus=extrapulmonary_extent=2"
     ],
     [
      "state=active_focus=1_extent=1",
@@ -4900,8 +4904,8 @@
      "state=active_focus=6_extent=2"
     ],
     [
-     "state=active_focus=ep_extent=2",
-     "state=active_focus=ep_extent=3"
+     "state=active_focus=extrapulmonary_extent=2",
+     "state=active_focus=extrapulmonary_extent=3"
     ],
     [
      "state=active_focus=1_extent=2",
@@ -4928,8 +4932,8 @@
      "state=active_focus=6_extent=3"
     ],
     [
-     "state=active_focus=ep_extent=3",
-     "state=active_focus=ep_extent=4"
+     "state=active_focus=extrapulmonary_extent=3",
+     "state=active_focus=extrapulmonary_extent=4"
     ],
     [
      "state=active_focus=1_extent=3",
@@ -4956,8 +4960,8 @@
      "state=active_focus=6_extent=4"
     ],
     [
-     "state=active_focus=ep_extent=4",
-     "state=active_focus=ep_extent=5"
+     "state=active_focus=extrapulmonary_extent=4",
+     "state=active_focus=extrapulmonary_extent=5"
     ],
     [
      "state=active_focus=1_extent=4",
@@ -4984,8 +4988,8 @@
      "state=active_focus=6_extent=5"
     ],
     [
-     "state=active_focus=ep_extent=5",
-     "state=active_focus=ep_extent=6"
+     "state=active_focus=extrapulmonary_extent=5",
+     "state=active_focus=extrapulmonary_extent=6"
     ],
     [
      "state=active_focus=1_extent=5",
@@ -5134,56 +5138,56 @@
      "state=active_focus=6_extent=6"
     ]
    ],
-   "focus_from_ep": [
+   "focus_from_extrapulmonary": [
     [
-     "state=active_focus=ep_extent=1",
+     "state=active_focus=extrapulmonary_extent=1",
      "state=active_focus=1_extent=1"
     ],
     [
-     "state=active_focus=ep_extent=2",
+     "state=active_focus=extrapulmonary_extent=2",
      "state=active_focus=1_extent=2"
     ],
     [
-     "state=active_focus=ep_extent=3",
+     "state=active_focus=extrapulmonary_extent=3",
      "state=active_focus=1_extent=3"
     ],
     [
-     "state=active_focus=ep_extent=4",
+     "state=active_focus=extrapulmonary_extent=4",
      "state=active_focus=1_extent=4"
     ],
     [
-     "state=active_focus=ep_extent=5",
+     "state=active_focus=extrapulmonary_extent=5",
      "state=active_focus=1_extent=5"
     ],
     [
-     "state=active_focus=ep_extent=6",
+     "state=active_focus=extrapulmonary_extent=6",
      "state=active_focus=1_extent=6"
     ]
    ],
-   "focus_to_ep": [
+   "focus_to_extrapulmonary": [
     [
      "state=active_focus=1_extent=1",
-     "state=active_focus=ep_extent=1"
+     "state=active_focus=extrapulmonary_extent=1"
     ],
     [
      "state=active_focus=1_extent=2",
-     "state=active_focus=ep_extent=2"
+     "state=active_focus=extrapulmonary_extent=2"
     ],
     [
      "state=active_focus=1_extent=3",
-     "state=active_focus=ep_extent=3"
+     "state=active_focus=extrapulmonary_extent=3"
     ],
     [
      "state=active_focus=1_extent=4",
-     "state=active_focus=ep_extent=4"
+     "state=active_focus=extrapulmonary_extent=4"
     ],
     [
      "state=active_focus=1_extent=5",
-     "state=active_focus=ep_extent=5"
+     "state=active_focus=extrapulmonary_extent=5"
     ],
     [
      "state=active_focus=1_extent=6",
-     "state=active_focus=ep_extent=6"
+     "state=active_focus=extrapulmonary_extent=6"
     ]
    ],
    "focus_up": [
@@ -5310,7 +5314,7 @@
    ],
    "healing": [
     [
-     "state=active_focus=ep_extent=1",
+     "state=active_focus=extrapulmonary_extent=1",
      "state=recovered"
     ],
     [
@@ -5365,7 +5369,7 @@
    "progression": [
     [
      "state=incipient",
-     "state=active_focus=ep_extent=1"
+     "state=active_focus=extrapulmonary_extent=1"
     ],
     [
      "state=incipient",
@@ -5395,7 +5399,7 @@
    "relapse": [
     [
      "state=treatment",
-     "state=active_focus=ep_extent=1"
+     "state=active_focus=extrapulmonary_extent=1"
     ],
     [
      "state=treatment",
@@ -5430,7 +5434,7 @@
    ],
    "tb_death": [
     [
-     "state=active_focus=ep_extent=6",
+     "state=active_focus=extrapulmonary_extent=6",
      "OUT"
     ],
     [
@@ -5703,25 +5707,25 @@
   },
   "joint_4x4": {
    "truth_sites": {
-    "airway_drift_mean": 0.71,
-    "airway_drift_between_sd": 0.14660696213035015,
+    "extent_drift_open_mean": 0.71,
+    "extent_drift_open_sd": 0.14660696213035015,
     "contact_rate_A": 190.0,
-    "airway_drift_z_A": -1.4324012785510571,
+    "z_A": -1.4324012785510571,
     "contact_rate_B": 175.0,
-    "airway_drift_z_B": 0.0,
+    "z_B": 0.0,
     "contact_rate_C": 170.0,
-    "airway_drift_z_C": 1.4324012785510578
+    "z_C": 1.4324012785510578
    },
    "log_density_at_truth": -5.417893879720825,
    "grad_at_truth": {
-    "airway_drift_between_sd": -12.027406831668284,
-    "airway_drift_mean": -3.6116786004100305,
-    "airway_drift_z_A": 5.882858825012755,
-    "airway_drift_z_B": -1.0337381402601968,
-    "airway_drift_z_C": -5.378617912549868,
     "contact_rate_A": 22.807631807975564,
     "contact_rate_B": -9.181980313979047,
-    "contact_rate_C": 40.22056355141366
+    "contact_rate_C": 40.22056355141366,
+    "extent_drift_open_mean": -3.6116786004100305,
+    "extent_drift_open_sd": -12.027406831668284,
+    "z_A": 5.882858825012755,
+    "z_B": -1.0337381402601968,
+    "z_C": -5.378617912549868
    },
    "lhs16_log_density": [
     -2171.634110173216,
@@ -5742,125 +5746,125 @@
     -245.53931479396442
    ],
    "laplace_sites": [
-    "airway_drift_between_sd",
-    "airway_drift_mean",
-    "airway_drift_z_A",
-    "airway_drift_z_B",
-    "airway_drift_z_C",
     "contact_rate_A",
     "contact_rate_B",
-    "contact_rate_C"
+    "contact_rate_C",
+    "extent_drift_open_mean",
+    "extent_drift_open_sd",
+    "z_A",
+    "z_B",
+    "z_C"
    ],
    "newton_best2": [
     {
      "converged": true,
-     "log_density": 1.5829502440290033,
+     "log_density": 1.582940631155572,
      "x": [
-      -1.738173006782421,
-      0.6746482868778926,
-      -0.8884635922555445,
-      0.20975664285197101,
-      -0.05561386252057987,
-      5.240248126440741,
-      5.157730803862873,
-      5.303480600640849
+      5.240347421692477,
+      5.157777298637676,
+      5.30347565439038,
+      0.6747856841629246,
+      -1.736794473742308,
+      -0.8884922647175669,
+      0.20830996900517684,
+      -0.05625463874744942
      ]
     },
     {
      "converged": true,
-     "log_density": 1.58294976807877,
+     "log_density": 1.582947386763528,
      "x": [
-      -1.7382310188880306,
-      0.6746457295575886,
-      -0.8884178857377235,
-      0.20980782854349772,
-      -0.05558926954110556,
-      5.2402408633959014,
-      5.157730623198635,
-      5.3034821676337724
+      5.240286724340765,
+      5.157764880203422,
+      5.303475775228304,
+      0.674732787497384,
+      -1.737564166650037,
+      -0.8886099480734141,
+      0.20886279884716957,
+      -0.05605370248957225
      ]
     }
    ],
    "laplace_cov": [
     [
-     0.17721093087242826,
-     0.0064997239638195205,
-     0.09043591185586619,
-     -0.061568714239710956,
-     -0.024000675183858,
-     0.0069781520529905335,
-     -0.0019500243874998832,
-     -0.0003190122945430984
+     0.006970491733639396,
+     -5.616193046309403e-06,
+     6.082551157890089e-05,
+     -0.000450921466248721,
+     0.0069362499115522966,
+     -0.017965774598518225,
+     0.001154923556793707,
+     0.0023504925219822556
     ],
     [
-     0.0064997239638195205,
-     0.005190993204153084,
-     -0.021800444880208325,
-     -0.027113441432133133,
-     -0.023969544740428266,
-     -0.0004501560714193987,
-     -0.0006388216938481744,
-     -0.0005276425115161126
+     -5.616193046309382e-06,
+     0.0037663617204701403,
+     6.280959543692226e-05,
+     -0.0006476061563373412,
+     -0.0022040263882339302,
+     0.0017471705198810997,
+     -0.01515461209243286,
+     0.0029386237161322434
     ],
     [
-     0.09043591185586619,
-     -0.02180044488020833,
-     0.281682005572149,
-     0.09463473619219077,
-     0.10485051122351798,
-     -0.017954482921887976,
-     0.0018819418796942337,
-     0.0024538338703521453
+     6.0825511578900716e-05,
+     6.280959543692211e-05,
+     0.004791504911791186,
+     -0.00052612949061134,
+     -0.00031528076450684035,
+     0.0024471192641998683,
+     0.0026896376014983164,
+     -0.015707954749764434
     ],
     [
-     -0.061568714239710956,
-     -0.027113441432133133,
-     0.09463473619219077,
-     0.26112454867886303,
-     0.12421490364105973,
-     0.0011192196179114044,
-     -0.01524444156670611,
-     0.0027001538502649334
+     -0.0004509214662487206,
+     -0.000647606156337341,
+     -0.0005261294906113399,
+     0.00519193253553132,
+     0.006480148388235573,
+     -0.02180185939362746,
+     -0.027079506675373313,
+     -0.023961331103562883
     ],
     [
-     -0.024000675183858008,
-     -0.02396954474042827,
-     0.10485051122351798,
-     0.12421490364105973,
-     0.2913138419344413,
-     0.0023467824220017317,
-     0.00290887814345657,
-     -0.015692204901145246
+     0.006936249911552296,
+     -0.002204026388233931,
+     -0.0003152807645068402,
+     0.006480148388235573,
+     0.17728502359724135,
+     0.09064817956720372,
+     -0.060804401344831234,
+     -0.023827334966107807
     ],
     [
-     0.006978152052990532,
-     -0.0004501560714193988,
-     -0.017954482921887976,
-     0.0011192196179114053,
-     0.002346782422001732,
-     0.006970764968685859,
-     4.0933489477544786e-06,
-     6.0996725016383996e-05
+     -0.01796577459851823,
+     0.0017471705198810995,
+     0.002447119264199867,
+     -0.02180185939362746,
+     0.09064817956720372,
+     0.28161709665350004,
+     0.09489987555267135,
+     0.10485263620303087
     ],
     [
-     -0.0019500243874998836,
-     -0.0006388216938481744,
-     0.0018819418796942337,
-     -0.015244441566706108,
-     0.0029088781434565697,
-     4.09334894775449e-06,
-     0.0037604446107119705,
-     6.260934096918828e-05
+     0.0011549235567937073,
+     -0.01515461209243286,
+     0.0026896376014983146,
+     -0.027079506675373316,
+     -0.06080440134483124,
+     0.09489987555267135,
+     0.2603708836874862,
+     0.12400453228365815
     ],
     [
-     -0.00031901229454309806,
-     -0.0005276425115161128,
-     0.0024538338703521457,
-     0.0027001538502649317,
-     -0.015692204901145246,
-     6.099672501638412e-05,
-     6.260934096918826e-05,
-     0.004786986730815669
+     0.0023504925219822556,
+     0.002938623716132244,
+     -0.015707954749764434,
+     -0.023961331103562886,
+     -0.023827334966107807,
+     0.10485263620303086,
+     0.12400453228365815,
+     0.2910150020966736
     ]
    ]
   }

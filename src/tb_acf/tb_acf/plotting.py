@@ -104,7 +104,7 @@ def plot_cohort_fits(
     typical_curves: np.ndarray,
     new_curves: np.ndarray,
     interval: float = 0.95,
-    label: str = "smear-positive",
+    label: str = "O",
 ) -> go.Figure:
     """Observed cohorts against the hierarchical fit: each cohort's own curve, and the cohorts as a group.
 
@@ -113,7 +113,7 @@ def plot_cohort_fits(
     cohorts against the typical cohort and a new cohort (``typical_curves``, ``new_curves``:
     posterior draws x times). ``cohort_obs`` needs columns cohort_id, time_years and perc_death;
     ``cohorts`` is indexed by cohort id with columns author and cohort_size (hover labels).
-    ``label`` names the cohorts in the title (for example their smear status).
+    ``label`` names the cohorts in the title (``"O"`` or ``"C"``).
     """
     pct = f"{interval:.0%}"
     fig = make_subplots(
@@ -154,7 +154,7 @@ def plot_cohort_fits(
         height=500,
     )
     fig.update_xaxes(title_text="Years since diagnosis")
-    upper = label != "smear-positive"
+    upper = label != "O"
     fig.update_layout(
         {
             _legend(2): dict(

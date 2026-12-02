@@ -181,11 +181,11 @@ Stage 2 calibrates the settings jointly, with Stage 1's answer as the prior on h
   <div class="flow-inputs">
     <div class="flow-col">
       <p class="flow-head">Stage 1: historical cohorts</p>
-      <div class="step">41 smear-positive untreated cohorts, 177 observations</div>
+      <div class="step">41 O untreated cohorts, 177 observations</div>
       <div class="arrow" aria-hidden="true">↓</div>
       <div class="step">Hierarchical cohort model <span class="where">notebook 01, tools/run_cohort_stage.py</span></div>
       <div class="arrow" aria-hidden="true">↓</div>
-      <div class="step">Posterior of <code>airway_drift_mean</code>, <code>airway_drift_between_sd</code> <span class="where">CohortStageSummary → priors</span></div>
+      <div class="step">Posterior of <code>extent_drift_open_mean</code>, <code>extent_drift_open_sd</code> <span class="where">CohortStageSummary → priors</span></div>
     </div>
     <div class="flow-col">
       <p class="flow-head">Stage 2: settings</p>
@@ -211,20 +211,20 @@ Stage 2 calibrates the settings jointly, with Stage 1's answer as the prior on h
 
 <h3>Stage 1</h3>
 <p>The hierarchical cohort model in <code>notebooks/03-CohortStage.ipynb</code> fits each cohort's
-<code>extent_drift_airway</code> (the drift towards far-advanced disease at the top of the pulmonary-focus axis)
+<code>extent_drift_open</code> (the drift towards far-advanced disease at the top of the pulmonary-focus axis)
 as a draw from a population distribution. <code>tools/run_cohort_stage.py</code> runs the notebook's own cells and saves
-the posterior to <code>results/cohort_stage/nuts_200x200</code>: all 60 cohorts (smear-positive and smear-negative), each at its own two
-drifts; 200 warm-up and 200 draws × 4 chains, 3.8 hours, 1 divergence, max R-hat 1.07. It gives <code>airway_drift_mean</code>
+the posterior to <code>results/cohort_stage/nuts_200x200</code>: all 60 cohorts (O and C), each at its own two
+drifts; 200 warm-up and 200 draws × 4 chains, 3.8 hours, 1 divergence, max R-hat 1.07. It gives <code>extent_drift_open_mean</code>
 0.710 ± 0.092 and a between-cohort SD with median 0.146. (Numbers elsewhere on this page predate that refit.)</p>
 
 <h3>Stage 2</h3>
-<p>Each setting is one population with its own <code>contact_rate</code> and <code>extent_drift_airway</code>, its own time
+<p>Each setting is one population with its own <code>contact_rate</code> and <code>extent_drift_open</code>, its own time
 window and its own targets, so each has its own model build and its own <code>BayesianModel</code>. There's no
 vmap across settings, because real settings will differ in period and data. The joint model samples:</p>
 <ul>
-  <li><code>airway_drift_mean</code> and <code>airway_drift_between_sd</code>, with Stage 1's posterior summarised as Normal and log-Normal priors;</li>
-  <li>per setting, <code>contact_rate_s</code> (log-Normal, median 60) and a non-centred offset <code>airway_drift_z_s ~ N(0, 1)</code>, with
-  <code>extent_drift_airway_s = airway_drift_mean + airway_drift_between_sd × airway_drift_z_s</code>.</li>
+  <li><code>extent_drift_open_mean</code> and <code>extent_drift_open_sd</code>, with Stage 1's posterior summarised as Normal and log-Normal priors;</li>
+  <li>per setting, <code>contact_rate_s</code> (log-Normal, median 60) and a non-centred offset <code>z_s ~ N(0, 1)</code>, with
+  <code>extent_drift_open_s = extent_drift_open_mean + extent_drift_open_sd × z_s</code>.</li>
 </ul>
 
 <h3>Running it</h3>
@@ -255,7 +255,7 @@ pixi run python tools/run_sim_stage.py all --config dev_age             # with t
 <p>The three settings are synthetic. Their parameters were picked so the demo exercises the parts of the
 method that matter, not to mimic any real place.</p>
 <ul>
-  <li><strong>Natural history from Stage 1.</strong> Each setting's true <code>extent_drift_airway</code> sits near the
+  <li><strong>Natural history from Stage 1.</strong> Each setting's true <code>extent_drift_open</code> sits near the
   15th, 50th and 85th percentile of a new cohort under the Stage 1 posterior (about Normal(0.074, 0.144)),
   so the settings span the plausible range.</li>
   <li><strong>Transmission set for a realistic burden.</strong> Contact rates were chosen so true prevalence is about
@@ -295,7 +295,7 @@ observation, and its data are simulated that way. The designs are the same; the 
         differences disagreed with autodiff gradients by up to 135. The new rates are smooth, keep the drift exact and give
         a single row's death probability exactly σ(v/D) at any grid size; the worst gradient gap is now 0.01.</td></tr>
     <tr><td>Stage 1 re-fitted under the new rates</td>
-        <td>The settings' prior has to come from the same model. <code>airway_drift_mean</code> moved from 0.0788 to 0.0743.</td></tr>
+        <td>The settings' prior has to come from the same model. <code>extent_drift_open_mean</code> moved from 0.0788 to 0.0743.</td></tr>
     <tr><td>Designs re-tuned</td><td>The same contact rates now gave 700–1550 per 100k; they were lowered to 50, 40 and 38.</td></tr>
     <tr><td>Population model as a function (<code>population.py</code>), multi-setting helpers (<code>multisetting.py</code>)</td>
         <td>Each setting needs its own build; the notebook's model had to be importable and tested.</td></tr>
@@ -424,7 +424,7 @@ misleading data. The long fit (stop at R-hat 1.01, ESS 400):</p>
   <li><strong>Geometry.</strong> Contact rate and drift trade off strongly within each setting (correlation about −0.92 in the joint model), and the
   joint posterior's condition number is about 1e4. The dense metric started from the Laplace approximation handles this; the identity metric ran to
   maximum tree depth.</li>
-  <li><strong>Pooling.</strong> The hyperparameters barely move from the Stage 1 prior (<code>airway_drift_mean</code> median 0.068 against 0.074): three settings
+  <li><strong>Pooling.</strong> The hyperparameters barely move from the Stage 1 prior (<code>extent_drift_open_mean</code> median 0.068 against 0.074): three settings
   add little to 41 cohorts. C's drift shrinks only slightly towards the mean, since two other settings say little about the between-setting spread.</li>
   <li><strong>Posterior runs</strong> reproduce the observations, including C's: prevalence median 599 against an observed 590 (true 435).</li>
 </ul>

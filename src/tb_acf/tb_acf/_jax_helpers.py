@@ -19,7 +19,7 @@ class CallbackLikelihood:
     ``jax.hessian`` through it fails, so take an exact Hessian from the model itself.
     """
 
-    def __init__(self, bayesian_model: BayesianModel, names=("contact_rate", "extent_drift_airway")):
+    def __init__(self, bayesian_model: BayesianModel, names=("contact_rate", "extent_drift_open")):
         self.names = tuple(names)
         n = len(self.names)
         self.value_and_grad = jax.jit(jax.value_and_grad(

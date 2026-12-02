@@ -31,12 +31,12 @@ def run(population_model, params, **kw):
 
 def test_matches_notebook_and_conserves_population(population_model):
     # Passive detection off, which leaves the model of before detection was added
-    res = run(population_model, {"contact_rate": 180.0, "extent_drift_airway": 0.71, "detect_rate_current": 0.0})
+    res = run(population_model, {"contact_rate": 180.0, "extent_drift_open": 0.71, "detect_rate_current": 0.0})
     pop = np.asarray(res["population"].values)
     np.testing.assert_allclose(pop, 10100.0, rtol=1e-9)  # births replace all deaths
     # Same structure as the population model of notebook 01 at bd2f213, cells 17-19, plus the extrapulmonary
     # row. Recorded at the current fixed natural history (tb_acf.parameters): 3841.35 before the
-    # extrapulmonary row; earlier, at contact_rate 45 and extent_drift_airway 0 under the placeholder
+    # extrapulmonary row; earlier, at contact_rate 45 and extent_drift_open 0 under the placeholder
     # natural history, 257.87 under the upwind scheme, 439.63 after the Scharfetter-Gummel change on
     # extent, 458.90 with it on focus too
     assert float(res["prevalence_per_100k"].values[-1]) == pytest.approx(3928.38, rel=1e-3)
@@ -45,7 +45,7 @@ def test_matches_notebook_and_conserves_population(population_model):
 
 def test_conserves_population_with_detection(population_model):
     # Births replace untreated TB deaths and TB deaths on treatment too
-    res = run(population_model, {"contact_rate": 180.0, "extent_drift_airway": 0.71}, t1=130.0)
+    res = run(population_model, {"contact_rate": 180.0, "extent_drift_open": 0.71}, t1=130.0)
     np.testing.assert_allclose(np.asarray(res["population"].values), 10100.0, rtol=1e-9)
     assert float(res["notifications"].values[-1]) > 0.0
 
@@ -66,12 +66,12 @@ def test_flow_edges(population_model):
 
 def test_first_step_progression_flow(population_model):
     # Progression is rate x incipient stock; at t=0 incipient is empty, so the flow is 0
-    res = run(population_model, {"contact_rate": 45.0, "extent_drift_airway": 0.0})
+    res = run(population_model, {"contact_rate": 45.0, "extent_drift_open": 0.0})
     assert float(res["incidence"].values[0]) == pytest.approx(0.0, abs=1e-12)
 
 
 def test_survey_outputs(population_model):
-    res = run(population_model, {"contact_rate": 60.0, "extent_drift_airway": 0.1})
+    res = run(population_model, {"contact_rate": 60.0, "extent_drift_open": 0.1})
     prev = np.asarray(res["prevalence_per_100k"].values)
     np.testing.assert_allclose(np.asarray(res["log_prevalence_per_100k"].values), np.log(prev), rtol=1e-12)
     share = np.asarray(res["far_advanced_share"].values)
@@ -115,11 +115,11 @@ def test_callback_likelihood_matches_model():
     import jax.numpy as jnp
     focus, extent = grid(4, 4)
     setting = build_setting(DESIGNS[1], focus, extent)
-    bayesian_model = setting_model(setting, NormalPrior("extent_drift_airway", 0.07, 0.15))
+    bayesian_model = setting_model(setting, NormalPrior("extent_drift_open", 0.07, 0.15))
     cb = CallbackLikelihood(bayesian_model)
 
     def f(model):
-        return lambda c, v: model.log_likelihood({"contact_rate": c, "extent_drift_airway": v})
+        return lambda c, v: model.log_likelihood({"contact_rate": c, "extent_drift_open": v})
 
     a = (jnp.float64(42.0), jnp.float64(0.05))
     v0, g0 = jax.jit(jax.value_and_grad(f(bayesian_model), argnums=(0, 1)))(*a)
@@ -167,7 +167,7 @@ def test_age_flow_edges(aged_model):
 
 def test_age_groups_reproduce_model_without_age(population_model, aged_model):
     """Ageing only moves people between bands and every band has the same rates, so the totals are unchanged."""
-    params = {"contact_rate": 180.0, "extent_drift_airway": 0.71}
+    params = {"contact_rate": 180.0, "extent_drift_open": 0.71}
     base, aged = run(population_model, params), run(aged_model, params)
     np.testing.assert_allclose(np.asarray(aged["population"].values), 10100.0, rtol=1e-9)
     for k in ("prevalence_per_100k", "tb_mortality_per_100k", "far_advanced_share", "incidence"):
@@ -184,7 +184,7 @@ def test_ageing_first_step_and_stable_distribution(aged_model):
     outs["ageing"] = FlowMass("ageing").sum_by(aged_model.age, side="source")
     for a in aged_model.age.traits:
         outs[f"pop_{a}"] = Compartments(where=aged_model.age[a]).sum_by()
-    p = {**FIXED_PARAMS, "contact_rate": 45.0, "extent_drift_airway": 0.0}
+    p = {**FIXED_PARAMS, "contact_rate": 45.0, "extent_drift_open": 0.0}
     res = outs.evaluate(aged_model.compiled.run(p, save=outs.plan(), t0=0.0, t1=1.0, dt=0.2), p)
     first = res["ageing"].to_pandas().iloc[0]
     n0, n5 = (float(np.asarray(res[f"pop_{a}"].values)[0]) for a in ("0", "5"))

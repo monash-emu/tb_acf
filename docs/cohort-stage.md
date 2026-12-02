@@ -1,4 +1,4 @@
-# The cohort stage (Stage 1): method
+# Stage 1: method
 
 How the natural history of untreated active TB is estimated from the historical cohorts. This is
 the method in one place. The code it describes is in `tb_acf.cohort_stage`; the landscape itself
@@ -12,29 +12,35 @@ than repeated; the notebook renders them.
 The 60 cohorts of people with untreated TB compiled by Ragonnet et al. (CID 2021), extracted from
 their code by `tools/extract_ragonnet_cohorts.py` (`tb_acf.cohort_stage.data.load_cohorts`):
 
-- 41 smear-positive and 19 smear-negative cohorts, using Ragonnet et al.'s classification (the
-  four Baart De La Faille "smear unsure" cohorts count as smear-negative);
+- 41 O and 19 C cohorts (below), using Ragonnet et al.'s classification by sputum smear (the
+  four Baart De La Faille "smear unsure" cohorts count as C; TASKS C7);
 - for each cohort, the cumulative percentage dead at reported times after diagnosis (whole
   years, up to 31), the cohort size, the years of recruitment and, for 20 cohorts, the age
   distribution.
 
 Deaths are from all causes.
 
+**O and C.** The cohorts are of two kinds. Tiemersma et al. (PLoS ONE 2011) map them to
+smear-positive and smear-negative disease; most of the original studies called them "open" and
+"closed" TB, by whether bacilli were readily found in the sputum. Here they are **O** and **C**:
+the two kinds of cohort, and the two ends of the pulmonary focus axis where they start
+(section 3).
+
 ## 2. The cohort model
 
-A closed group of people with untreated active TB and no transmission
+A fixed group of people with untreated active TB and no transmission
 (`tb_acf.cohort_stage.model.build_cohort_model`):
 
 - **Active TB** is the focus x extent landscape of `active-tb-landscape.md`: one extrapulmonary
-  row and 6 pulmonary focus rows (parenchyma to airways) by 6 extent columns. Drift and diffusion
+  row and 6 pulmonary focus rows (from the C end, $y = 0$, to the O end, $y = 1$) by 6 extent columns. Drift and diffusion
   move people between adjacent cells with Scharfetter-Gummel rates; they heal out of the first
   extent column to `recovered` and die of TB out of the last. On the pulmonary axis the extent
-  drift is $v_x(y) = v_\text{low}(1 - y) + v_\text{high}\,y$, from $v_\text{low}$
-  (`extent_drift_parenchyma`, $y = 0$) to $v_\text{high}$ (`extent_drift_airway`, $y = 1$); the extent
+  drift is $v_x(y) = v_C(1 - y) + v_O\,y$, from $v_C$
+  (`extent_drift_closed`, $y = 0$) to $v_O$ (`extent_drift_open`, $y = 1$); the extent
   and focus diffusions are $D_x$ (`extent_diffusion`) and $D_y$ (`focus_diffusion`); and the focus
-  drift between pulmonary rows is $v_y = c\,x$ (`airway_pull`).
-- **Extrapulmonary disease** is its own row, with its own extent drift $v_\text{EP}$
-  (`extent_drift_extrapul`). It exchanges people with the first pulmonary row by focus diffusion
+  drift between pulmonary rows is $v_y = v_F\,x$ (`focus_drift`).
+- **Extrapulmonary disease** is its own row, with its own extent drift $v_E$
+  (`extent_drift_extrapulmonary`). It exchanges people with the first pulmonary row by focus diffusion
   only. A share `extrapulmonary_share` of new active TB starts there; the rest is spread evenly
   over the pulmonary rows. No cohort was extrapulmonary, so both are fixed here
   (`tb_acf.parameters`); the extrapulmonary row matters to the cohorts only through the starting
@@ -59,14 +65,14 @@ where $Q_A$ is the generator restricted to the active cells (moves, healing, TB 
 background death). Every cohort was pulmonary, so prevalence is then restricted to the cohort's
 band of the pulmonary axis (never the extrapulmonary row) and normalised to one person:
 
-- smear-positive ("open"): $y \ge$ `SMEAR_POSITIVE_FOCUS_MIN`;
-- smear-negative ("closed"): $y <$ `SMEAR_POSITIVE_FOCUS_MIN`.
+- O cohorts: $y \ge y_O$ (`OPEN_FOCUS_MIN`);
+- C cohorts: $y < y_O$.
 
-The threshold is a judgement, set so that the open share of pulmonary prevalence implied by the
-fitted natural history is close to the 47-68% open in the three studies that report both (checked
-in notebook 03). Rows that straddle it count in proportion (`focus_band_weights`). The start is
+The threshold $y_O$ is fixed. The three studies that report both O and C cohorts tie the O share
+of pulmonary prevalence above it to their 47-68% O (section 6), which is what anchors the focus
+axis. Rows that straddle it count in proportion (`focus_band_weights`). The start is
 recomputed for every cohort at every parameter value, because it depends on that cohort's
-drifts. Smear-positive and smear-negative cohorts share everything else.
+drifts. O and C cohorts share everything else.
 
 ## 4. Each cohort's curve
 
@@ -84,22 +90,22 @@ and its gradient compiles in seconds.
 Each cohort $i$ has one standardised effect $z_i \sim \text{Normal}(0, 1)$ that moves both of its
 drifts, each with its own between-cohort SD (`tb_acf.cohort_stage.fit.hierarchical_model`):
 
-$$v_{\text{high},i} = \mu_\text{high} + \sigma_\text{high}\, z_i, \qquad
-v_{\text{low},i} = \mu_\text{low} + \sigma_\text{low}\, z_i, \qquad \sigma_\text{high}, \sigma_\text{low} \ge 0.$$
+$$v_{O,i} = \bar v_O + \sigma_O\, z_i, \qquad
+v_{C,i} = \bar v_C + \sigma_C\, z_i, \qquad \sigma_O, \sigma_C \ge 0.$$
 
 - The two drifts are perfectly positively correlated across cohorts: a cohort whose disease
-  advances fast at the airway end also does so at the parenchymal end. Each cohort's data
-  mostly inform one of its drifts (smear-positive cohorts start near the airway end,
-  smear-negative ones lower down), so the data cannot distinguish this from independent drifts.
+  advances fast at the O end also does so at the C end. Each cohort's data mostly inform one of
+  its drifts (O cohorts start near the O end, C cohorts lower down), so the data cannot
+  distinguish this from independent drifts.
   One effect per cohort halves the cohort-level parameters, and constraining both SDs to be
   non-negative removes the sign ambiguity a free loading would have.
-- $D_x$, $D_y$, $c$ and the overdispersion $\rho$ (section 6) are shared by all cohorts. Cohorts are otherwise
+- $D_x$, $D_y$, $v_F$ and the overdispersion $\rho$ (section 6) are shared by all cohorts. Cohorts are otherwise
   independent, including cohorts from the same study.
 
-Sites (names in code): $\mu_\text{high}$ `airway_drift_mean`, $\sigma_\text{high}$
-`airway_drift_between_sd`, $\mu_\text{low}$ `parenchyma_drift_mean`, $\sigma_\text{low}$
-`parenchyma_drift_between_sd`, $z_i$ `cohort_z`; the cohort drifts are the deterministic sites
-`airway_drift` and `parenchyma_drift`.
+Sites (names in code): $\bar v_O$ `extent_drift_open_mean`, $\sigma_O$
+`extent_drift_open_sd`, $\bar v_C$ `extent_drift_closed_mean`, $\sigma_C$
+`extent_drift_closed_sd`, $z_i$ `z`; the cohort drifts are the deterministic sites
+`extent_drift_open` and `extent_drift_closed`.
 
 ## 6. Likelihood
 
@@ -118,12 +124,30 @@ $$d_{ik} \sim \text{BetaBinomial}\big(n_{ik},\ p_{ik},\ \rho\big), \qquad
 
 independently over cohorts and intervals given the curves (shape parameters
 $p_{ik}(1 - \rho)/\rho$ and $(1 - p_{ik})(1 - \rho)/\rho$). The overdispersion $\rho$
-(`cohort_overdispersion`), the correlation between two people's deaths in the same interval, is
+(`overdispersion`), the correlation between two people's deaths in the same interval, is
 shared by every cohort and has a flat prior on $[0, 1]$; $\rho = 0$ is the binomial Ragonnet et al.
 used. It absorbs variation beyond the binomial (heterogeneity within a cohort, how deaths were
 counted, and where the landscape cannot follow a cohort's exact curve), so that large cohorts do
 not pin their curves down more tightly than the model can honour. This uses each death once,
 weights cohorts by their size, and handles reports of no deaths directly.
+
+**The O shares.** The cohort curves barely identify $D_y$ and $v_F$, which set how prevalence
+spreads along the focus axis: in a fit to the curves alone, $D_y$ went to the bottom of its prior,
+$v_F$ spread over most of its range, and the O share of pulmonary prevalence rose to about 80%. So
+the likelihood also has the three studies that report both O and C cohorts (Baart De La Faille,
+Furth, Magnusson; `CohortLikelihood.open_share_counts`). Study $s$'s $O_s$ O patients out of its
+$N_s$ O and C patients (summed cohort sizes) are
+
+$$O_s \sim \text{BetaBinomial}\big(N_s,\ q,\ \rho_S\big)$$
+
+(`CohortLikelihood.open_share_loglik`), where $q$ is the O share of pulmonary prevalence (the
+steady state of section 3 at or above $y_O$, over all pulmonary prevalence;
+`CohortModel.open_share`) of a typical cohort: both drifts at their between-cohort means
+($z = 0$) and the mean background death rate. The studies differ (47%, 68% and 48% O) far
+more than a binomial allows, so they have their own overdispersion $\rho_S$
+(`open_share_overdispersion`, flat prior on $[0, 1]$). The shares describe patients diagnosed in
+those studies, not true prevalence (section 11), and Baart De La Faille's split may be by smear
+status at discharge rather than admission (TASKS C7).
 
 ## 7. Background mortality
 
@@ -180,31 +204,31 @@ NUTS (numpyro; `run_nuts_chunked`):
   inspected while it runs and extended (`--extend`) without repeating warm-up.
 
 Most of the run time is early warm-up, before the step size and mass matrix adapt: with trees at
-the 255-step cap each iteration takes about a minute. After adaptation a draw takes about 46
-gradient steps.
+the 255-step cap each iteration takes one to two minutes (warm-up was 3.2 of the development
+fit's 4.2 hours). After adaptation a draw takes about 36 gradient steps.
 
 **Convergence targets** (AGENTS.md): R-hat below 1.05 (below 1.2 for quick development runs)
 while developing; at most 1.01, with enough effective samples, for reported results.
 
-## 10. What the sim stage takes
+## 10. What Stage 2 takes
 
-For now, the posterior means of $v_\text{low}$, $D_x$, $D_y$ and $c$ are the sim stage's fixed
-values (`tb_acf.parameters`), and the posterior of $\mu_\text{high}$ and $\sigma_\text{high}$,
+For now, the posterior means of $v_C$, $D_x$, $D_y$ and $v_F$ are Stage 2's fixed
+values (`tb_acf.parameters`), and the posterior of $\bar v_O$ and $\sigma_O$,
 summarised as Normal and log-Normal (`tb_acf.cohort_stage.summary.CohortStageSummary`), is the
-prior of the sim stage's hierarchical $v_\text{high}$ across settings. To come: the joint posterior
-of the shared natural history as the sim stage's prior.
+prior of Stage 2's hierarchical $v_O$ across settings. To come: the joint posterior
+of the shared natural history as Stage 2's prior.
 
 ## 11. Known limitations
 
-- **Focus threshold.** `SMEAR_POSITIVE_FOCUS_MIN` is a judgement, checked against the open share
-  of the three studies that report both, which describe diagnosed or notified patients rather
-  than true prevalence.
-- **Extrapulmonary disease** is fixed in the cohort stage, which has no extrapulmonary data: its
-  extent drift is set so that it is a plausible share of detections in the sim stage
+- **Focus threshold and O shares.** $y_O$ is fixed, and the three studies' O shares anchor the
+  focus axis through it, although they describe diagnosed patients rather than true prevalence,
+  and only three studies inform $\rho_S$.
+- **Extrapulmonary disease** is fixed in Stage 1, which has no extrapulmonary data: its
+  extent drift is set so that it is a plausible share of detections in Stage 2
   (`tb_acf.parameters`).
 - **Background mortality** is fixed and constant over follow-up (section 7), although each
   cohort ages and population TB mortality falls during it.
 - **Grid resolution.** $D_x$ is identified only together with the grid's numerical diffusion; the
-  sim stage must use the same grid for the estimates to carry over.
-- **Correlated drifts** are an assumption the data cannot test (section 5); it matters if the sim
-  stage lets $v_\text{low}$ vary between settings.
+  Stage 2 must use the same grid for the estimates to carry over.
+- **Correlated drifts** are an assumption the data cannot test (section 5); it matters if Stage 2
+  lets $v_C$ vary between settings.

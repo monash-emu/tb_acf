@@ -24,7 +24,7 @@ not committed.
 ## 1. What a setting is
 
 A setting is one population with its own transmission (`contact_rate`) and its own natural
-history (`extent_drift_airway`, the drift towards far-advanced disease at the top of the
+history (`extent_drift_open`, the drift towards far-advanced disease at the top of the
 pulmonary-focus axis; see [`active-tb-landscape.md`](active-tb-landscape.md)). Like real
 settings, each has its own time window and its own targets. Each setting therefore gets its
 own model build and its own `BayesianModel`, and the joint numpyro model adds their
@@ -33,21 +33,21 @@ period and targets.
 
 ## 2. The two stages
 
-- **Stage 1** fits all 60 Ragonnet untreated cohorts (41 smear-positive, 19 smear-negative; 314
+- **Stage 1** fits all 60 Ragonnet untreated cohorts (41 O, 19 C; 314
   observations) with a hierarchical model in which each cohort has its own two extent drifts
   (`notebooks/03-CohortStage.ipynb`). The current fit (`results/cohort_stage/nuts_200x200`,
   written by `tools/run_cohort_stage.py`) has 200 warm-up and 200 draws × 4 chains. It took 3.8
   hours, with 1 divergence, max R-hat 1.07 and min bulk ESS 49 (a development fit):
-  - `airway_drift_mean` 0.710 ± 0.092;
-  - `airway_drift_between_sd` median 0.146 (log-scale SD 0.466);
-  - the rest of the natural history (`extent_drift_extrapul`, `extent_diffusion`, `focus_diffusion`,
-    `airway_pull`) is fixed in Stage 2 at its Stage 1 posterior means (`tb_acf.parameters`), until
+  - `extent_drift_open_mean` 0.710 ± 0.092;
+  - `extent_drift_open_sd` median 0.146 (log-scale SD 0.466);
+  - the rest of the natural history (`extent_drift_extrapulmonary`, `extent_diffusion`, `focus_diffusion`,
+    `focus_drift`) is fixed in Stage 2 at its Stage 1 posterior means (`tb_acf.parameters`), until
     Stage 2 takes the joint Stage 1 posterior as its prior.
 - **Stage 2** is the multi-setting model. `CohortStageSummary` summarises the two drift
   hyperparameters as Normal and log-Normal, and they become the priors on the joint model's
-  `airway_drift_mean` and `airway_drift_between_sd`. Each setting `s` has its own `contact_rate_s`
-  (log-Normal, median 180, log-scale SD 0.6) and a non-centred offset `airway_drift_z_s ~ N(0, 1)`,
-  with `extent_drift_airway_s = airway_drift_mean + airway_drift_between_sd × airway_drift_z_s`.
+  `extent_drift_open_mean` and `extent_drift_open_sd`. Each setting `s` has its own `contact_rate_s`
+  (log-Normal, median 180, log-scale SD 0.6) and a non-centred offset `z_s ~ N(0, 1)`,
+  with `extent_drift_open_s = extent_drift_open_mean + extent_drift_open_sd × z_s`.
 
 For single-setting fits, `CohortStageSummary.new_setting_prior()` gives the prior of one new draw
 from the between-cohort distribution, about Normal(0.71, 0.20).
@@ -92,7 +92,7 @@ to show what the posterior and the pooling do when one setting's data mislead.
   [`active-tb-landscape.md`](active-tb-landscape.md), sections 4, 5, 10 and 11. Healing
   is slower than under upwind, so prevalence is higher at the same parameters (the
   population parity value in `tests/test_population.py` moved from 257.87 to 439.63).
-- **Stage 1 re-fitted** under the new rates. `airway_drift_mean` moved from 0.0788 to 0.0743 and
+- **Stage 1 re-fitted** under the new rates. `extent_drift_open_mean` moved from 0.0788 to 0.0743 and
   the between-cohort SD from 0.144 to 0.139. Mean log-likelihood fell from 83.5 to 75.6.
 - **Designs re-tuned.** With the same contact rates the new model gave prevalence of
   700–1550 per 100k, so the true contact rates were lowered to 50, 40 and 38 (from 70, 45
@@ -176,7 +176,7 @@ Every design point solved and had a finite gradient.
 | Joint (8 parameters) | 6/8 converged, 3 within 0.1 of best | as the single fits; z_A −0.80, z_B 0.07, z_C −0.67 | 11,629 | 51 ms |
 
 Contact rate and drift trade off strongly within each setting (correlation −0.92 to −0.93
-between `contact_rate_s` and `airway_drift_z_s` in the joint model). The joint optimiser's ends
+between `contact_rate_s` and `z_s` in the joint model). The joint optimiser's ends
 ranged from −22.2 to 3.83 in log density, so the multi-start matters.
 
 ### 5.2 Single-setting recovery (B and C)
@@ -220,8 +220,8 @@ diag+laplace, 4 chains, `warmup_until` from 200 to at most 800, then
 | B | 40, 0.08 | 39.9 (36.4–46.8) | 0.080 (−0.017–0.192) | yes, both |
 | C | 38, 0.23 | 49.6 (42.1–66.1) | −0.013 (−0.141–0.121) | no, neither |
 
-- **Hyperparameters:** `airway_drift_mean` median 0.068 (90% 0.034–0.107, SD 0.023), against the
-  Stage 1 prior 0.074 ± 0.023. `airway_drift_between_sd` median 0.135 (0.110–0.166), against
+- **Hyperparameters:** `extent_drift_open_mean` median 0.068 (90% 0.034–0.107, SD 0.023), against the
+  Stage 1 prior 0.074 ± 0.023. `extent_drift_open_sd` median 0.135 (0.110–0.166), against
   the prior median 0.138. Three settings add little to what 41 cohorts already say.
 - **Shrinkage:** C's drift median moved from −0.022 alone to −0.013 jointly, slightly towards
   the population mean. Two other settings say little about the between-setting spread, so

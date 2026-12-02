@@ -1,6 +1,6 @@
 """The calibration algorithm, independent of any particular model.
 
-The sim stage is fitted in three steps:
+Stage 2 is fitted in three steps:
 
 1. **Mode** (``mode``): a Latin hypercube over the priors, then damped Newton (with a
    finite-difference Hessian) from the best points to the posterior mode.

@@ -57,7 +57,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 | `  constants.py` | Structural choices defined once (for example `AGE_BREAKPOINTS`); notebooks and configs may override them locally. |
 | `  parameters.py` | Every parameter, defined once: meaning, units, fixed value or estimated, source. |
 | `  active_course.py` | The active-TB landscape (focus x extent grid), shared by both stages. |
-| `  cohort_stage/` | Stage 1: the cohort data, cohort model, hierarchical likelihood, fit, and the summary passed to the sim stage. |
+| `  cohort_stage/` | Stage 1: the cohort data, cohort model, hierarchical likelihood, fit, and the summary passed to Stage 2. |
 | `  sim_stage/` | Stage 2: the population model, passive detection and treatment (`health_system.py`), demography (UN death rates), settings, the joint model, the demo settings, the end-to-end pipeline. |
 | `  calibration/` | The calibration algorithm: configs, mode and Laplace metric, NUTS. |
 | `  _jax_helpers.py`, `io.py`, `inspect.py`, `plotting.py` | Numerical plumbing and utilities (lighter documentation). |
@@ -65,7 +65,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 | `docs/` | `summer4-guide.md` (the summer4 reference for the pinned version), `active-tb-landscape.md` (the landscape's design), `case-detection.md` (passive detection and ACF on the landscape), `multisetting-demo.md` (the sim-stage demo and its timings). |
 | `tools/` | `run_cohort_stage.py` and `run_sim_stage.py` (the two stages from the command line), `download_un_demography.py` (`pixi run download-demography`), `summer4_api.py` (`pixi run api`), `check.py`, `clear_notebooks.py`. |
 | `data/` | Input data, each file stamped with the UTC time it was fetched; code reads the newest. Ragonnet cohorts (`pixi run extract-cohorts`), the life tables and TB mortality Ragonnet et al. used for the cohorts' background mortality (`pixi run download-mortality`), and UN demography (`pixi run download-demography`). |
-| `results/` | Fit outputs (not committed). The sim stage and notebook 03 read the cohort stage's from `results/cohort_stage/nuts_200x200` (about 4 hours to make; see `tools/run_cohort_stage.py`). |
+| `results/` | Fit outputs (not committed). Stage 2 and notebook 03 read Stage 1's from `results/cohort_stage/nuts_200x200` (about 4 hours to make; see `tools/run_cohort_stage.py`). |
 
 **Documentation tiers.** Anything epidemiological or algorithmic (model structure, parameters,
 priors, likelihoods, hierarchical links, the calibration steps) gets a docstring that says what it

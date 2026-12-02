@@ -5,7 +5,7 @@ Detection moves people from each active cell to ``treatment`` at
     r(t) * g(x) * h(y),
 
 - r(t): the effective detection rate of the most severe disease (far-advanced, x = 1, and at the
-  airway end, y = 1), per year, scaled up over calendar time (``passive_detection_rate``);
+  O end, y = 1), per year, scaled up over calendar time (``passive_detection_rate``);
 - g(x) = x^k: the effect of extent, with k = ``detect_extent_power`` (expected above 1, because
   presenting for care has a symptom threshold), averaged over each extent column;
 - h(y) = a + (1 - a) y: the effect of focus, with a = ``detect_focus_floor`` (1 for now, so
@@ -25,7 +25,7 @@ import numpy as np
 from summer4 import ExitFlow, FlowModel, Multiply, Param, Property, Time, TransitionFlow
 from summer4.timevarying import linear
 
-from tb_acf.active_course import entry_focus_split, focus_centres_with_ep
+from tb_acf.active_course import entry_focus_split, focus_centres_with_extrapulmonary
 
 
 def cosine_curve(arg, times: Sequence[float], values: Sequence[object]):
@@ -84,7 +84,7 @@ def focus_detection_weights(focus: Property) -> dict[str, object]:
     """h(y) = a + (1 - a) y at each focus row's centre (a = ``detect_focus_floor``); h is linear,
     so this is also its average over the row. The extrapulmonary row counts as y = 0 (h = a)."""
     a = Param("detect_focus_floor")
-    return {f: a + (1.0 - a) * y for f, y in focus_centres_with_ep(focus).items()}
+    return {f: a + (1.0 - a) * y for f, y in focus_centres_with_extrapulmonary(focus).items()}
 
 
 def add_detection(model: FlowModel, state: Property, focus: Property, extent: Property, start_year: float):

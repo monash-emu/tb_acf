@@ -12,7 +12,7 @@ from tb_acf.parameters import FIXED_PARAMS
 from tb_acf.sim_stage.demography import Demography, age_shares, death_rates, un_demography_path
 from tb_acf.sim_stage.model import build_population_model
 
-PARAMS = {**FIXED_PARAMS, "contact_rate": 50.0, "extent_drift_airway": -0.07}
+PARAMS = {**FIXED_PARAMS, "contact_rate": 50.0, "extent_drift_open": -0.07}
 
 
 def test_death_rates_from_raw_file():

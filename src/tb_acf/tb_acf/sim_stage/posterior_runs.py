@@ -20,7 +20,7 @@ def setting_draws(p, n: str, n_runs: int) -> dict:
     """``n_runs`` draws of setting ``n``'s two parameters, evenly thinned from the joint posterior ``p``."""
     idx = np.linspace(0, p.sizes["chain"] * p.sizes["draw"] - 1, n_runs).astype(int)
     return {"contact_rate": p[f"contact_rate_{n}"].values.ravel()[idx],
-            "extent_drift_airway": p[f"extent_drift_airway_{n}"].values.ravel()[idx]}
+            "extent_drift_open": p[f"extent_drift_open_{n}"].values.ravel()[idx]}
 
 
 def run_quantiles(bayesian_model, draws: dict) -> pd.DataFrame:

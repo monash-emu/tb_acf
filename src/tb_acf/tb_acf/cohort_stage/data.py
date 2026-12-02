@@ -1,4 +1,4 @@
-"""The historical cohorts of untreated TB (Ragonnet et al.), as the cohort stage uses them."""
+"""The historical cohorts of untreated TB (Ragonnet et al.), as Stage 1 uses them."""
 
 from __future__ import annotations
 
@@ -11,23 +11,26 @@ import pandas as pd
 from tb_acf.cohort_stage.background_mortality import background_mortality_table
 
 DATA_DIR = Path(__file__).resolve().parents[4] / "data"
+# Cohort type (O or C, the two ends of the pulmonary focus axis) from Ragonnet et al.'s smear status
+COHORT_TYPES = {"positive": "O", "negative": "C"}
 
 
 @dataclass(frozen=True)
 class CohortData:
-    """One set of cohorts (smear-positive, smear-negative or both) and their observations.
+    """One set of cohorts (O, C or both) and their observations.
 
     Attributes:
         cohorts: one row per cohort in the source file (all smear statuses), indexed by
-            ``cohort_id``, with ``author``, ``smear_status``, ``cohort_size`` and so on.
+            ``cohort_id``, with ``author``, ``smear_status`` (Ragonnet et al.'s label), ``cohort_type``
+            (``COHORT_TYPES``), ``cohort_size`` and so on.
         observations: the long-format observations of the selected cohorts after time 0:
             ``cohort_id``, ``time_years``, ``perc_death`` (cumulative percentage dead).
         cohort_ids: the selected cohorts, sorted; row ``i`` of the arrays below is
             ``cohort_ids[i]``.
         years: the integer years 1, 2, ..., up to the latest observation time; column ``j``
             of the arrays below is ``years[j]``.
-        smear_status: each selected cohort's smear status (``"positive"`` or ``"negative"``),
-            in ``cohort_ids`` order. It sets where the cohort starts on the landscape.
+        cohort_type: each selected cohort's type, ``"O"`` or ``"C"`` (``COHORT_TYPES``), in
+            ``cohort_ids`` order. It sets where the cohort starts on the landscape.
         proportion_dead: cumulative proportion dead, cohort x year (NaN where not reported).
         observed_mask: True where the cohort reported that year, cohort x year.
         deaths, at_risk: for each reported year, the deaths since the cohort's previous report
@@ -51,7 +54,7 @@ class CohortData:
     at_risk: np.ndarray
     previous_year: np.ndarray
     t_end: float
-    smear_status: np.ndarray
+    cohort_type: np.ndarray
     background_mortality: np.ndarray
 
     @property
@@ -59,18 +62,19 @@ class CohortData:
         return int(self.observed_mask.sum())
 
 
-def load_cohorts(smear_status: str | tuple[str, ...] = ("positive", "negative"), data_dir: Path = DATA_DIR) -> CohortData:
-    """Read the cohort CSVs in ``data/`` and keep the cohorts with this ``smear_status`` (one
-    status or several; by default both). Ragonnet et al.'s classification is used as is, so
-    the four Baart De La Faille "smear_unsure" cohorts count as smear-negative.
+def load_cohorts(cohort_types: str | tuple[str, ...] = ("O", "C"), data_dir: Path = DATA_DIR) -> CohortData:
+    """Read the cohort CSVs in ``data/`` and keep the cohorts of these types (``"O"``, ``"C"`` or
+    both, the default). Ragonnet et al.'s smear status is used as is (``COHORT_TYPES``), so the four
+    Baart De La Faille "smear_unsure" cohorts are C (TASKS C7).
 
     The CSVs are written by ``tools/extract_ragonnet_cohorts.py``; the newest-named pair is
     not chosen deliberately, so keep one pair in ``data/``.
     """
     cohorts = pd.read_csv(next(Path(data_dir).glob("ragonnet_cohorts_*.csv")), index_col="cohort_id")
+    cohorts["cohort_type"] = cohorts["smear_status"].map(COHORT_TYPES)
     obs = pd.read_csv(next(Path(data_dir).glob("ragonnet_observations_*.csv")))
-    statuses = (smear_status,) if isinstance(smear_status, str) else tuple(smear_status)
-    selected = cohorts.index[cohorts["smear_status"].isin(statuses)]
+    types = (cohort_types,) if isinstance(cohort_types, str) else tuple(cohort_types)
+    selected = cohorts.index[cohorts["cohort_type"].isin(types)]
     at_zero = obs[obs["time_years"] == 0]
     if (at_zero["perc_death"] != 0).any():
         raise ValueError("every cohort should start with no deaths at time 0")
@@ -97,7 +101,7 @@ def load_cohorts(smear_status: str | tuple[str, ...] = ("positive", "negative"),
             prev_year, prev_percent = years[j], percent[i, j]
     if (deaths < 0).any() or (deaths > at_risk).any():
         raise ValueError("cumulative deaths must not fall, nor exceed the number at risk")
-    status = cohorts.loc[cohort_ids, "smear_status"].to_numpy()
+    cohort_type = cohorts.loc[cohort_ids, "cohort_type"].to_numpy()
     background = background_mortality_table(cohorts, data_dir).loc[cohort_ids, "background"].to_numpy()
     return CohortData(cohorts, observations, cohort_ids, years, percent / 100.0, observed_mask, deaths, at_risk,
-                      previous_year, t_end, status, background)
+                      previous_year, t_end, cohort_type, background)

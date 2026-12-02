@@ -164,7 +164,7 @@ def build_population_model(
     defaults to ``tb_acf.constants.DEFAULT_START_YEAR``.
 
     The initial population is ``population`` Mtb-naive people and ``seed_active`` cases in
-    the airway-end, minimal-extent cell (the seed start).
+    the O-end, minimal-extent cell (the seed start).
 
     **Age groups** (``age_breakpoints``, lower bounds in years, by default
     ``tb_acf.constants.AGE_BREAKPOINTS``, (0, 5, 15)):

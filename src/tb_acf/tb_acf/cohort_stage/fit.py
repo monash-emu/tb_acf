@@ -1,18 +1,20 @@
-"""Fitting the cohort stage: priors, the hierarchical numpyro model, chunked NUTS, and summaries.
+"""Fitting Stage 1: priors, the hierarchical numpyro model, chunked NUTS, and summaries.
 
 The model (``hierarchical_model``). Each cohort ``i`` has a standardised effect ``z_i ~ Normal(0, 1)``
 that moves both of its extent drifts, each with its own between-cohort SD:
 
-    extent_drift_airway_i     = airway_drift_mean     + airway_drift_between_sd     * z_i     (v_high)
-    extent_drift_parenchyma_i = parenchyma_drift_mean + parenchyma_drift_between_sd * z_i     (v_low)
+    extent_drift_open_i   = extent_drift_open_mean   + extent_drift_open_sd   * z_i     (v_O)
+    extent_drift_closed_i = extent_drift_closed_mean + extent_drift_closed_sd * z_i     (v_C)
 
-Both SDs are non-negative, so a cohort whose disease advances fast at the airway end also does at
-the parenchymal end (the two drifts are perfectly positively correlated across cohorts). Each
-cohort's data mostly inform one of its drifts (smear-positive cohorts start near the airway end,
-smear-negative ones lower down), so the data cannot tell this from independent drifts; one effect
+Both SDs are non-negative, so a cohort whose disease advances fast at the O end also does at
+the C end (the two drifts are perfectly positively correlated across cohorts). Each cohort's data
+mostly inform one of its drifts (O cohorts start near the O end, C cohorts lower down), so the
+data cannot tell this from independent drifts; one effect
 per cohort halves the number of cohort-level parameters. The ``z_i`` are sampled directly (the
 non-centred parameterisation) and the drifts computed from them. ``extent_diffusion``,
-``focus_diffusion``, ``airway_pull`` and the overdispersion of deaths are shared by every cohort;
+``focus_diffusion``, ``focus_drift`` and the overdispersion of deaths are shared by every cohort;
+the O shares of the studies that report both O and C cohorts anchor the focus axis
+(``CohortLikelihood.open_share_loglik``, at the typical cohort, with its own overdispersion);
 each cohort's background death rate is fixed (``tb_acf.cohort_stage.background_mortality``), and
 so are the extrapulmonary row's parameters (no cohort was extrapulmonary).
 """
@@ -37,13 +39,13 @@ import pandas as pd
 from numpyro.diagnostics import split_gelman_rubin
 from numpyro.infer import MCMC, NUTS, init_to_value
 
-from tb_acf.cohort_stage.model import SMEAR_POSITIVE_FOCUS_MIN, CohortLikelihood
+from tb_acf.cohort_stage.model import OPEN_FOCUS_MIN, CohortLikelihood
 from tb_acf.io import save_idata
 
 
 @dataclass(frozen=True)
 class Prior:
-    """One sampled site of the cohort-stage model: its prior, units and meaning."""
+    """One sampled site of the Stage 1 model: its prior, units and meaning."""
 
     make: Callable[[], dist.Distribution]
     text: str
@@ -58,34 +60,38 @@ class Prior:
 # prior says some waxing and waning of extent is expected, without favouring a value the data
 # can see (95% interval about 0.01-0.25; the posterior is much narrower).
 PRIORS: dict[str, Prior] = {
-    "airway_drift_mean": Prior(lambda: dist.Uniform(-1.0, 2.0), "Uniform(-1, 2)", "per year",
-                               "mean across cohorts of extent_drift_airway (v_high), the extent drift at the airway end"),
-    "airway_drift_between_sd": Prior(lambda: dist.Uniform(0.0, 2.0), "Uniform(0, 2)", "per year",
-                                     "SD of extent_drift_airway between cohorts"),
-    "parenchyma_drift_mean": Prior(lambda: dist.Uniform(-6.0, 1.0), "Uniform(-6, 1)", "per year",
-                                   "mean across cohorts of extent_drift_parenchyma (v_low), the extent drift at the "
-                                   "parenchymal end of the pulmonary axis"),
-    "parenchyma_drift_between_sd": Prior(lambda: dist.Uniform(0.0, 3.0), "Uniform(0, 3)", "per year",
-                                         "SD of extent_drift_parenchyma between cohorts"),
-    "cohort_overdispersion": Prior(lambda: dist.Uniform(0.0, 1.0), "Uniform(0, 1)", "proportion",
+    "extent_drift_open_mean": Prior(lambda: dist.Uniform(-1.0, 2.0), "Uniform(-1, 2)", "per year",
+                               "mean across cohorts of extent_drift_open (v_O), the extent drift at the O end of the pulmonary axis"),
+    "extent_drift_open_sd": Prior(lambda: dist.Uniform(0.0, 2.0), "Uniform(0, 2)", "per year",
+                                     "SD of extent_drift_open between cohorts"),
+    "extent_drift_closed_mean": Prior(lambda: dist.Uniform(-6.0, 1.0), "Uniform(-6, 1)", "per year",
+                                   "mean across cohorts of extent_drift_closed (v_C), the extent drift at the "
+                                   "C end of the pulmonary axis"),
+    "extent_drift_closed_sd": Prior(lambda: dist.Uniform(0.0, 3.0), "Uniform(0, 3)", "per year",
+                                         "SD of extent_drift_closed between cohorts"),
+    "overdispersion": Prior(lambda: dist.Uniform(0.0, 1.0), "Uniform(0, 1)", "proportion",
                                    "rho: overdispersion of the deaths in a cohort's interval (beta-binomial), the "
                                    "correlation between two people's deaths; 0 is the binomial"),
+    "open_share_overdispersion": Prior(lambda: dist.Uniform(0.0, 1.0), "Uniform(0, 1)", "proportion",
+                                       "rho_S: overdispersion of the O share of pulmonary patients between the "
+                                       "studies that report both O and C cohorts (beta-binomial); 0 is the binomial"),
     "log_extent_diffusion": Prior(lambda: dist.Normal(np.log(0.05), 0.8), "Normal(log 0.05, 0.8)", "log per year",
                                   "log of extent_diffusion (D_x), the waxing and waning of extent; lognormal, median 0.05"),
     "log_focus_diffusion": Prior(lambda: dist.Uniform(np.log(1e-4), np.log(0.1)), "Uniform(log 1e-4, log 0.1)", "log per year",
                                  "log of focus_diffusion (D_y), leakage between focus rows"),
-    "airway_pull": Prior(lambda: dist.Uniform(0.0, 1.0), "Uniform(0, 1)", "per year",
-                         "c: drift towards the airways at maximal extent (focus drift c * x)"),
+    "focus_drift": Prior(lambda: dist.Uniform(0.0, 1.0), "Uniform(0, 1)", "per year",
+                         "v_F: focus drift towards the O end at maximal extent (focus drift v_F * x)"),
 }
 SHARED_SITES = tuple(PRIORS)
 # Deterministic sites: the natural-scale diffusions and each cohort's two drifts
-COHORT_DRIFTS = ("airway_drift", "parenchyma_drift")
+COHORT_DRIFTS = ("extent_drift_open", "extent_drift_closed")
 
 # Where the chains start: near an earlier fit's posterior (each z_i at 0)
 # (results/cohort_stage/nuts_200x200, re-expressed on the pulmonary axis: tb_acf.parameters)
-INIT_VALUES = {"airway_drift_mean": 0.71, "airway_drift_between_sd": 0.16, "parenchyma_drift_mean": -1.3,
-               "parenchyma_drift_between_sd": 0.2, "cohort_overdispersion": 0.01, "log_extent_diffusion": np.log(0.038),
-               "log_focus_diffusion": np.log(0.016), "airway_pull": 0.038}
+INIT_VALUES = {"extent_drift_open_mean": 0.71, "extent_drift_open_sd": 0.16, "extent_drift_closed_mean": -1.3,
+               "extent_drift_closed_sd": 0.2, "overdispersion": 0.04, "open_share_overdispersion": 0.05,
+               "log_extent_diffusion": np.log(0.038),
+               "log_focus_diffusion": np.log(0.016), "focus_drift": 0.038}
 
 # NUTS settings: a dense mass matrix over the shared sites (they are correlated) and at most
 # 2^8 - 1 = 255 gradient steps per draw
@@ -99,7 +105,7 @@ def prior_table() -> pd.DataFrame:
 
 
 def hierarchical_model(likelihood: CohortLikelihood):
-    """The cohort-stage numpyro model (module docstring), with the priors in ``PRIORS``."""
+    """The Stage 1 numpyro model (module docstring), with the priors in ``PRIORS``."""
     n = likelihood.data.cohort_ids.size
 
     def model():
@@ -107,11 +113,14 @@ def hierarchical_model(likelihood: CohortLikelihood):
         dx = numpyro.deterministic("extent_diffusion", jnp.exp(s["log_extent_diffusion"]))
         dy = numpyro.deterministic("focus_diffusion", jnp.exp(s["log_focus_diffusion"]))
         with numpyro.plate("cohort", n):
-            z = numpyro.sample("cohort_z", dist.Normal(0.0, 1.0))
-        v_high = numpyro.deterministic("airway_drift", s["airway_drift_mean"] + s["airway_drift_between_sd"] * z)
-        v_low = numpyro.deterministic("parenchyma_drift", s["parenchyma_drift_mean"] + s["parenchyma_drift_between_sd"] * z)
-        nh = {"extent_diffusion": dx, "focus_diffusion": dy, "airway_pull": s["airway_pull"]}
-        numpyro.factor("cohorts", likelihood.loglik(v_high, v_low, s["cohort_overdispersion"], nh))
+            z = numpyro.sample("z", dist.Normal(0.0, 1.0))
+        v_o = numpyro.deterministic("extent_drift_open", s["extent_drift_open_mean"] + s["extent_drift_open_sd"] * z)
+        v_c = numpyro.deterministic("extent_drift_closed", s["extent_drift_closed_mean"] + s["extent_drift_closed_sd"] * z)
+        nh = {"extent_diffusion": dx, "focus_diffusion": dy, "focus_drift": s["focus_drift"]}
+        numpyro.factor("cohorts", likelihood.loglik(v_o, v_c, s["overdispersion"], nh))
+        # The studies' O shares, at the typical cohort (z = 0)
+        numpyro.factor("open_share", likelihood.open_share_loglik(
+            s["extent_drift_open_mean"], s["extent_drift_closed_mean"], s["open_share_overdispersion"], nh))
 
     return model
 
@@ -129,7 +138,7 @@ def run_nuts_chunked(likelihood: CohortLikelihood, out: Path, *, warmup: int, sa
     before JAX started.
     """
     out.mkdir(parents=True, exist_ok=True)
-    init = {**INIT_VALUES, "cohort_z": jnp.zeros(likelihood.data.cohort_ids.size)}
+    init = {**INIT_VALUES, "z": jnp.zeros(likelihood.data.cohort_ids.size)}
     kernel = NUTS(hierarchical_model(likelihood), init_strategy=init_to_value(values=init),
                   dense_mass=[SHARED_SITES], **nuts_settings)
     mcmc = MCMC(kernel, num_warmup=max(warmup, 1), num_samples=chunk, num_chains=chains,
@@ -166,7 +175,7 @@ def run_nuts_chunked(likelihood: CohortLikelihood, out: Path, *, warmup: int, sa
         merged = {k: np.concatenate(v, axis=1) for k, v in draws.items()}
         save_state()
         np.savez(out / "draws.npz", runtime=time.time() - t0, **merged)
-        n_draws = merged["airway_pull"].shape[1]
+        n_draws = merged["focus_drift"].shape[1]
         rhat = {k: float(split_gelman_rubin(merged[k])) for k in SHARED_SITES} if n_draws >= 4 else {}
         worst = max(rhat, key=rhat.get) if rhat else None
         log(f"[{(time.time() - t0) / 60:.0f} min] {n_draws} draws per chain; divergences "
@@ -181,7 +190,7 @@ def draws_to_idata(draws: dict) -> az.InferenceData:
     stats = {"diverging": draws["extra_diverging"], "n_steps": draws["extra_num_steps"],
              "acceptance_rate": draws["extra_accept_prob"]}
     return az.from_dict({"posterior": posterior, "sample_stats": stats},
-                        dims={k: ["cohort"] for k in ("cohort_z", *COHORT_DRIFTS)})
+                        dims={k: ["cohort"] for k in ("z", *COHORT_DRIFTS)})
 
 
 def load_fit(path: Path) -> az.InferenceData:
@@ -197,14 +206,14 @@ def flat_posterior(idata) -> dict[str, np.ndarray]:
 
 def new_cohort_drifts(post: dict, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
     """A new cohort's two drifts for each posterior draw (one new z per draw), from ``flat_posterior``."""
-    z = np.random.default_rng(seed).standard_normal(post["airway_drift_mean"].size)
-    return (post["airway_drift_mean"] + post["airway_drift_between_sd"] * z,
-            post["parenchyma_drift_mean"] + post["parenchyma_drift_between_sd"] * z)
+    z = np.random.default_rng(seed).standard_normal(post["extent_drift_open_mean"].size)
+    return (post["extent_drift_open_mean"] + post["extent_drift_open_sd"] * z,
+            post["extent_drift_closed_mean"] + post["extent_drift_closed_sd"] * z)
 
 
 def shared_natural_history(post: dict, i) -> dict:
     """The shared natural-history parameters of posterior draw(s) ``i`` (``flat_posterior``)."""
-    return {k: post[k][i] for k in ("extent_diffusion", "focus_diffusion", "airway_pull")}
+    return {k: post[k][i] for k in ("extent_diffusion", "focus_diffusion", "focus_drift")}
 
 
 def save_fit(draws: dict, likelihood: CohortLikelihood, out: Path, *, settings: dict, fixed_params: dict,
@@ -224,18 +233,18 @@ def save_fit(draws: dict, likelihood: CohortLikelihood, out: Path, *, settings: 
 
     post = flat_posterior(idata)
     data = likelihood.data
-    mean = {k: post[k].mean(0) for k in ("airway_drift", "parenchyma_drift", "extent_diffusion", "focus_diffusion", "airway_pull")}
-    curves = np.asarray(likelihood.cohort_curves(mean["airway_drift"], mean["parenchyma_drift"],
-                                                 {k: mean[k] for k in ("extent_diffusion", "focus_diffusion", "airway_pull")}))
+    mean = {k: post[k].mean(0) for k in ("extent_drift_open", "extent_drift_closed", "extent_diffusion", "focus_diffusion", "focus_drift")}
+    curves = np.asarray(likelihood.cohort_curves(mean["extent_drift_open"], mean["extent_drift_closed"],
+                                                 {k: mean[k] for k in ("extent_diffusion", "focus_diffusion", "focus_drift")}))
     resid = np.where(data.observed_mask, curves[:, 1:] - np.nan_to_num(data.proportion_dead), 0.0)
     n_obs = data.observed_mask.sum(-1)
     q = lambda k, p: np.quantile(post[k], p, axis=0)
     cohort_fit = pd.DataFrame(
-        {"author": data.cohorts.loc[data.cohort_ids, "author"].values, "smear_status": data.smear_status,
+        {"author": data.cohorts.loc[data.cohort_ids, "author"].values, "cohort_type": data.cohort_type,
          "cohort_size": data.cohorts.loc[data.cohort_ids, "cohort_size"].values, "n_obs": n_obs,
-         "airway_drift_mean": mean["airway_drift"], "airway_drift_2.5%": q("airway_drift", 0.025),
-         "airway_drift_97.5%": q("airway_drift", 0.975), "parenchyma_drift_mean": mean["parenchyma_drift"],
-         "parenchyma_drift_2.5%": q("parenchyma_drift", 0.025), "parenchyma_drift_97.5%": q("parenchyma_drift", 0.975),
+         "extent_drift_open": mean["extent_drift_open"], "extent_drift_open_2.5%": q("extent_drift_open", 0.025),
+         "extent_drift_open_97.5%": q("extent_drift_open", 0.975), "extent_drift_closed": mean["extent_drift_closed"],
+         "extent_drift_closed_2.5%": q("extent_drift_closed", 0.025), "extent_drift_closed_97.5%": q("extent_drift_closed", 0.975),
          "background_mortality": data.background_mortality, "rms_resid": np.sqrt((resid**2).sum(-1) / n_obs)},
         index=pd.Index(data.cohort_ids, name="cohort_id"),
     )
@@ -252,12 +261,12 @@ def save_fit(draws: dict, likelihood: CohortLikelihood, out: Path, *, settings: 
         "idata_group_attrs": group_attrs,
         "runtime_seconds": float(draws.get("runtime", np.nan)),
         "fixed_params": fixed_params,
-        "thresholds": {"SMEAR_POSITIVE_FOCUS_MIN": SMEAR_POSITIVE_FOCUS_MIN},
+        "thresholds": {"OPEN_FOCUS_MIN": OPEN_FOCUS_MIN},
         "grid": {"focus_rows": list(model.focus.traits), "n_extent": len(model.extent.traits)},
-        "n_chains": int(draws["airway_pull"].shape[0]),
-        "n_draws_per_chain": int(draws["airway_pull"].shape[1]),
+        "n_chains": int(draws["focus_drift"].shape[0]),
+        "n_draws_per_chain": int(draws["focus_drift"].shape[1]),
         "n_cohorts": int(data.cohort_ids.size),
-        "n_cohorts_by_smear_status": {s: int((data.smear_status == s).sum()) for s in likelihood.statuses},
+        "n_cohorts_by_type": {s: int((data.cohort_type == s).sum()) for s in likelihood.cohort_types},
         "n_observations": int(n_obs.sum()),
         "divergences": int(draws["extra_diverging"].sum()),
         "mean_steps_per_draw": float(draws["extra_num_steps"].mean()),

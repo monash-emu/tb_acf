@@ -1,12 +1,12 @@
 """Regression tests: the code reproduces recorded reference values.
 
 ``tests/golden/reference_values.json`` was first written from commit bd2f213 (the last commit
-before the code was reorganised into the cohort stage and the sim stage), to show that the
+before the code was reorganised into Stage 1 and Stage 2), to show that the
 restructure changed no results. It has since been re-recorded from the current code by
 ``tests/golden/make_reference_values.py`` after deliberate model changes: focus moves switched
-from upwind to Scharfetter-Gummel rates; and the cohort stage became a hierarchical model with
-each cohort at its own two drifts, fitted to the smear-positive and smear-negative cohorts, whose
-posterior means are now the natural history's fixed values in the sim stage (with new demo
+from upwind to Scharfetter-Gummel rates; and Stage 1 became a hierarchical model with
+each cohort at its own two drifts, fitted to the O and C cohorts, whose
+posterior means are now the natural history's fixed values in Stage 2 (with new demo
 settings to match); each cohort got its own background death rate, as Ragonnet et al. set it;
 extrapulmonary disease became its own focus row, outside a purely pulmonary focus axis; and the
 cohort likelihood became beta-binomial on the deaths between reports. Refactoring must leave the values unchanged. If a
@@ -53,10 +53,10 @@ ATOL = 1e-12
 
 # Names changed after bd2f213 (the renames agreed for the restructure): old -> new
 RENAMES = {
-    "v_high_mean": "airway_drift_mean",
-    "v_high_between_sd": "airway_drift_between_sd",
-    "v_high_z": "airway_drift_z",
-    "extent_drift_high": "extent_drift_airway",
+    "v_high_mean": "extent_drift_open_mean",
+    "v_high_between_sd": "extent_drift_open_sd",
+    "v_high_z": "z",
+    "extent_drift_high": "extent_drift_open",
     "cohort_sd": "cohort_obs_log_sd",
     "stage=": "state=",
 }
@@ -73,7 +73,7 @@ def close(actual, expected, rtol=RTOL, atol=ATOL):
     np.testing.assert_allclose(np.asarray(actual, float), np.asarray(expected, float), rtol=rtol, atol=atol)
 
 
-# --- cohort stage -------------------------------------------------------------------------
+# --- Stage 1 -------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def cohort():
@@ -92,7 +92,7 @@ def test_cohort_data(cohort):
 
 def test_cohort_curves_and_start(cohort):
     ref = REF["cohort_stage"]
-    for s in cohort.statuses:
+    for s in cohort.cohort_types:
         close(cohort.curves(jnp.asarray(ref["drifts"]), s, ref["nh"]), ref["curves"][s])
         close(cohort.model.start(cohort.model.params(0.71, ref["nh"]), s), ref["start_0.71"][s])
 
@@ -110,7 +110,7 @@ def test_cohort_log_density_and_gradient(cohort):
             close(g[k], expected, rtol=1e-7, atol=1e-9)
 
 
-# --- sim stage ----------------------------------------------------------------------------
+# --- Stage 2 ----------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def population_model():
@@ -130,7 +130,7 @@ def test_compartments_and_flow_edges(population_model):
 def test_seed_run_and_vector_field(population_model):
     ref = REF["sim_stage"]
     compiled, outputs = population_model.compiled, population_model.outputs
-    p = {**FIXED_PARAMS, "contact_rate": 45.0, "extent_drift_airway": 0.0}
+    p = {**FIXED_PARAMS, "contact_rate": 45.0, "extent_drift_open": 0.0}
     res = outputs.evaluate(compiled.run(p, save=outputs.plan(), t0=0.0, t1=100.0, dt=0.2), p)
     times = np.array([0.2, 10.0, 50.0, 100.0])
     for name, values in ref["seed_run_45_0"].items():
@@ -159,7 +159,7 @@ def test_setting_observations_and_likelihood(key):
     close(setting.observations["true"], ref["true"], rtol=1e-8)
     close(setting.observations["observed"], ref["observed"], rtol=1e-8)
     bayesian_model = setting_model(setting, reference_cohort_stage_summary().new_setting_prior())
-    f = jax.jit(jax.value_and_grad(lambda x: bayesian_model.log_likelihood({"contact_rate": x[0], "extent_drift_airway": x[1]})))
+    f = jax.jit(jax.value_and_grad(lambda x: bayesian_model.log_likelihood({"contact_rate": x[0], "extent_drift_open": x[1]})))
     for case in ref["loglik"]:
         v, g = f(jnp.asarray(case["point"]))
         close(v, case["value"], rtol=1e-8, atol=1e-8)

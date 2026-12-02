@@ -1,7 +1,7 @@
 """What a setting is: its own model build, time window, targets and observations.
 
 Each setting is one population with its own transmission (``contact_rate``) and its own
-natural history (``extent_drift_airway``). Like real settings, they differ in time window and
+natural history (``extent_drift_open``). Like real settings, they differ in time window and
 in which data they have, so each gets its own model build and its own ``BayesianModel``:
 there is no batching across settings. Targets are survey-style quantities, all fitted on
 the log scale (relative survey error).
@@ -31,9 +31,9 @@ SOLVER = dict(t0=0.0, dt=0.2)
 
 
 # Prior for each setting's contact rate: wide on the log scale, median 180, 95% about 55-590.
-# The demo settings' contact rates are 170-200 with the natural history from the cohort stage
+# The demo settings' contact rates are 170-200 with the natural history from Stage 1
 # (tb_acf.sim_stage.demo). (The median was 60 under the earlier placeholder natural history; an
-# earlier Uniform(5, 80) truncated the posterior when extent_drift_airway is low.)
+# earlier Uniform(5, 80) truncated the posterior when extent_drift_open is low.)
 CONTACT_PRIOR = dict(loc=float(np.log(180.0)), scale=0.6)
 
 
@@ -62,7 +62,7 @@ class SettingDesign:
 
     Attributes:
         name: short label, used in site names (``contact_rate_<name>``).
-        truth: the true ``contact_rate`` and ``extent_drift_airway``, from which the synthetic
+        truth: the true ``contact_rate`` and ``extent_drift_open``, from which the synthetic
             observations are simulated.
         t1: end of the setting's time window (model years). Every setting starts at 0
             from the same seed.
@@ -144,11 +144,11 @@ def build_setting(design: SettingDesign, focus: Property, extent: Property, age_
     return Setting(design, population_model, pd.DataFrame(rows), TargetSet(tuple(targets)), run_kwargs)
 
 
-def setting_model(setting: Setting, airway_drift_prior: NormalPrior, outputs=None, solver=None) -> BayesianModel:
-    """The setting's own summer4 ``BayesianModel``: contact_rate and extent_drift_airway free.
+def setting_model(setting: Setting, extent_drift_open_prior: NormalPrior, outputs=None, solver=None) -> BayesianModel:
+    """The setting's own summer4 ``BayesianModel``: contact_rate and extent_drift_open free.
 
     Its ``log_likelihood`` is what the joint model adds up across settings. Priors:
-    ``contact_rate`` log-Normal (``CONTACT_PRIOR``); ``extent_drift_airway`` as given, for a
+    ``contact_rate`` log-Normal (``CONTACT_PRIOR``); ``extent_drift_open`` as given, for a
     single-setting fit (the joint model replaces it with the hierarchical link). The fixed values
     of the two free parameters only set the model's defaults, never a fit.
 
@@ -158,7 +158,7 @@ def setting_model(setting: Setting, airway_drift_prior: NormalPrior, outputs=Non
     targets = setting.targets
     if outputs is not None:
         targets = TargetSet(tuple(t for t in targets.targets if t.key.removeprefix("log_") in outputs))
-    priors = [LogNormal("contact_rate", **CONTACT_PRIOR), airway_drift_prior]
-    fixed = {**FIXED_PARAMS, "contact_rate": 180.0, "extent_drift_airway": 0.71}
+    priors = [LogNormal("contact_rate", **CONTACT_PRIOR), extent_drift_open_prior]
+    fixed = {**FIXED_PARAMS, "contact_rate": 180.0, "extent_drift_open": 0.71}
     run_kwargs = setting.run_kwargs if solver is None else {**setting.run_kwargs, "solver": solver}
     return BayesianModel(setting.population_model.compiled, fixed, priors, targets, outputs=setting.population_model.outputs, run_kwargs=run_kwargs)

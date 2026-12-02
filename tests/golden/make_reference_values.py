@@ -52,20 +52,20 @@ def describe():
     return run("describe", "--always", "--dirty")
 
 
-# --- cohort stage -------------------------------------------------------------------------
-# Inputs (chosen when the cohort stage became the hierarchical per-cohort model): shared natural
+# --- Stage 1 -------------------------------------------------------------------------
+# Inputs (chosen when Stage 1 became the hierarchical per-cohort model): shared natural
 # history for the curves, drifts at which to record them, and points of the hierarchical model
 cohort = CohortLikelihood(build_cohort_model(*grid(6, 6)), load_cohorts())
 data = cohort.data
 n = data.cohort_ids.size
-COHORT_NH = {"extent_diffusion": 0.04, "focus_diffusion": 0.016, "airway_pull": 0.038, "extent_drift_parenchyma": -1.3,
-             "cohort_background_mortality_rate": 0.0085}
+COHORT_NH = {"extent_diffusion": 0.04, "focus_diffusion": 0.016, "focus_drift": 0.038, "extent_drift_closed": -1.3,
+             "background_mortality_rate": 0.0085}
 DRIFTS = [-0.5, 0.0, 0.5, 0.7, 1.0, 1.5]
 POINTS = [
-    {**INIT_VALUES, "cohort_z": np.linspace(-1.5, 1.5, n)},
-    {"airway_drift_mean": 0.71, "airway_drift_between_sd": 0.16, "parenchyma_drift_mean": -1.3, "parenchyma_drift_between_sd": 0.2,
-     "cohort_overdispersion": 0.005, "log_extent_diffusion": np.log(0.038), "log_focus_diffusion": np.log(0.016), "airway_pull": 0.038,
-     "cohort_z": np.cos(np.arange(n))},
+    {**INIT_VALUES, "z": np.linspace(-1.5, 1.5, n)},
+    {"extent_drift_open_mean": 0.71, "extent_drift_open_sd": 0.16, "extent_drift_closed_mean": -1.3, "extent_drift_closed_sd": 0.2,
+     "overdispersion": 0.005, "open_share_overdispersion": 0.1, "log_extent_diffusion": np.log(0.038), "log_focus_diffusion": np.log(0.016), "focus_drift": 0.038,
+     "z": np.cos(np.arange(n))},
 ]
 model = hierarchical_model(cohort)
 log_density_cases = []
@@ -82,17 +82,17 @@ cohort_stage = {
     "background_mortality": arr(data.background_mortality),
     "nh": COHORT_NH,
     "drifts": DRIFTS,
-    "curves": {s: arr(cohort.curves(jnp.asarray(DRIFTS), s, COHORT_NH)) for s in cohort.statuses},
-    "start_0.71": {s: arr(cohort.model.start(cohort.model.params(0.71, COHORT_NH), s)) for s in cohort.statuses},
+    "curves": {s: arr(cohort.curves(jnp.asarray(DRIFTS), s, COHORT_NH)) for s in cohort.cohort_types},
+    "start_0.71": {s: arr(cohort.model.start(cohort.model.params(0.71, COHORT_NH), s)) for s in cohort.cohort_types},
     "log_density": log_density_cases,
 }
 
-# --- sim stage ----------------------------------------------------------------------------
+# --- Stage 2 ----------------------------------------------------------------------------
 ss_old = old["sim_stage"]
 population_model = build_population_model(*grid(6, 6))
 compiled, outputs = population_model.compiled, population_model.outputs
 
-p = {**FIXED_PARAMS, "contact_rate": 45.0, "extent_drift_airway": 0.0}
+p = {**FIXED_PARAMS, "contact_rate": 45.0, "extent_drift_open": 0.0}
 res = outputs.evaluate(compiled.run(p, save=outputs.plan(), t0=0.0, t1=100.0, dt=0.2), p)
 times = np.array([0.2, 10.0, 50.0, 100.0])
 seed_run = {name: arr(np.asarray(res[name].at_times(times).values).ravel()) for name in ss_old["seed_run_45_0"]}
@@ -115,8 +115,8 @@ for key_old, case_old in ss_old["settings"].items():
     design = next(d for d in DESIGNS if d.name == name)
     setting = build_setting(design, *grid(k, k))
     model = setting_model(setting, prior)
-    f = jax.jit(jax.value_and_grad(lambda x: model.log_likelihood({"contact_rate": x[0], "extent_drift_airway": x[1]})))
-    c, v0 = design.truth["contact_rate"], design.truth["extent_drift_airway"]
+    f = jax.jit(jax.value_and_grad(lambda x: model.log_likelihood({"contact_rate": x[0], "extent_drift_open": x[1]})))
+    c, v0 = design.truth["contact_rate"], design.truth["extent_drift_open"]
     cases = []
     for point in ([c, v0], [1.1 * c, v0 + 0.05]):
         v, g = f(jnp.asarray(point))

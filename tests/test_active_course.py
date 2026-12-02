@@ -15,27 +15,27 @@ from tb_acf import (
     entry_focus_split,
 )
 from tb_acf.active_course import (
-    EP_TRAIT,
-    EP_WIDTH,
+    EXTRAPULMONARY_TRAIT,
+    EXTRAPULMONARY_WIDTH,
     EXTENT_DIFFUSION,
-    EXTENT_DRIFT_AIRWAY,
-    EXTENT_DRIFT_EXTRAPUL,
-    EXTENT_DRIFT_PARENCHYMA,
+    EXTENT_DRIFT_OPEN,
+    EXTENT_DRIFT_EXTRAPULMONARY,
+    EXTENT_DRIFT_CLOSED,
     EXTRAPULMONARY_SHARE,
     FOCUS_DIFFUSION,
-    AIRWAY_PULL,
-    ep_exchange_rates,
+    FOCUS_DRIFT,
+    extrapulmonary_exchange_rates,
     steady_state_prevalence,
 )
 from tb_acf.active_course import grid as project_grid
 from tb_acf.inspect import flow_edge_label_pairs
 
 PARAMS = {
-    EXTENT_DRIFT_PARENCHYMA: -0.15,
-    EXTENT_DRIFT_AIRWAY: 0.45,
+    EXTENT_DRIFT_CLOSED: -0.15,
+    EXTENT_DRIFT_OPEN: 0.45,
     EXTENT_DIFFUSION: 0.05,
     FOCUS_DIFFUSION: 0.003,
-    AIRWAY_PULL: 0.3,
+    FOCUS_DRIFT: 0.3,
 }
 
 
@@ -157,7 +157,7 @@ def test_single_row_fate_matches_peclet_formula(v, d):
     """
     model, state, focus, extent = active_model(1, 48)
     model.set_initial_population({state["active"] & extent["1"]: 1.0})
-    params = {**PARAMS, EXTENT_DRIFT_PARENCHYMA: v, EXTENT_DRIFT_AIRWAY: v, EXTENT_DIFFUSION: d}
+    params = {**PARAMS, EXTENT_DRIFT_CLOSED: v, EXTENT_DRIFT_OPEN: v, EXTENT_DIFFUSION: d}
     run = model.compile().run(
         params, t0=0.0, t1=80.0, dt=1.0, solver=diffrax.Kvaerno5(), rtol=1e-6, atol=1e-9
     )
@@ -244,10 +244,10 @@ def test_occupancy_start_excludes_rows_outside_the_band_and_is_grid_stable():
 
 # --- the extrapulmonary row ------------------------------------------------------------------
 
-EP_PARAMS = {**PARAMS, EXTENT_DRIFT_EXTRAPUL: -0.1, EXTRAPULMONARY_SHARE: 0.2, "background_mortality_rate": 1.0 / 70.0}
+EP_PARAMS = {**PARAMS, EXTENT_DRIFT_EXTRAPULMONARY: -0.1, EXTRAPULMONARY_SHARE: 0.2, "background_mortality_rate": 1.0 / 70.0}
 
 
-def ep_cohort_model(m, n):
+def extrapulmonary_cohort_model(m, n):
     """The project grid (extrapulmonary row first, then m pulmonary rows) by n columns, with background death."""
     focus, extent = project_grid(m, n)
     state = Property("state", ["active", "recovered"])
@@ -258,37 +258,37 @@ def ep_cohort_model(m, n):
 
 
 def test_ep_row_edges_and_rates():
-    compiled, state, focus, extent = ep_cohort_model(4, 3)
-    assert focus.traits == (EP_TRAIT, "1", "2", "3", "4")
+    compiled, state, focus, extent = extrapulmonary_cohort_model(4, 3)
+    assert focus.traits == (EXTRAPULMONARY_TRAIT, "1", "2", "3", "4")
     # Exchange only with the first pulmonary row, in the same column, both ways
-    for name, (src, dest) in (("focus_from_ep", (EP_TRAIT, "1")), ("focus_to_ep", ("1", EP_TRAIT))):
+    for name, (src, dest) in (("focus_from_extrapulmonary", (EXTRAPULMONARY_TRAIT, "1")), ("focus_to_extrapulmonary", ("1", EXTRAPULMONARY_TRAIT))):
         assert flow_edge_label_pairs(compiled, name) == [
             (f"state=active_focus={src}_extent={e}", f"state=active_focus={dest}_extent={e}") for e in extent.traits]
     # No focus drift or diffusion between pulmonary rows reaches the extrapulmonary row
     for name in ("focus_down", "focus_up"):
-        assert all(EP_TRAIT not in a + b for a, b in flow_edge_label_pairs(compiled, name))
+        assert all(EXTRAPULMONARY_TRAIT not in a + b for a, b in flow_edge_label_pairs(compiled, name))
     # Extent moves, healing and TB death happen in the extrapulmonary row too
-    assert any(f"focus={EP_TRAIT}_" in a for a, _ in flow_edge_label_pairs(compiled, "healing"))
-    assert any(f"focus={EP_TRAIT}_" in a for a, _ in flow_edge_label_pairs(compiled, "tb_death"))
+    assert any(f"focus={EXTRAPULMONARY_TRAIT}_" in a for a, _ in flow_edge_label_pairs(compiled, "healing"))
+    assert any(f"focus={EXTRAPULMONARY_TRAIT}_" in a for a, _ in flow_edge_label_pairs(compiled, "tb_death"))
     # The exchange rates: diffusion across (w + h) / 2, converging as the pulmonary rows get finer
-    out, into = ep_exchange_rates(4, 0.02)
-    w, h = EP_WIDTH, 0.25
+    out, into = extrapulmonary_exchange_rates(4, 0.02)
+    w, h = EXTRAPULMONARY_WIDTH, 0.25
     assert out == pytest.approx(2 * 0.02 / (w * (w + h))) and into == pytest.approx(2 * 0.02 / (h * (w + h)))
-    assert ep_exchange_rates(1000, 0.02)[0] == pytest.approx(2 * 0.02 / w**2, rel=5e-3)  # h / (w + h) off
+    assert extrapulmonary_exchange_rates(1000, 0.02)[0] == pytest.approx(2 * 0.02 / w**2, rel=5e-3)  # h / (w + h) off
 
 
 def test_ep_first_step_flow_and_conservation():
     """The first saved exchange flow (per year) is rate x stock, and people are conserved apart from deaths."""
-    compiled, state, focus, extent = ep_cohort_model(4, 3)
+    compiled, state, focus, extent = extrapulmonary_cohort_model(4, 3)
     start = np.zeros(compiled.pmap.size)
-    start[compiled.pmap.select(state["active"] & focus[EP_TRAIT] & extent["2"])] = 1.0
+    start[compiled.pmap.select(state["active"] & focus[EXTRAPULMONARY_TRAIT] & extent["2"])] = 1.0
     outputs = OutputSet()
-    outputs["from_ep"] = FlowMass("focus_from_ep").sum_by()
+    outputs["from_extrapulmonary"] = FlowMass("focus_from_extrapulmonary").sum_by()
     outputs["alive"] = Compartments().sum_by()
     outputs["dead"] = FlowMass("tb_death").sum_by() + FlowMass("death").sum_by()
     res = outputs.evaluate(compiled.run(EP_PARAMS, start, save=outputs.plan(), t0=0.0, t1=5.0, dt=0.01), EP_PARAMS)
-    rate = ep_exchange_rates(4, EP_PARAMS[FOCUS_DIFFUSION])[0]
-    assert float(res["from_ep"].values[0]) == pytest.approx(rate * 1.0, rel=1e-9)
+    rate = extrapulmonary_exchange_rates(4, EP_PARAMS[FOCUS_DIFFUSION])[0]
+    assert float(res["from_extrapulmonary"].values[0]) == pytest.approx(rate * 1.0, rel=1e-9)
     alive, dead_rate = np.asarray(res["alive"].values), np.asarray(res["dead"].values)
     # d(alive)/dt = -(deaths per year)
     np.testing.assert_allclose(np.gradient(alive, 0.01)[5:-5], -dead_rate[5:-5], rtol=1e-3, atol=1e-6)
@@ -299,13 +299,13 @@ def test_ep_entry_infectiousness_bands_and_start():
     shares = entry_focus_split(focus)[focus.name]
     assert set(shares) == set(focus.traits)
     weights = infectiousness_weights(focus, extent)
-    assert all(weights[(EP_TRAIT, e)] == 0.0 for e in extent.traits)
+    assert all(weights[(EXTRAPULMONARY_TRAIT, e)] == 0.0 for e in extent.traits)
     assert weights[("4", "3")] == (3.5 / 4) * (2.5 / 3)  # pulmonary centres are on the pulmonary axis
-    assert focus_band_weights(focus, 0.0, 1.0) == {EP_TRAIT: 0.0, "1": 1.0, "2": 1.0, "3": 1.0, "4": 1.0}
-    compiled, state, focus, extent = ep_cohort_model(4, 3)
+    assert focus_band_weights(focus, 0.0, 1.0) == {EXTRAPULMONARY_TRAIT: 0.0, "1": 1.0, "2": 1.0, "3": 1.0, "4": 1.0}
+    compiled, state, focus, extent = extrapulmonary_cohort_model(4, 3)
     prev = np.asarray(steady_state_prevalence(compiled, EP_PARAMS, state, focus, extent))
-    ep_prev = prev[compiled.pmap.select(state["active"] & focus[EP_TRAIT])].sum()
-    assert 0.0 < ep_prev < prev.sum()
+    extrapulmonary_prev = prev[compiled.pmap.select(state["active"] & focus[EXTRAPULMONARY_TRAIT])].sum()
+    assert 0.0 < extrapulmonary_prev < prev.sum()
     y0 = np.asarray(occupancy_start(compiled, EP_PARAMS, state, focus, extent, 0.0, 1.0))
-    assert y0[compiled.pmap.select(state["active"] & focus[EP_TRAIT])].sum() == 0.0  # cohorts start pulmonary
+    assert y0[compiled.pmap.select(state["active"] & focus[EXTRAPULMONARY_TRAIT])].sum() == 0.0  # cohorts start pulmonary
     assert y0.sum() == pytest.approx(1.0)

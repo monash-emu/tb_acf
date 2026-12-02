@@ -1,12 +1,12 @@
-"""The cohort model and the hierarchical cohort likelihood (the cohort stage).
+"""The cohort model and the hierarchical cohort likelihood (Stage 1).
 
-The cohort model is a closed group of people with untreated active TB and no transmission:
+The cohort model is a fixed group of people with untreated active TB and no transmission:
 the active-TB landscape (``tb_acf.active_course``), healing to ``recovered``, TB death out of
 the last extent column, and background death at each cohort's own rate
 (``tb_acf.cohort_stage.background_mortality``). Each cohort starts from the steady-state
 prevalence of active TB that its own natural history produces, restricted to the focus band of
-its smear status (``CohortModel.start``): smear-positive cohorts in the open band, smear-negative
-ones in the closed band below it. Both share the same natural history, so any difference in
+its type (``CohortModel.start``): O cohorts in the O band at the top of the pulmonary focus axis,
+C cohorts in the C band below it. Both share the same natural history, so any difference in
 their mortality comes only from where they start.
 
 Each cohort has its own two extent drifts (``CohortLikelihood``); how they vary between cohorts
@@ -24,29 +24,28 @@ import numpyro.distributions as dist
 from summer4 import Compartments, ExitFlow, FlowModel, OutputSet, Param, Property
 
 from tb_acf.active_course import (
-    EP_TRAIT, add_active_course, focus_band_weights, occupancy_start, steady_state_prevalence, stratify_active,
+    EXTRAPULMONARY_TRAIT, add_active_course, focus_band_weights, occupancy_start, steady_state_prevalence, stratify_active,
 )
 from tb_acf.cohort_stage.data import CohortData
 from tb_acf.parameters import FIXED_PARAMS
 
 # Where the historical cohorts start: steady-state prevalence of untreated active TB in a band of the
-# pulmonary focus axis (every cohort was pulmonary, so never the extrapulmonary row). "Open"
-# (smear-positive) cohorts are at or above SMEAR_POSITIVE_FOCUS_MIN, "closed" (smear-negative) ones
-# below it. The threshold is a judgement, set so that the open share of pulmonary prevalence implied
-# by the fitted natural history is close to the 47-68% of the three studies that report both
-# (checked in notebook 03).
-SMEAR_POSITIVE_FOCUS_MIN = 0.7
-# The focus band (lower, upper) each smear status starts in
-SMEAR_FOCUS_BANDS = {"positive": (SMEAR_POSITIVE_FOCUS_MIN, 1.0), "negative": (0.0, SMEAR_POSITIVE_FOCUS_MIN)}
+# pulmonary focus axis (every cohort was pulmonary, so never the extrapulmonary row). O cohorts
+# are at or above OPEN_FOCUS_MIN, C ones below it. The threshold is fixed; the O shares of the three
+# studies with both kinds of cohort tie the O share of pulmonary prevalence above it to the data
+# (CohortLikelihood.open_share_loglik).
+OPEN_FOCUS_MIN = 0.7
+# The focus band (lower, upper) each cohort type starts in
+FOCUS_BANDS = {"O": (OPEN_FOCUS_MIN, 1.0), "C": (0.0, OPEN_FOCUS_MIN)}
 
-# Natural-history parameters of the cohort runs, fixed unless given (extent_drift_airway is always
-# given); see tb_acf.parameters. The extrapulmonary row's parameters stay fixed in the cohort stage.
-NATURAL_HISTORY_KEYS = ("extent_drift_parenchyma", "extent_diffusion", "focus_diffusion", "airway_pull",
-                        "extent_drift_extrapul", "extrapulmonary_share")
+# Natural-history parameters of the cohort runs, fixed unless given (extent_drift_open is always
+# given); see tb_acf.parameters. The extrapulmonary row's parameters stay fixed in Stage 1.
+NATURAL_HISTORY_KEYS = ("extent_drift_closed", "extent_diffusion", "focus_diffusion", "focus_drift",
+                        "extent_drift_extrapulmonary", "extrapulmonary_share")
 # Smallest and largest interval death probability allowed in the likelihood (keeps the beta-binomial finite)
 PROBABILITY_FLOOR = 1e-12
 # The background death rate of a cohort run (per year): each cohort's own, from CohortData.background_mortality
-BACKGROUND = "cohort_background_mortality_rate"
+BACKGROUND_MORTALITY_RATE = "background_mortality_rate"
 
 COHORT_DT = 0.1  # save spacing of the cohort runs (years)
 
@@ -61,7 +60,7 @@ class CohortModel:
         focus, extent: the grid properties (rows and columns of the active grid).
         outputs: ``cumulative_death_prop``, the cumulative proportion dead (of one person).
         natural_history_fixed: the fixed parameters the cohort runs use (``NATURAL_HISTORY_KEYS``);
-            the background death rate (``BACKGROUND``) is not among them and must be given.
+            the background death rate (``BACKGROUND_MORTALITY_RATE``) is not among them and must be given.
     """
 
     compiled: object
@@ -71,16 +70,27 @@ class CohortModel:
     outputs: OutputSet
     natural_history_fixed: dict
 
-    def params(self, airway_drift, natural_history: dict | None = None) -> dict:
-        """The cohort model's parameters at one value of ``extent_drift_airway``, with any
-        values in ``natural_history`` (free natural-history parameters, and ``BACKGROUND``)
+    def params(self, extent_drift_open, natural_history: dict | None = None) -> dict:
+        """The cohort model's parameters at one value of ``extent_drift_open``, with any
+        values in ``natural_history`` (free natural-history parameters, and ``BACKGROUND_MORTALITY_RATE``)
         replacing or adding to the fixed ones."""
-        return {**self.natural_history_fixed, **(natural_history or {}), "extent_drift_airway": airway_drift}
+        return {**self.natural_history_fixed, **(natural_history or {}), "extent_drift_open": extent_drift_open}
 
-    def start(self, params: dict, smear_status: str):
-        """One person, spread over prevalence in the focus band of ``smear_status``
-        (``SMEAR_FOCUS_BANDS``: open for ``"positive"``, closed for ``"negative"``), for parameters ``params``."""
-        return occupancy_start(self.compiled, params, self.state, self.focus, self.extent, *SMEAR_FOCUS_BANDS[smear_status])
+    def open_share(self, params: dict, threshold: float = OPEN_FOCUS_MIN):
+        """The O share of pulmonary prevalence: steady-state prevalence (``steady_state_prevalence``)
+        at or above ``threshold`` on the pulmonary focus axis, over all pulmonary prevalence (rows
+        straddling the threshold counted in proportion). JAX-traceable in ``params``."""
+        prev = steady_state_prevalence(self.compiled, params, self.state, self.focus, self.extent)
+        o_band, pulmonary = np.zeros(prev.shape), np.zeros(prev.shape)
+        for band, (lo, hi) in ((o_band, (threshold, 1.0)), (pulmonary, (0.0, 1.0))):
+            for f, w in focus_band_weights(self.focus, lo, hi).items():
+                band[self.compiled.pmap.select(self.state["active"] & self.focus[f])] = w
+        return (prev * o_band).sum() / (prev * pulmonary).sum()
+
+    def start(self, params: dict, cohort_type: str):
+        """One person, spread over prevalence in the focus band of ``cohort_type`` (``"O"`` or
+        ``"C"``, ``FOCUS_BANDS``), for parameters ``params``."""
+        return occupancy_start(self.compiled, params, self.state, self.focus, self.extent, *FOCUS_BANDS[cohort_type])
 
 
 def linear_generator(compiled, params: dict):
@@ -91,11 +101,11 @@ def linear_generator(compiled, params: dict):
 
 
 def build_cohort_model(focus: Property, extent: Property, fixed_params: dict = FIXED_PARAMS) -> CohortModel:
-    """The untreated active course for a closed cohort, on the given focus x extent grid."""
+    """The untreated active course for a cohort (no entry, no transmission), on the given focus x extent grid."""
     state = Property("state", ["active", "recovered"])
     model = FlowModel(stratify_active(state, focus, extent))
     add_active_course(model, state, focus, extent)
-    model.add_flow(ExitFlow("death", state.present(), Param(BACKGROUND)))
+    model.add_flow(ExitFlow("death", state.present(), Param(BACKGROUND_MORTALITY_RATE)))
     compiled = model.compile()
     # One person in total, so outputs are proportions
     outputs = OutputSet()
@@ -104,13 +114,13 @@ def build_cohort_model(focus: Property, extent: Property, fixed_params: dict = F
     return CohortModel(compiled, state, focus, extent, outputs, natural_history_fixed)
 
 
-def prevalence_split(cohort_model: CohortModel, airway_drift, background_mortality: float,
-                     natural_history: dict | None = None, threshold: float = SMEAR_POSITIVE_FOCUS_MIN) -> dict[str, float]:
-    """Shares of steady-state active-TB prevalence: extrapulmonary (of all), and open (at or
-    above ``threshold``, by default ``SMEAR_POSITIVE_FOCUS_MIN``) of pulmonary, at one
-    airway_drift and background death rate (and natural-history parameters replacing the fixed ones)."""
+def prevalence_split(cohort_model: CohortModel, extent_drift_open, background_mortality: float,
+                     natural_history: dict | None = None, threshold: float = OPEN_FOCUS_MIN) -> dict[str, float]:
+    """Shares of steady-state active-TB prevalence: extrapulmonary (of all), and O (at or
+    above ``threshold``, by default ``OPEN_FOCUS_MIN``) of pulmonary, at one
+    extent_drift_open and background death rate (and natural-history parameters replacing the fixed ones)."""
     cm = cohort_model
-    p = cm.params(airway_drift, {**(natural_history or {}), BACKGROUND: background_mortality})
+    p = cm.params(extent_drift_open, {**(natural_history or {}), BACKGROUND_MORTALITY_RATE: background_mortality})
     prev = np.asarray(steady_state_prevalence(cm.compiled, p, cm.state, cm.focus, cm.extent))
     rows = {f: prev[cm.compiled.pmap.select(cm.state["active"] & cm.focus[f])].sum() for f in cm.focus.traits}
 
@@ -118,7 +128,7 @@ def prevalence_split(cohort_model: CohortModel, airway_drift, background_mortali
         return sum(rows[f] * w for f, w in focus_band_weights(cm.focus, lo, hi).items())
 
     pulmonary = share(0.0, 1.0)
-    return {"extrapulmonary": rows.get(EP_TRAIT, 0.0) / sum(rows.values()), "open / pulmonary": share(threshold, 1.0) / pulmonary}
+    return {"extrapulmonary": rows.get(EXTRAPULMONARY_TRAIT, 0.0) / sum(rows.values()), "O / pulmonary": share(threshold, 1.0) / pulmonary}
 
 
 @dataclass
@@ -126,28 +136,38 @@ class CohortLikelihood:
     """The log-likelihood of a set of cohorts, each at its own extent drifts.
 
     Every cohort shares the natural history (``extent_diffusion``, ``focus_diffusion``,
-    ``airway_pull``) and the overdispersion of its deaths, and has its own two extent drifts on the
-    pulmonary axis, ``extent_drift_airway`` (v_high) and ``extent_drift_parenchyma`` (v_low), and
-    its own fixed background death rate (``data.background_mortality``). Smear-positive and
-    smear-negative cohorts differ otherwise only in where they start (``CohortModel.start``). How
+    ``focus_drift``) and the overdispersion of its deaths, and has its own two extent drifts on the
+    pulmonary axis, ``extent_drift_open`` (v_O) and ``extent_drift_closed`` (v_C), and
+    its own fixed background death rate (``data.background_mortality``). O and C cohorts differ
+    otherwise only in where they start (``CohortModel.start``). How
     the cohorts' drifts are distributed is the numpyro model's business
     (``tb_acf.cohort_stage.fit.hierarchical_model``).
 
-    The data are the deaths in each interval between a cohort's reports among those alive at its
+    The data are, first, the deaths in each interval between a cohort's reports among those alive at its
     start (``data.deaths``, ``data.at_risk``), as in Ragonnet et al. With ``F(t)`` the cohort's
     cumulative proportion dead, the probability of dying in the interval ``(t_{k-1}, t_k]`` having
     survived to ``t_{k-1}`` is ``p_k = (F(t_k) - F(t_{k-1})) / (1 - F(t_{k-1}))``, and the deaths are
     beta-binomial with mean ``n_k p_k`` and variance ``n_k p_k (1 - p_k) (1 + (n_k - 1) rho)``:
-    ``rho`` (``cohort_overdispersion``) is the correlation between the deaths of two people in the
+    ``rho`` (``overdispersion``) is the correlation between the deaths of two people in the
     same interval, and ``rho = 0`` is the binomial. Intervals are independent given the curve.
+
+    Second, the O share of pulmonary patients in each study that reports both O and C cohorts
+    (``open_share_counts``), which anchors the focus axis: the cohort curves alone barely identify
+    ``focus_diffusion`` and ``focus_drift``, which set how prevalence spreads along it. Each study's
+    O patients are beta-binomial out of its O and C patients, with mean share ``q``, the O share of
+    pulmonary prevalence (``CohortModel.open_share``) of a typical cohort (both drifts at their
+    between-cohort means, the mean background death rate), and overdispersion ``rho_S``
+    (``open_share_overdispersion``), separate from the deaths' (``open_share_loglik``).
 
     Methods take ``nh``, a dict of shared natural-history parameters replacing the fixed ones
     (``CohortModel.natural_history_fixed``); empty or ``None``: all fixed.
 
-    Attributes set on construction: ``statuses``, the smear statuses present in ``data``;
+    Attributes set on construction: ``cohort_types``, the cohort types present in ``data``;
+    ``open_share_counts``, the O and C patients (summed cohort sizes) of each study in ``data``
+    with both;
     ``year_idx``, the saved-grid index of each of ``0, data.years``; ``typical_background_mortality``,
     the mean of the cohorts' background death rates, used for a curve not tied to a cohort
-    (``curve`` without ``BACKGROUND`` in ``nh``: a typical or new cohort).
+    (``curve`` without ``BACKGROUND_MORTALITY_RATE`` in ``nh``: a typical or new cohort).
     """
 
     model: CohortModel
@@ -157,17 +177,20 @@ class CohortLikelihood:
     def __post_init__(self):
         years = np.concatenate([[0], self.data.years])
         self.year_idx = np.round(years / self.dt).astype(int)  # saved-grid index of year 0, 1, 2, ...
-        self.statuses = tuple(s for s in SMEAR_FOCUS_BANDS if s in set(self.data.smear_status))
-        self._by_status = {s: np.flatnonzero(self.data.smear_status == s) for s in self.statuses}
-        # Undoes the concatenation of the cohorts grouped by status
-        self._inverse = np.argsort(np.concatenate([self._by_status[s] for s in self.statuses]))
+        self.cohort_types = tuple(s for s in FOCUS_BANDS if s in set(self.data.cohort_type))
+        self._by_type = {s: np.flatnonzero(self.data.cohort_type == s) for s in self.cohort_types}
+        # Undoes the concatenation of the cohorts grouped by type
+        self._inverse = np.argsort(np.concatenate([self._by_type[s] for s in self.cohort_types]))
         self.typical_background_mortality = float(np.mean(self.data.background_mortality))
+        selected = self.data.cohorts.loc[self.data.cohort_ids]
+        by_study = selected.pivot_table(index="author", columns="cohort_type", values="cohort_size", aggfunc="sum")
+        self.open_share_counts = by_study.reindex(columns=["O", "C"]).dropna().astype(int)
 
-    def curve(self, airway_drift, smear_status: str = "positive", nh: dict | None = None):
+    def curve(self, extent_drift_open, cohort_type: str = "O", nh: dict | None = None):
         """Cumulative proportion dead on the saved grid (every ``dt`` years), for one value of
-        extent_drift_airway (and of extent_drift_parenchyma and the background death rate, if in
+        extent_drift_open (and of extent_drift_closed and the background death rate, if in
         ``nh``; otherwise fixed, and ``typical_background_mortality``), starting from prevalence in
-        the focus band of ``smear_status``.
+        the focus band of ``cohort_type``.
 
         The cohort model is linear with constant rates, ``dy/dt = Q y``, so it is solved exactly:
         ``y(t + dt) = exp(Q dt) y(t)``, one matrix exponential then repeated products. This matches
@@ -175,7 +198,7 @@ class CohortLikelihood:
         in seconds where the solver's, batched over many curves, took most of an hour.
         """
         m = self.model
-        p = m.params(airway_drift, {BACKGROUND: self.typical_background_mortality, **(nh or {})})
+        p = m.params(extent_drift_open, {BACKGROUND_MORTALITY_RATE: self.typical_background_mortality, **(nh or {})})
         step = jax.scipy.linalg.expm(linear_generator(m.compiled, p) * self.dt)
         n_steps = int(round(self.data.t_end / self.dt))
 
@@ -183,13 +206,13 @@ class CohortLikelihood:
             y = step @ y
             return y, y
 
-        y0 = m.start(p, smear_status)
+        y0 = m.start(p, cohort_type)
         _, ys = jax.lax.scan(advance, y0, None, length=n_steps)
         return 1.0 - jnp.concatenate([y0.sum()[None], ys.sum(axis=1)])  # one person: dead = 1 - alive
 
-    def curves(self, airway_drifts, smear_status: str = "positive", nh: dict | None = None, parenchyma_drifts=None,
+    def curves(self, open_drifts, cohort_type: str = "O", nh: dict | None = None, closed_drifts=None,
                background_mortality=None):
-        """``curve`` over values of extent_drift_airway (and, if given, extent_drift_parenchyma and
+        """``curve`` over values of extent_drift_open (and, if given, extent_drift_closed and
         background death rates paired with them; otherwise from ``nh`` or as in ``curve``):
         (value x saved time).
 
@@ -197,39 +220,55 @@ class CohortLikelihood:
         natural-history parameters the vmapped gradient took 7-75 minutes to compile, the looped
         one about 16 seconds, at a similar cost per evaluation."""
         nh = dict(nh or {})
-        columns = {"extent_drift_parenchyma": parenchyma_drifts, BACKGROUND: background_mortality}
+        columns = {"extent_drift_closed": closed_drifts, BACKGROUND_MORTALITY_RATE: background_mortality}
         columns = {k: jnp.asarray(v) for k, v in columns.items() if v is not None}
-        args = (jnp.asarray(airway_drifts), columns)
-        return jax.lax.map(lambda a: self.curve(a[0], smear_status, {**nh, **a[1]}), args)
+        args = (jnp.asarray(open_drifts), columns)
+        return jax.lax.map(lambda a: self.curve(a[0], cohort_type, {**nh, **a[1]}), args)
 
-    def cohort_curves(self, airway_drifts, parenchyma_drifts, nh: dict | None = None):
+    def cohort_curves(self, open_drifts, closed_drifts, nh: dict | None = None):
         """Cumulative proportion dead at year 0, 1, 2, ..., each cohort at its own two drifts
         (arrays over ``data.cohort_ids``) and its own background death rate, starting in its own
-        smear status's band: (cohort x year, from year 0)."""
-        airway_drifts, parenchyma_drifts = jnp.asarray(airway_drifts), jnp.asarray(parenchyma_drifts)
+        type's band: (cohort x year, from year 0)."""
+        open_drifts, closed_drifts = jnp.asarray(open_drifts), jnp.asarray(closed_drifts)
         parts = [
-            self.curves(airway_drifts[idx], s, nh, parenchyma_drifts[idx], self.data.background_mortality[idx])[:, self.year_idx]
-            for s, idx in self._by_status.items()
+            self.curves(open_drifts[idx], s, nh, closed_drifts[idx], self.data.background_mortality[idx])[:, self.year_idx]
+            for s, idx in self._by_type.items()
         ]
         return jnp.concatenate(parts)[self._inverse]
 
-    def interval_death_probabilities(self, airway_drifts, parenchyma_drifts, nh: dict | None = None):
+    def interval_death_probabilities(self, open_drifts, closed_drifts, nh: dict | None = None):
         """``p_k``: the probability of dying between each report and the cohort's previous one,
         having survived to the previous one: (cohort x year; meaningful where ``data.observed_mask``)."""
-        f = self.cohort_curves(airway_drifts, parenchyma_drifts, nh)  # cohort x (0, years)
+        f = self.cohort_curves(open_drifts, closed_drifts, nh)  # cohort x (0, years)
         f_now = f[:, 1:]
         f_prev = jnp.take_along_axis(f, jnp.asarray(self.data.previous_year), axis=1)
         p = (f_now - f_prev) / (1.0 - f_prev)
         return jnp.clip(p, PROBABILITY_FLOOR, 1.0 - PROBABILITY_FLOOR)
 
-    def cohort_loglik(self, airway_drifts, parenchyma_drifts, overdispersion, nh: dict | None = None):
+    def cohort_loglik(self, open_drifts, closed_drifts, overdispersion, nh: dict | None = None):
         """Beta-binomial log-likelihood of each cohort's interval deaths, summed over its reports: (cohort,)."""
-        p = self.interval_death_probabilities(airway_drifts, parenchyma_drifts, nh)
+        p = self.interval_death_probabilities(open_drifts, closed_drifts, nh)
         concentration = (1.0 - overdispersion) / overdispersion
         dist_ = dist.BetaBinomial(p * concentration, (1.0 - p) * concentration, total_count=jnp.asarray(self.data.at_risk))
         lls = dist_.log_prob(jnp.asarray(self.data.deaths))
         return jnp.where(self.data.observed_mask, lls, 0.0).sum(-1)
 
-    def loglik(self, airway_drifts, parenchyma_drifts, overdispersion, nh: dict | None = None):
+    def open_share_loglik(self, open_drift, closed_drift, open_share_overdispersion, nh: dict | None = None):
+        """Beta-binomial log-likelihood of the studies' O patients out of their O and C patients
+        (``open_share_counts``), given the typical cohort's O share of pulmonary prevalence at drifts
+        ``open_drift`` and ``closed_drift``; 0 if no study has both kinds of cohort."""
+        counts = self.open_share_counts
+        if counts.empty:
+            return jnp.asarray(0.0)
+        m = self.model
+        p = m.params(open_drift, {BACKGROUND_MORTALITY_RATE: self.typical_background_mortality, **(nh or {}),
+                                  "extent_drift_closed": closed_drift})
+        q = jnp.clip(m.open_share(p), PROBABILITY_FLOOR, 1.0 - PROBABILITY_FLOOR)
+        concentration = (1.0 - open_share_overdispersion) / open_share_overdispersion
+        total = jnp.asarray(counts.sum(axis=1).to_numpy(float))
+        dist_ = dist.BetaBinomial(q * concentration, (1.0 - q) * concentration, total_count=total)
+        return dist_.log_prob(jnp.asarray(counts["O"].to_numpy(float))).sum()
+
+    def loglik(self, open_drifts, closed_drifts, overdispersion, nh: dict | None = None):
         """Log-likelihood of all the cohorts' data (independent cohorts)."""
-        return self.cohort_loglik(airway_drifts, parenchyma_drifts, overdispersion, nh).sum()
+        return self.cohort_loglik(open_drifts, closed_drifts, overdispersion, nh).sum()

@@ -32,7 +32,7 @@ def test_symmetric_matrix_gives_reciprocal_contacts():
 
 # --- in the population model -----------------------------------------------------------------
 
-PARAMS = {**FIXED_PARAMS, "contact_rate": 180.0, "extent_drift_airway": 0.71}
+PARAMS = {**FIXED_PARAMS, "contact_rate": 180.0, "extent_drift_open": 0.71}
 RUN = dict(t0=0.0, t1=100.0, dt=0.2)
 
 
