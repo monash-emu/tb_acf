@@ -8,8 +8,8 @@ import plotly.graph_objects as go
 from plotly.colors import hex_to_rgb, qualitative
 from plotly.subplots import make_subplots
 
-# First two colours of plotly's default sequence; observed data in plain grey
-POOLED_COLOUR, HIERARCHICAL_COLOUR = qualitative.Plotly[:2]
+# Second colour of plotly's default sequence for the fit; observed data in plain grey
+HIERARCHICAL_COLOUR = qualitative.Plotly[1]
 OBSERVED_COLOUR = "grey"
 BAND_ALPHA = (
     0.25  # see-through fills, so the overlapping hierarchical bands nest visibly
@@ -65,43 +65,73 @@ def _add_observed(fig, cohort_obs, cohorts, col):
         )
 
 
+def _add_own_fits(fig, times, cohort_obs, cohorts, own_curves, col):
+    """Each cohort's own fitted curve and its observations, in one colour per cohort."""
+    palette = qualitative.Plotly
+    for k, (cid, d) in enumerate(cohort_obs.groupby("cohort_id")):
+        colour = palette[k % len(palette)]
+        label = f"Cohort {cid} ({cohorts.loc[cid, 'author']}, n={cohorts.loc[cid, 'cohort_size']})"
+        fig.add_trace(
+            go.Scatter(
+                x=times,
+                y=own_curves[cid],
+                line=dict(color=colour, width=1),
+                showlegend=False,
+                hovertemplate=f"{label}, fitted<extra></extra>",
+            ),
+            1,
+            col,
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=d["time_years"],
+                y=d["perc_death"] / 100.0,
+                mode="markers",
+                marker=dict(color=colour, size=5),
+                showlegend=False,
+                hovertemplate=f"{label}<br>year %{{x}}: %{{y:.2f}}<extra></extra>",
+            ),
+            1,
+            col,
+        )
+
+
 def plot_cohort_fits(
     times: np.ndarray,
     cohort_obs: pd.DataFrame,
     cohorts: pd.DataFrame,
-    pooled_curves: np.ndarray,
+    own_curves: dict,
     typical_curves: np.ndarray,
     new_curves: np.ndarray,
     interval: float = 0.95,
+    label: str = "O",
 ) -> go.Figure:
-    """Observed cohorts against posterior cumulative-death curves, pooled vs hierarchical.
+    """Observed cohorts against the hierarchical fit: each cohort's own curve, and the cohorts as a group.
 
-    Each ``*_curves`` array is (posterior draws x times), on the time points ``times``.
-    ``cohort_obs`` needs columns cohort_id, time_years and perc_death; ``cohorts`` is
-    indexed by cohort id with columns author and cohort_size (used for hover labels).
+    Left: each cohort's own fitted curve (``own_curves``: cohort id -> curve on ``times``, for
+    example the posterior median at its own drifts) with its observations. Right: the observed
+    cohorts against the typical cohort and a new cohort (``typical_curves``, ``new_curves``:
+    posterior draws x times). ``cohort_obs`` needs columns cohort_id, time_years and perc_death;
+    ``cohorts`` is indexed by cohort id with columns author and cohort_size (hover labels).
+    ``label`` names the cohorts in the title (``"O"`` or ``"C"``).
     """
     pct = f"{interval:.0%}"
     fig = make_subplots(
+        row_heights=[10],
+        column_widths=[10, 10],
         rows=1,
         cols=2,
         shared_yaxes=True,
         horizontal_spacing=0.04,
-        subplot_titles=("Complete pooling", "Hierarchical"),
+        subplot_titles=(
+            "Each cohort's own fit (posterior median)",
+            "Typical and new cohort",
+        ),
     )
-    for col in (1, 2):
-        _add_observed(fig, cohort_obs, cohorts, col)
-
-    _add_band(fig, times, pooled_curves, interval, POOLED_COLOUR, f"Pooled, {pct}", 1)
-    _add_median(fig, times, pooled_curves, POOLED_COLOUR, "Pooled, median", 1)
-
+    _add_own_fits(fig, times, cohort_obs, cohorts, own_curves, 1)
+    _add_observed(fig, cohort_obs, cohorts, 2)
     _add_band(
-        fig,
-        times,
-        new_curves,
-        interval,
-        HIERARCHICAL_COLOUR,
-        f"Hierarchical: new cohort, {pct}",
-        2,
+        fig, times, new_curves, interval, HIERARCHICAL_COLOUR, f"New cohort, {pct}", 2
     )
     _add_band(
         fig,
@@ -109,39 +139,31 @@ def plot_cohort_fits(
         typical_curves,
         interval,
         HIERARCHICAL_COLOUR,
-        f"Hierarchical: typical cohort, {pct}",
+        f"Typical cohort, {pct}",
         2,
     )
     _add_median(
-        fig,
-        times,
-        typical_curves,
-        HIERARCHICAL_COLOUR,
-        "Hierarchical: typical cohort, median",
-        2,
+        fig, times, typical_curves, HIERARCHICAL_COLOUR, "Typical cohort, median", 2
     )
 
-    n_cohorts = cohort_obs["cohort_id"].nunique()
     fig.update_layout(
-        title=f"Cumulative proportion dead: {n_cohorts} smear-positive cohorts",
+        title=f"Cumulative proportion dead, {label} cohorts",
         yaxis=dict(range=[0, 1], title="Cumulative proportion dead"),
         hovermode="closest",
         template="plotly_white",
         height=500,
     )
     fig.update_xaxes(title_text="Years since diagnosis")
-
-    # A legend inside the bottom-right corner of each panel
-    for col, xaxis in ((1, fig.layout.xaxis), (2, fig.layout.xaxis2)):
-        fig.update_layout(
-            {
-                _legend(col): dict(
-                    x=xaxis.domain[1],
-                    y=0.0,
-                    xanchor="right",
-                    yanchor="bottom",
-                    bgcolor="rgba(255,255,255,0.8)",
-                )
-            }
-        )
+    upper = label != "O"
+    fig.update_layout(
+        {
+            _legend(2): dict(
+                x=fig.layout.xaxis2.domain[1],
+                y=(fig.layout.yaxis2.domain[1] if upper else 0.0),
+                xanchor="right",
+                yanchor="top" if upper else "bottom",
+                bgcolor="rgba(255,255,255,0.8)",
+            )
+        }
+    )
     return fig

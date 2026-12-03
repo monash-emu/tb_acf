@@ -45,7 +45,7 @@ from tb_acf.active_course import (
     add_active_course,
     infectiousness_pairs,
     stratify_active,
-    uniform_focus_split,
+    entry_focus_split,
 )
 
 if TYPE_CHECKING:
@@ -147,14 +147,14 @@ def build_population_model(
       groups mixing is homogeneous; with them, see **Age mixing** below;
     - latency: ``containment`` (incipient to contained), ``clearance`` (contained to cleared),
       ``breakdown`` (contained to incipient), ``progression`` (incipient to the active grid's
-      minimal-extent column, spread evenly over the focus rows);
+      minimal-extent column, split over the focus rows as at entry (``entry_focus_split``));
     - the active course (``add_active_course``): moves within the grid, ``healing`` to
       recovered and ``tb_death`` out of the last extent column;
     - passive case detection (``tb_acf.sim_stage.health_system``, docs/case-detection.md):
       ``detection`` from each active cell to treatment at r(t) x^k (a + (1 - a) y), r(t) scaled
       up over calendar time (model time t is calendar year ``start_year + t``);
     - treatment outcomes: ``treatment_success`` to recovered, ``relapse`` to the minimal-extent
-      column (spread evenly over the focus rows) and ``rx_death`` (TB death on treatment);
+      column (split over the focus rows as at entry (``entry_focus_split``)) and ``rx_death`` (TB death on treatment);
     - demography: background ``death`` from every state, ``birth`` into Mtb-naive replacing
       all deaths (background and TB, untreated and on treatment), so the population stays
       constant.
@@ -164,7 +164,7 @@ def build_population_model(
     defaults to ``tb_acf.constants.DEFAULT_START_YEAR``.
 
     The initial population is ``population`` Mtb-naive people and ``seed_active`` cases in
-    the airway-end, minimal-extent cell (the seed start).
+    the O-end, minimal-extent cell (the seed start).
 
     **Age groups** (``age_breakpoints``, lower bounds in years, by default
     ``tb_acf.constants.AGE_BREAKPOINTS``, (0, 5, 15)):
@@ -269,7 +269,7 @@ def build_population_model(
             state["incipient"],
             state["active"] & extent[extent_low],
             Param("progression_rate"),
-            split=uniform_focus_split(focus),
+            split=entry_focus_split(focus),
         )
     )
 

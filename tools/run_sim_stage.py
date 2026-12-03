@@ -11,7 +11,7 @@
 fast iteration, "report" for reported results); see docs/multisetting-demo.md section 6.
 
 Each stage writes to results/sim_stage/<stage>/ (JSON summaries, CSV tables, NetCDF3
-posteriors). The cohort-stage posterior is read from results/cohort_stage/sg_1000x2500.
+posteriors). The cohort-stage posterior is read from results/cohort_stage/nuts_200x200 (tb_acf.cohort_stage.summary).
 
 Chains: 4, one CPU device each (chain_method="parallel"); no stage runs more.
 """
@@ -95,19 +95,19 @@ def stage_recovery(args):
         summ.to_csv(out / "summary.csv")
         post = mcmc_run.idata["posterior"]
         rows = {}
-        for k in ("contact_rate", "extent_drift_airway"):
+        for k in ("contact_rate", "extent_drift_open"):
             x = post[k].values.ravel()
             q = np.quantile(x, [0.05, 0.5, 0.95])
             rows[k] = {"truth": setting.design.truth[k], "q5": q[0], "median": q[1], "q95": q[2],
                        "in_90%": bool(q[0] <= setting.design.truth[k] <= q[2]), "posterior_sd": float(x.std())}
         prior_sd = float(cohort_stage_summary.new_setting_prior().scale)
-        rows["extent_drift_airway"]["prior_sd"] = prior_sd
+        rows["extent_drift_open"]["prior_sd"] = prior_sd
         div = (np.zeros(post["contact_rate"].size, bool) if mcmc_run.diverging is None
                else np.asarray(mcmc_run.diverging).astype(bool).ravel())
-        dpost = {k: post[k].values.ravel() for k in ("contact_rate", "extent_drift_airway")}
+        dpost = {k: post[k].values.ravel() for k in ("contact_rate", "extent_drift_open")}
         divergent = pd.DataFrame({k: v[div] for k, v in dpost.items()})
         divergent.to_csv(out / "divergent_draws.csv", index=False)
-        stats["divergent_extent_drift_airway"] = sorted(map(float, np.round(divergent["extent_drift_airway"], 4)))[:50]
+        stats["divergent_extent_drift_open"] = sorted(map(float, np.round(divergent["extent_drift_open"], 4)))[:50]
         result = {"setting": n, "design": setting.design.note, "mode": mode, "mcmc": stats, "recovery": rows}
         (out / "recovery.json").write_text(json.dumps(result, indent=2, default=str))
         log(f"[{n}] {setting.design.note}")
@@ -115,7 +115,7 @@ def stage_recovery(args):
         log(pd.DataFrame(rows).T.to_string())
         log(f"[{n}] mcmc: { {k: stats[k] for k in ('draws_per_chain', 'max_rhat', 'min_ess_bulk', 'divergences', 'mean_grad_evals_per_draw', 'max_grad_evals_per_draw', 'warmup_seconds', 'sampling_seconds')} }")
         log(f"[{n}] warmup rounds: {stats['warmup_rounds']}")
-        log(f"[{n}] divergent draws at extent_drift_airway: {stats['divergent_extent_drift_airway']}")
+        log(f"[{n}] divergent draws at extent_drift_open: {stats['divergent_extent_drift_open']}")
 
 
 def stage_tune(args):
@@ -172,7 +172,7 @@ def stage_fit(args):
     q = lambda x: np.quantile(x, [0.05, 0.5, 0.95])
     rec_rows = []
     for n, setting in settings.items():
-        for par, site in (("contact_rate", f"contact_rate_{n}"), ("extent_drift_airway", f"extent_drift_airway_{n}")):
+        for par, site in (("contact_rate", f"contact_rate_{n}"), ("extent_drift_open", f"extent_drift_open_{n}")):
             x = p[site].values.ravel()
             a, b, c = q(x)
             t = setting.design.truth[par]
@@ -180,8 +180,8 @@ def stage_fit(args):
     rec_df = pd.DataFrame(rec_rows)
     rec_df.to_csv(out / "recovery.csv", index=False)
     hyper = {}
-    for k, prior in (("airway_drift_mean", (cohort_stage_summary.airway_drift_mean_loc, cohort_stage_summary.airway_drift_mean_scale)),
-                     ("airway_drift_between_sd", (float(np.exp(cohort_stage_summary.log_between_sd_loc)), None))):
+    for k, prior in (("extent_drift_open_mean", (cohort_stage_summary.extent_drift_open_mean_loc, cohort_stage_summary.extent_drift_open_mean_scale)),
+                     ("extent_drift_open_sd", (float(np.exp(cohort_stage_summary.log_extent_drift_open_sd_loc)), None))):
         x = p[k].values.ravel()
         hyper[k] = {"posterior_q5_50_95": list(map(float, q(x))), "posterior_sd": float(x.std()), "cohort_stage_prior": prior}
     # Single-setting posteriors for comparison (from the recovery stage, if present)

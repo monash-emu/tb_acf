@@ -12,7 +12,7 @@ from tb_acf.active_course import (
     occupancy_start,
     point_start,
     stratify_active,
-    uniform_focus_split,
+    entry_focus_split,
 )
 from tb_acf.inspect import print_flow_edges
 from tb_acf.plotting import plot_cohort_fits
@@ -33,5 +33,5 @@ __all__ = [
     "point_start",
     "print_flow_edges",
     "stratify_active",
-    "uniform_focus_split",
+    "entry_focus_split",
 ]

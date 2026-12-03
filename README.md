@@ -13,19 +13,19 @@ airway) by extent of pathology (minimal to far advanced); see
 |---|---|---|---|
 | Landscape | The active-TB grid and its movements, healing and death | `tb_acf.active_course` | [`01-ActiveLandscape`](notebooks/01-ActiveLandscape.ipynb) |
 | Cohort data | The historical cohorts of untreated TB (Ragonnet et al.) | `tb_acf.cohort_stage.data` | [`02-HistoricalCohorts`](notebooks/02-HistoricalCohorts.ipynb) |
-| **Cohort stage** (Stage 1) | Fits the landscape to the cohorts' cumulative deaths; each cohort's drift towards far-advanced disease is drawn from a between-cohort distribution | `tb_acf.cohort_stage` | [`03-CohortStage`](notebooks/03-CohortStage.ipynb) |
-| **Sim stage** (Stage 2) | Fits the population model (transmission, latency, the landscape) to each setting's data, with natural history linked to the cohort stage | `tb_acf.sim_stage` | [`04-SimStage`](notebooks/04-SimStage.ipynb) |
+| **Stage 1** | Fits the landscape to the cohorts' cumulative deaths; each cohort's drift towards far-advanced disease is drawn from a between-cohort distribution | `tb_acf.cohort_stage` | [`03-CohortStage`](notebooks/03-CohortStage.ipynb) |
+| **Stage 2** | Fits the population model (transmission, latency, the landscape) to each setting's data, with natural history linked to Stage 1 | `tb_acf.sim_stage` | [`04-SimStage`](notebooks/04-SimStage.ipynb) |
 | Calibration | Mode (Latin hypercube, Newton), Laplace metric, NUTS | `tb_acf.calibration` | [`04-SimStage`](notebooks/04-SimStage.ipynb) |
 | Age structure | Age groups 0–4, 5–14, 15+ in the population model, with ageing and births; checked against the model without age | `tb_acf.sim_stage.model` | [`05-AgeStructure`](notebooks/05-AgeStructure.ipynb) |
 
-Every parameter (meaning, units, value, source) is defined once in `tb_acf.parameters`. The sim stage
+Every parameter (meaning, units, value, source) is defined once in `tb_acf.parameters`. Stage 2
 currently runs on three synthetic settings (`tb_acf.sim_stage.demo`); real settings come next.
 
 ## Running
 
 ```bash
 pixi install
-pixi run python tools/run_cohort_stage.py --warmup 1000 --samples 2500 --out results/cohort_stage/sg_1000x2500
+pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 --out results/cohort_stage/nuts_200x200   # about 4 hours
 pixi run python tools/run_sim_stage.py all --config dev
 pixi run check            # tests, then every notebook headless
 ```

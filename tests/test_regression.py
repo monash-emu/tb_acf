@@ -1,10 +1,15 @@
 """Regression tests: the code reproduces recorded reference values.
 
 ``tests/golden/reference_values.json`` was first written from commit bd2f213 (the last commit
-before the code was reorganised into the cohort stage and the sim stage), to show that the
+before the code was reorganised into Stage 1 and Stage 2), to show that the
 restructure changed no results. It has since been re-recorded from the current code by
-``tests/golden/make_reference_values.py`` after a deliberate model change: focus moves switched
-from upwind to Scharfetter-Gummel rates. Refactoring must leave the values unchanged. If a
+``tests/golden/make_reference_values.py`` after deliberate model changes: focus moves switched
+from upwind to Scharfetter-Gummel rates; and Stage 1 became a hierarchical model with
+each cohort at its own two drifts, fitted to the O and C cohorts, whose
+posterior means are now the natural history's fixed values in Stage 2 (with new demo
+settings to match); each cohort got its own background death rate, as Ragonnet et al. set it;
+extrapulmonary disease became its own focus row, outside a purely pulmonary focus axis; and the
+cohort likelihood became beta-binomial on the deaths between reports. Refactoring must leave the values unchanged. If a
 deliberate model change moves them, re-run that script and say so in the commit message.
 
 Names: some names changed after bd2f213 (``RENAMES``), so reference names are translated, and
@@ -48,10 +53,10 @@ ATOL = 1e-12
 
 # Names changed after bd2f213 (the renames agreed for the restructure): old -> new
 RENAMES = {
-    "v_high_mean": "airway_drift_mean",
-    "v_high_between_sd": "airway_drift_between_sd",
-    "v_high_z": "airway_drift_z",
-    "extent_drift_high": "extent_drift_airway",
+    "v_high_mean": "extent_drift_open_mean",
+    "v_high_between_sd": "extent_drift_open_sd",
+    "v_high_z": "z",
+    "extent_drift_high": "extent_drift_open",
     "cohort_sd": "cohort_obs_log_sd",
     "stage=": "state=",
 }
@@ -68,12 +73,11 @@ def close(actual, expected, rtol=RTOL, atol=ATOL):
     np.testing.assert_allclose(np.asarray(actual, float), np.asarray(expected, float), rtol=rtol, atol=atol)
 
 
-# --- cohort stage -------------------------------------------------------------------------
+# --- Stage 1 -------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def cohort():
-    data = load_cohorts("positive")
-    return CohortLikelihood(build_cohort_model(*grid(6, 6)), data)
+    return CohortLikelihood(build_cohort_model(*grid(6, 6)), load_cohorts())
 
 
 def test_cohort_data(cohort):
@@ -81,46 +85,32 @@ def test_cohort_data(cohort):
     data = cohort.data
     assert [int(i) for i in data.cohort_ids] == ref["cohort_ids"]
     assert data.n_observations == ref["n_observations"]
-    close(np.where(data.observed_mask, data.log_observed, 0.0).sum(), ref["log_observed_masked_sum"])
+    close(data.deaths.sum(), ref["deaths_sum"])
+    close(data.at_risk.sum(), ref["at_risk_sum"])
+    close(data.background_mortality, ref["background_mortality"])
 
 
 def test_cohort_curves_and_start(cohort):
     ref = REF["cohort_stage"]
-    close(cohort.grid_log_curves(), ref["grid_log_curves"])
-    close(cohort.curve(0.08), ref["cohort_curve_0.08"])
-    close(cohort.model.smear_positive_start(cohort.model.params(0.08)), ref["open_start_0.08"])
+    for s in cohort.cohort_types:
+        close(cohort.curves(jnp.asarray(ref["drifts"]), s, ref["nh"]), ref["curves"][s])
+        close(cohort.model.start(cohort.model.params(0.71, ref["nh"]), s), ref["start_0.71"][s])
 
 
-def test_cohort_loglik_and_gradient(cohort):
-    for case in REF["cohort_stage"]["loglik"]:
-        f = lambda x: cohort.loglik({"airway_drift_mean": x[0], "airway_drift_between_sd": x[1], "cohort_obs_log_sd": x[2]})
-        v, g = jax.value_and_grad(f)(jnp.asarray(case["point"]))
-        close(v, case["value"])
-        close(g, case["grad"], rtol=1e-7)
-
-
-def test_cohort_log_joint_density(cohort):
-    """Priors plus likelihood at the reference points.
-
-    Until the renames this test compared a short seeded NUTS run draw for draw. Renaming the
-    sites changed their alphabetical order, and so the layout of NUTS's parameter vector, so
-    draws are no longer comparable one to one (they are statistically equivalent; the long
-    cohort-stage fit was checked against the reference fit by its summaries). The density
-    NUTS samples from is: reference log-likelihood plus the analytic log priors,
-    Uniform(-0.6, 1), HalfNormal(0.5) and Uniform(0.01, 1).
-    """
+def test_cohort_log_density_and_gradient(cohort):
+    """The hierarchical model's log density (priors plus likelihood), the density NUTS samples, and its gradient."""
     from numpyro.infer.util import log_density
-    from scipy.stats import halfnorm
 
-    for case in REF["cohort_stage"]["loglik"]:
-        mean, between_sd, obs_sd = case["point"]
-        params = {"airway_drift_mean": mean, "airway_drift_between_sd": between_sd, "cohort_obs_log_sd": obs_sd}
-        value, _ = log_density(hierarchical_model(cohort), (), {}, params)
-        log_prior = -np.log(1.6) + halfnorm(scale=0.5).logpdf(between_sd) - np.log(0.99)
-        close(value, case["value"] + log_prior)
+    model = hierarchical_model(cohort)
+    for case in REF["cohort_stage"]["log_density"]:
+        params = {k: jnp.asarray(v, dtype=float) for k, v in case["params"].items()}
+        v, g = jax.value_and_grad(lambda q: log_density(model, (), {}, q)[0])(params)
+        close(v, case["value"])
+        for k, expected in case["grad"].items():
+            close(g[k], expected, rtol=1e-7, atol=1e-9)
 
 
-# --- sim stage ----------------------------------------------------------------------------
+# --- Stage 2 ----------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def population_model():
@@ -140,7 +130,7 @@ def test_compartments_and_flow_edges(population_model):
 def test_seed_run_and_vector_field(population_model):
     ref = REF["sim_stage"]
     compiled, outputs = population_model.compiled, population_model.outputs
-    p = {**FIXED_PARAMS, "contact_rate": 45.0, "extent_drift_airway": 0.0}
+    p = {**FIXED_PARAMS, "contact_rate": 45.0, "extent_drift_open": 0.0}
     res = outputs.evaluate(compiled.run(p, save=outputs.plan(), t0=0.0, t1=100.0, dt=0.2), p)
     times = np.array([0.2, 10.0, 50.0, 100.0])
     for name, values in ref["seed_run_45_0"].items():
@@ -169,7 +159,7 @@ def test_setting_observations_and_likelihood(key):
     close(setting.observations["true"], ref["true"], rtol=1e-8)
     close(setting.observations["observed"], ref["observed"], rtol=1e-8)
     bayesian_model = setting_model(setting, reference_cohort_stage_summary().new_setting_prior())
-    f = jax.jit(jax.value_and_grad(lambda x: bayesian_model.log_likelihood({"contact_rate": x[0], "extent_drift_airway": x[1]})))
+    f = jax.jit(jax.value_and_grad(lambda x: bayesian_model.log_likelihood({"contact_rate": x[0], "extent_drift_open": x[1]})))
     for case in ref["loglik"]:
         v, g = f(jnp.asarray(case["point"]))
         close(v, case["value"], rtol=1e-8, atol=1e-8)

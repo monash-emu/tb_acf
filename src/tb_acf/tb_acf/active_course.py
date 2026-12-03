@@ -8,21 +8,32 @@ which are all handled separately conceptually.
 
 Two conceptual coordinates (which later map to compartments/strata), each on [0, 1]:
 
-- extent ``x``: the load of macroscopic pathology, minimal (0) to far advanced (1);
-- focus ``y``: proximity to the airways, extrapulmonary (0) to airway (1).
+- extent ``x``: the load of macroscopic pathology (or, for extrapulmonary disease, its
+  severity), minimal (0) to far advanced (1);
+- focus ``y``: for pulmonary disease, proximity to the airways, from the C end (0, furthest
+  from the airways) to the O end (1).  O and C are docs/cohort-stage.md's names for the two kinds
+  of cohort (historically "open" and "closed" TB) that start at each end.
 
-The grid has ``m`` focus rows by ``n`` extent columns (the traits of the ``focus`` and
-``extent`` properties, in declaration order). Cell centres are therefore ``y_i = (i - 1/2) / m``
-and ``x_j = (j - 1/2) / n`` (numbering from one).
-The grid size is a numerical resolution only: the parameters keep
-their meaning (per-year units) at any ``m`` and ``n``.
+Extrapulmonary disease is one extra focus row, the first (trait ``EXTRAPULMONARY_TRAIT``), outside the
+pulmonary focus axis: it has an extent course of its own and exchanges people with the first
+pulmonary row by focus diffusion.
+
+The grid has one extrapulmonary row and ``m`` pulmonary focus rows by ``n`` extent columns (the
+traits of the ``focus`` and ``extent`` properties, in declaration order). Pulmonary cell centres
+are ``y_i = (i - 1/2) / m`` and ``x_j = (j - 1/2) / n`` (numbering from one). The grid size is a
+numerical resolution only: the parameters keep their meaning (per-year units) at any ``m`` and
+``n``.
 
 Movement incorporates both drift and diffusion along each axis,
 to vertically or horizontally adjacent compartments
 (no diagonal moves are allowed).
 
-- extent drift ``v_x(y) = v_low * (1 - y) + airway_drift * y`` (varies by row),
-- focus drift ``v_y(x) = c * x`` (varies by column, towards the airways),
+- extent drift ``v_x(y) = v_C * (1 - y) + v_O * y`` in pulmonary row ``y`` (``v_C`` =
+  ``extent_drift_closed``, ``v_O`` = ``extent_drift_open``), and ``v_E``
+  (``extent_drift_extrapulmonary``) in the extrapulmonary row;
+- focus drift ``v_y(x) = v_F * x`` (``v_F`` = ``focus_drift``) between pulmonary rows (varies by
+  column, towards the O end);
+  none between the extrapulmonary row and the pulmonary rows;
 - constant diffusions ``D_x`` and ``D_y``.
 
 Moves on both axes use the Scharfetter-Gummel scheme, with the Bernoulli function
@@ -38,12 +49,19 @@ move                  rate                          where
 right (more extent)   ``D_x n^2 B(-Pe)``            out of column n it is TB death
 left (less extent)    ``D_x n^2 B(Pe)``             not from column 1
 healing               ``D_x n B(v_x / D_x)``        column 1 only, to recovered
-down a row (airways)  ``D_y m^2 B(-Pe_y)``          not from row m
-up a row              ``D_y m^2 B(Pe_y)``           not from row 1
+down a row (to O)     ``D_y m^2 B(-Pe_y)``          pulmonary rows, not from row m
+up a row              ``D_y m^2 B(Pe_y)``           pulmonary rows, not from row 1
+E to row 1            ``2 D_y / (w (w + 1/m))``     extrapulmonary row, same column
+row 1 to E            ``2 D_y m / (w + 1/m)``       first pulmonary row, same column
 ====================  ============================  ===============================
 
-Entry from the incipient state is into column 1, spread uniformly over the rows
-(``uniform_focus_split``).
+The extrapulmonary row is treated as one cell of notional width ``w = EXTRAPULMONARY_WIDTH`` on the focus
+axis, next to the first pulmonary row (width ``1/m``): the exchange is diffusion between the two
+cell centres, ``(w + 1/m) / 2`` apart, so the rates converge as ``m`` grows and the extrapulmonary
+row means the same at any grid size.
+
+Entry from the incipient state is into column 1: a share ``extrapulmonary_share`` into the
+extrapulmonary row, and the rest spread evenly over the pulmonary rows (``entry_focus_split``).
 
 Historical cohorts start from steady-state prevalence restricted to a band of focus
 (``occupancy_start``).
@@ -67,16 +85,26 @@ from summer4 import (
     TransitionFlow,
 )
 
-EXTENT_DRIFT_EXTRAPUL = "extent_drift_extrapul"
-EXTENT_DRIFT_AIRWAY = "extent_drift_airway"
+EXTENT_DRIFT_CLOSED = "extent_drift_closed"
+EXTENT_DRIFT_OPEN = "extent_drift_open"
+EXTENT_DRIFT_EXTRAPULMONARY = "extent_drift_extrapulmonary"
 EXTENT_DIFFUSION = "extent_diffusion"
 FOCUS_DIFFUSION = "focus_diffusion"
-AIRWAY_PULL = "airway_pull"
+FOCUS_DRIFT = "focus_drift"
+EXTRAPULMONARY_SHARE = "extrapulmonary_share"
 
 # The landscape parameters, in the order of docs/active-tb-landscape.md. Their symbols, meanings
 # and units are in tb_acf.parameters.PARAMETERS. Axis lengths are 1, so drifts are per year and
 # diffusions are (axis lengths squared) per year.
-LANDSCAPE_PARAMS = (EXTENT_DRIFT_EXTRAPUL, EXTENT_DRIFT_AIRWAY, EXTENT_DIFFUSION, FOCUS_DIFFUSION, AIRWAY_PULL)
+LANDSCAPE_PARAMS = (EXTENT_DRIFT_CLOSED, EXTENT_DRIFT_OPEN, EXTENT_DIFFUSION, FOCUS_DIFFUSION, FOCUS_DRIFT,
+                    EXTENT_DRIFT_EXTRAPULMONARY, EXTRAPULMONARY_SHARE)
+
+# The extrapulmonary row: its trait in the focus property (the first), and its notional width on
+# the focus axis, which sets how fast focus diffusion moves people between it and the first
+# pulmonary row. 0.25 keeps the exchange of the earlier landscape, in which extrapulmonary disease
+# was the band 0 <= y < 0.2 of a focus axis whose pulmonary part was 0.8 long.
+EXTRAPULMONARY_TRAIT = "extrapulmonary"
+EXTRAPULMONARY_WIDTH = 0.25
 
 
 def consecutive(prop: Property) -> tuple[tuple[str, str], ...]:
@@ -91,10 +119,17 @@ def consecutive_rev(prop: Property) -> tuple[tuple[str, str], ...]:
     return tuple((t[k + 1], t[k]) for k in range(len(t) - 1))
 
 
+def axis_traits(prop: Property) -> tuple[str, ...]:
+    """The traits of a grid property that lie on its axis: every trait except the
+    extrapulmonary row (which is not on the focus axis)."""
+    return tuple(t for t in prop.traits if t != EXTRAPULMONARY_TRAIT)
+
+
 def cell_centres(prop: Property) -> dict[str, float]:
-    """Coordinate on [0, 1] of each trait's cell centre: (k + 1/2) / number of traits."""
-    size = len(prop.traits)
-    return {t: (k + 0.5) / size for k, t in enumerate(prop.traits)}
+    """Coordinate on [0, 1] of each on-axis trait's cell centre (``axis_traits``):
+    (k + 1/2) / number of on-axis traits. The extrapulmonary row has none."""
+    traits = axis_traits(prop)
+    return {t: (k + 0.5) / len(traits) for k, t in enumerate(traits)}
 
 
 def stratify_active(state_prop: Property, focus: Property, extent: Property) -> PropertyMap:
@@ -112,8 +147,27 @@ def stratify_active(state_prop: Property, focus: Property, extent: Property) -> 
 
 
 def extent_drift(y: float):
-    """Extent drift (rate expression) in a row at focus ``y``."""
-    return Param(EXTENT_DRIFT_EXTRAPUL) * (1.0 - y) + Param(EXTENT_DRIFT_AIRWAY) * y
+    """Extent drift (rate expression) in a pulmonary row at focus ``y``."""
+    return Param(EXTENT_DRIFT_CLOSED) * (1.0 - y) + Param(EXTENT_DRIFT_OPEN) * y
+
+
+def row_extent_drifts(focus: Property) -> dict[str, object]:
+    """Extent drift (rate expression) of each focus row: ``extent_drift`` at the centre of each
+    pulmonary row, ``extent_drift_extrapulmonary`` in the extrapulmonary row."""
+    drifts = {f: extent_drift(y) for f, y in cell_centres(focus).items()}
+    if EXTRAPULMONARY_TRAIT in focus.traits:
+        drifts[EXTRAPULMONARY_TRAIT] = Param(EXTENT_DRIFT_EXTRAPULMONARY)
+    return drifts
+
+
+def extrapulmonary_exchange_rates(n_pulmonary: int, focus_diffusion):
+    """Diffusion rates (per year) between the extrapulmonary row (width ``EXTRAPULMONARY_WIDTH``) and the
+    first pulmonary row (width ``1 / n_pulmonary``), centres ``(w + h) / 2`` apart: the flux
+    ``D_y`` times the difference in density divided by that distance, so (out of the
+    extrapulmonary row, into it)
+    ``= (2 D_y / (w (w + h)), 2 D_y / (h (w + h)))``."""
+    w, h = EXTRAPULMONARY_WIDTH, 1.0 / n_pulmonary
+    return 2.0 * focus_diffusion / (w * (w + h)), 2.0 * focus_diffusion / (h * (w + h))
 
 
 # Keeps r / sinh(r) away from 0 / 0 at zero drift; B is then off by about BERNOULLI_EPS**2 / 6.
@@ -126,9 +180,11 @@ def bernoulli(z):
     Written as ``exp(-z/2) * r / sinh(r)`` with ``r = sqrt((z/2)^2 + eps^2)``: ``u / sinh(u)``
     is even, so replacing ``|z/2|`` by ``r`` changes it by ``O(eps^2)`` and removes the
     singular form at ``z = 0`` without a branch (rate expressions have no ``where``).
+    Evaluated as ``2 r exp(-z/2 - r) / (1 - exp(-2r))``, the same quantity, so that nothing
+    overflows at large ``|z|`` (small diffusion; ``sinh`` overflowed at ``|z|`` above about 1400).
     """
     r = np.sqrt((z / 2.0) ** 2 + BERNOULLI_EPS**2)
-    return np.exp(-z / 2.0) * r / np.sinh(r)
+    return 2.0 * r * np.exp(-z / 2.0 - r) / (1.0 - np.exp(-2.0 * r))
 
 
 # Rate floor (per year) in ``scharfetter_gummel_pair``, standing in for 0 / 0 when there is neither
@@ -163,20 +219,23 @@ def add_active_course(
     """Add the untreated active-course flows on ``state_prop['active']``.
 
     Adds ``extent_right``, ``extent_left``, ``focus_down``, ``focus_up`` (moves between
-    adjacent cells), ``healing`` (column 1 to ``state_prop[recovered]``) and ``tb_death``
-    (out of column n). Each flow names its moving property through a ``TraitChain`` and
+    adjacent cells; focus moves between pulmonary rows), ``focus_from_extrapulmonary`` and ``focus_to_extrapulmonary``
+    (between the extrapulmonary row and the first pulmonary row, if there is an extrapulmonary
+    row), ``healing`` (column 1 to ``state_prop[recovered]``) and ``tb_death`` (out of column n). Each flow names its moving property through a ``TraitChain`` and
     leaves the other grid property free on both sides, so nobody changes row on an extent
     move or column on a focus move. Rates that vary by row (or column) are set with one
     ``Overwrite`` per row (or column). Returns the ``tb_death`` FlowRef.
     """
-    rows, cols = len(focus.traits), len(extent.traits)
-    y_centre, x_centre = cell_centres(focus), cell_centres(extent)
+    pulmonary = axis_traits(focus)
+    rows, cols = len(pulmonary), len(extent.traits)
+    x_centre = cell_centres(extent)
+    drifts = row_extent_drifts(focus)
     active = state_prop["active"]
-    d_x, d_y, pull = Param(EXTENT_DIFFUSION), Param(FOCUS_DIFFUSION), Param(AIRWAY_PULL)
+    d_x, d_y, pull = Param(EXTENT_DIFFUSION), Param(FOCUS_DIFFUSION), Param(FOCUS_DRIFT)
 
     def by_row(rate_of_drift):
         """One Overwrite per focus row, with the rate a function of that row's extent drift."""
-        return [Overwrite(rate_of_drift(extent_drift(y)), where=focus[f]) for f, y in y_centre.items()]
+        return [Overwrite(rate_of_drift(v), where=focus[f]) for f, v in drifts.items()]
 
     # Scharfetter-Gummel: the exact flux for constant drift and diffusion across one cell
     # (width 1/n), and for healing across a unit length (so its rate scales with n).
@@ -211,9 +270,10 @@ def add_active_course(
                 for e, x in x_centre.items()
             ]
 
+        down = tuple((pulmonary[k], pulmonary[k + 1]) for k in range(rows - 1))
         for name, pairs, which in (
-            ("focus_down", consecutive(focus), 0),
-            ("focus_up", consecutive_rev(focus), 1),
+            ("focus_down", down, 0),
+            ("focus_up", tuple((b, a) for a, b in down), 1),
         ):
             m.add_flow(
                 TransitionFlow(
@@ -221,6 +281,12 @@ def add_active_course(
                     pairing=TraitChain(focus, pairs), adjust=by_column(which),
                 )
             )
+    if EXTRAPULMONARY_TRAIT in focus.traits:
+        # Diffusion only between the extrapulmonary row and the first pulmonary row (no focus drift)
+        from_extrapulmonary, to_extrapulmonary = extrapulmonary_exchange_rates(rows, d_y)
+        for name, pair, rate in (("focus_from_extrapulmonary", (EXTRAPULMONARY_TRAIT, pulmonary[0]), from_extrapulmonary),
+                                 ("focus_to_extrapulmonary", (pulmonary[0], EXTRAPULMONARY_TRAIT), to_extrapulmonary)):
+            m.add_flow(TransitionFlow(name, active, active, rate, pairing=TraitChain(focus, (pair,))))
     m.add_flow(
         TransitionFlow(
             "healing",
@@ -235,14 +301,32 @@ def add_active_course(
     )
 
 
-def uniform_focus_split(focus: Property) -> dict[str, dict[str, float]]:
-    """``split=`` for entry into the active state: equal shares across the focus rows."""
-    return {focus.name: {f: 1.0 / len(focus.traits) for f in focus.traits}}
+def entry_focus_shares(focus: Property, extrapulmonary_share) -> dict[str, object]:
+    """Share of entrants into each focus row: ``extrapulmonary_share`` into the extrapulmonary
+    row (if there is one), the rest spread evenly over the pulmonary rows. Works with numbers,
+    JAX values or rate expressions."""
+    pulmonary = axis_traits(focus)
+    if EXTRAPULMONARY_TRAIT not in focus.traits:
+        return {f: 1.0 / len(pulmonary) for f in pulmonary}
+    return {EXTRAPULMONARY_TRAIT: extrapulmonary_share, **{f: (1.0 - extrapulmonary_share) / len(pulmonary) for f in pulmonary}}
+
+
+def entry_focus_split(focus: Property) -> dict[str, dict[str, object]]:
+    """``split=`` for entry into the active state (``entry_focus_shares``, with
+    ``extrapulmonary_share`` a parameter)."""
+    return {focus.name: entry_focus_shares(focus, Param(EXTRAPULMONARY_SHARE))}
+
+
+def focus_centres_with_extrapulmonary(focus: Property) -> dict[str, float]:
+    """``y`` of each focus row's centre, with 0 for the extrapulmonary row (for weights that are
+    functions of focus, such as infectiousness, where extrapulmonary disease counts as y = 0)."""
+    return {**({EXTRAPULMONARY_TRAIT: 0.0} if EXTRAPULMONARY_TRAIT in focus.traits else {}), **cell_centres(focus)}
 
 
 def infectiousness_weights(focus: Property, extent: Property) -> dict[tuple[str, str], float]:
-    """Relative infectiousness ``x * y`` at each cell centre, keyed by (focus, extent) trait."""
-    y_centre, x_centre = cell_centres(focus), cell_centres(extent)
+    """Relative infectiousness ``x * y`` at each cell centre, keyed by (focus, extent) trait;
+    zero in the extrapulmonary row."""
+    y_centre, x_centre = focus_centres_with_extrapulmonary(focus), cell_centres(extent)
     return {(f, e): x * y for f, y in y_centre.items() for e, x in x_centre.items()}
 
 
@@ -254,21 +338,46 @@ def infectiousness_pairs(focus: Property, extent: Property) -> list[tuple[Any, f
     the same weights as :func:`infectiousness_weights` in one weighted sum (36 separate
     ``Reduce`` terms on a 6 x 6 grid lower to about twice the operations).
     """
-    y_centre, x_centre = cell_centres(focus), cell_centres(extent)
+    y_centre, x_centre = focus_centres_with_extrapulmonary(focus), cell_centres(extent)
     return [(focus[f], y) for f, y in y_centre.items()] + [(extent[e], x) for e, x in x_centre.items()]
 
 
 def focus_band_weights(focus: Property, lower: float, upper: float) -> dict[str, float]:
-    """Share of each focus row's height that lies in the band ``[lower, upper)`` of ``y``.
+    """Share of each pulmonary row's height that lies in the band ``[lower, upper)`` of ``y``
+    (0 for the extrapulmonary row, which is not on the axis).
 
-    Row ``i`` (numbering from one) covers ``[(i - 1)/m, i/m]``. A row that straddles a
+    Pulmonary row ``i`` (numbering from one) covers ``[(i - 1)/m, i/m]``. A row that straddles a
     threshold is counted in proportion, so a band means the same thing at any grid size.
     """
-    size = len(focus.traits)
-    return {
-        f: max(min(upper, (k + 1) / size) - max(lower, k / size), 0.0) * size
-        for k, f in enumerate(focus.traits)
-    }
+    pulmonary = axis_traits(focus)
+    size = len(pulmonary)
+    weights = {f: max(min(upper, (k + 1) / size) - max(lower, k / size), 0.0) * size for k, f in enumerate(pulmonary)}
+    return {**({EXTRAPULMONARY_TRAIT: 0.0} if EXTRAPULMONARY_TRAIT in focus.traits else {}), **weights}
+
+
+def steady_state_prevalence(compiled, params: dict, state_prop: Property, focus: Property, extent: Property):
+    """Steady-state prevalence of untreated active TB, up to a constant: one value per
+    compartment in ``compiled.pmap`` order (zero outside the active cells).
+
+    With constant entry into column 1 (split over the rows as in the population model,
+    ``entry_focus_shares``), steady-state prevalence in each active cell is proportional to the
+    expected time one entrant spends there, ``tau = (-Q)^-1 e``. Here ``Q`` is the generator of
+    the active cells (moves, healing, TB death and any other exits in ``compiled``) and ``e`` the
+    entry distribution. The model is linear, so ``Q`` is the Jacobian of its vector field.
+    Prevalence does not depend on how much incidence there is, only on the parameters of the
+    active course, so this is computed for each parameter set. JAX-traceable in ``params``.
+    """
+    pmap = compiled.pmap
+    active = pmap.select(state_prop["active"])
+    entry = jnp.zeros(pmap.size)
+    for f, share in entry_focus_shares(focus, params.get(EXTRAPULMONARY_SHARE, 0.0)).items():
+        entry = entry.at[pmap.select(state_prop["active"] & focus[f] & extent[extent.traits[0]])].set(share)
+
+    def field(y):
+        return jnp.asarray(compiled.vector_field(0.0, y, params))
+
+    generator = jax.jacfwd(field)(jnp.zeros(pmap.size))[np.ix_(active, active)]
+    return jnp.zeros(pmap.size).at[active].set(jnp.linalg.solve(-generator, entry[active]))
 
 
 def occupancy_start(
@@ -282,40 +391,25 @@ def occupancy_start(
 ):
     """Initial state for a cohort drawn from prevalent untreated TB in a focus band.
 
-    With constant entry into column 1 (spread evenly over the rows, as in the population
-    model), steady-state prevalence in each active cell is proportional to the expected
-    time one entrant spends there, ``tau = (-Q)^-1 e``. Here ``Q`` is the generator of
-    the active cells (moves, healing, TB death and any other exits in ``compiled``) and
-    ``e`` the entry distribution. The cohort model is linear, so ``Q`` is the Jacobian of
-    its vector field. Prevalence does not depend on how much incidence there is, only on
-    the parameters of the active course, so this is computed for each parameter set.
-
-    Prevalence is then restricted to the band ``y_lower <= y < y_upper`` (with partial
-    rows, as in :func:`focus_band_weights`) and normalised to one person. Returns a
-    ``y0`` array for ``compiled.run``, in ``compiled.pmap`` order. JAX-traceable in
+    Steady-state prevalence (``steady_state_prevalence``) restricted to the band
+    ``y_lower <= y < y_upper`` of the pulmonary axis (with partial rows, as in
+    :func:`focus_band_weights`; never the extrapulmonary row) and normalised to one person.
+    Returns a ``y0`` array for ``compiled.run``, in ``compiled.pmap`` order. JAX-traceable in
     ``params``, so it can sit inside ``jax.vmap`` and a likelihood.
     """
     pmap = compiled.pmap
-    active = pmap.select(state_prop["active"])
-    entry = np.zeros(pmap.size)
-    entry[pmap.select(state_prop["active"] & extent[extent.traits[0]])] = 1.0 / len(focus.traits)
     band = np.zeros(pmap.size)
     for f, share in focus_band_weights(focus, y_lower, y_upper).items():
         band[pmap.select(state_prop["active"] & focus[f])] = share
-
-    def field(y):
-        return jnp.asarray(compiled.vector_field(0.0, y, params))
-
-    generator = jax.jacfwd(field)(jnp.zeros(pmap.size))[np.ix_(active, active)]
-    occupancy = jnp.linalg.solve(-generator, entry[active])
-    weighted = occupancy * band[active]
-    return jnp.zeros(pmap.size).at[active].set(weighted / weighted.sum())
+    weighted = steady_state_prevalence(compiled, params, state_prop, focus, extent) * band
+    return weighted / weighted.sum()
 
 
 def point_start(
     state_prop: Property, focus: Property, extent: Property, x0: float, y0: float, total: float = 1.0
 ) -> dict:
-    """Initial population at the point (x0, y0), shared over the nearest cell centres.
+    """Initial population at the point (x0, y0) of the pulmonary landscape, shared over the
+    nearest cell centres.
 
     Bilinear interpolation between the (up to four) neighbouring cell centres, so the
     starting state means the same thing at any grid size. Points outside the outermost
@@ -323,12 +417,13 @@ def point_start(
     """
 
     def weights(prop: Property, coord: float) -> dict[str, float]:
-        size = len(prop.traits)
+        traits = axis_traits(prop)
+        size = len(traits)
         pos = min(max(coord * size - 0.5, 0.0), size - 1.0)
         lo = int(np.floor(pos))
         hi, frac = min(lo + 1, size - 1), pos - lo
-        w = {prop.traits[lo]: 1.0 - frac}
-        w[prop.traits[hi]] = w.get(prop.traits[hi], 0.0) + frac
+        w = {traits[lo]: 1.0 - frac}
+        w[traits[hi]] = w.get(traits[hi], 0.0) + frac
         return w
 
     start = {}
@@ -339,8 +434,10 @@ def point_start(
     return start
 
 
-def grid(n_focus: int = 6, n_extent: int = 6) -> tuple[Property, Property]:
-    """Focus rows (1 = extrapulmonary) by extent columns (1 = minimal), as in the notebook."""
-    focus = Property("pulmonary_focus", [str(i) for i in range(1, n_focus + 1)])
+def grid(n_focus: int = 6, n_extent: int = 6, extrapulmonary: bool = True) -> tuple[Property, Property]:
+    """Focus rows by extent columns (1 = minimal): the extrapulmonary row (``EXTRAPULMONARY_TRAIT``, first,
+    unless ``extrapulmonary`` is False) then ``n_focus`` pulmonary rows (1 = the C end to
+    ``n_focus`` = the O end)."""
+    focus = Property("focus", ([EXTRAPULMONARY_TRAIT] if extrapulmonary else []) + [str(i) for i in range(1, n_focus + 1)])
     extent = Property("extent", [str(j) for j in range(1, n_extent + 1)])
     return focus, extent
