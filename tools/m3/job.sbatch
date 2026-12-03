@@ -1,7 +1,7 @@
 #!/bin/bash
-# One Slurm job of a tb_acf run on M3, submitted by tools/m3.py from the run's worktree (the
-# commit the run uses), which is the job's working directory. Account, time, CPUs, memory, job
-# name, log file and TB_ACF_RESULTS come from the sbatch command line (docs/remote-running.md).
+# One Slurm job of a tb_acf run on M3, submitted by tools/m3/launch.sh from the clone on M3,
+# which is the job's working directory. Account, time, CPUs, memory, job name, log file and
+# TB_ACF_RESULTS come from the sbatch command line (docs/remote-running.md).
 #
 #   sbatch [options] tools/m3/job.sbatch tools/run_cohort_stage.py --run RUN_ID ...
 #SBATCH --ntasks=1

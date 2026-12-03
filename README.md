@@ -30,8 +30,8 @@ pixi run python tools/run_sim_stage.py all --config dev
 pixi run check            # tests, then every notebook headless
 ```
 
-Long fits run on M3 (MASSIVE) from a laptop over ssh: `pixi run m3 launch cohort --time 24:00:00 -- --warmup 1000
---samples 1000 --chains 8`, then `pixi run m3 fetch RUN_ID`. See [docs/remote-running.md](docs/remote-running.md).
+Long fits run on M3 (MASSIVE): log in, and from the clone there `tools/m3/launch.sh 24:00:00 --warmup 1000
+--samples 1000 --chains 8`. See [docs/remote-running.md](docs/remote-running.md).
 
 Open notebooks with the `default` environment's kernel (`.pixi/envs/default/bin/python`). Works on macOS
 (Apple silicon) and Linux. Clear outputs before committing (`pixi run clear-notebooks`).

@@ -8,8 +8,8 @@
 
 Each run lives in ``results/cohort_stage/<run ID>/`` (``tb_acf.runs``; the ID is the UTC launch
 time and the short git commit). ``--run`` also accepts a folder named by hand before run IDs
-(``dev_100x100``), and ``--out PATH`` writes anywhere. On M3, ``pixi run m3 launch cohort``
-makes the ID and runs this script under Slurm (docs/remote-running.md).
+(``dev_100x100``), and ``--out PATH`` writes anywhere. On M3, ``tools/m3/launch.sh`` makes the
+ID and runs this script under Slurm (docs/remote-running.md).
 
 The draws are saved as the run goes (after warm-up and every --chunk draws), so a long run can be
 looked at while it runs, resumed after a timeout (``--resume``: back to the draws it was asked
@@ -116,7 +116,7 @@ def main():
     if action == "start":
         settings["nuts"] = NUTS_SETTINGS
         out.mkdir(parents=True, exist_ok=True)
-        # A run launched on M3 already has its run ID, commit and branch (the job's worktree is detached)
+        # Keep a run ID, commit or branch already recorded (by an earlier start of the same run)
         launched = read_manifest(out)
         update_manifest(out, created=now(), dirty=state["dirty"], **{k: v for k, v in {
             "run_id": out.name, "stage": STAGE, "chains": settings["chains"], "commit": state["commit"],

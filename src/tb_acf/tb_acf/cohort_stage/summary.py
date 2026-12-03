@@ -12,12 +12,12 @@ from summer4.epi import NormalPrior
 from tb_acf.runs import run_path
 
 # The cohort-stage fit that notebook 03 and Stage 2 read (not committed; written by
-# tools/run_cohort_stage.py, about 4 hours, or on M3 by `pixi run m3 launch cohort`): the newest
+# tools/run_cohort_stage.py, about 4 hours, or on M3 by tools/m3/launch.sh): the newest
 # finished run in results/cohort_stage, or the run (ID or folder name) in $TB_ACF_COHORT_RUN.
 COHORT_STAGE_RUN = os.environ.get("TB_ACF_COHORT_RUN", "latest")
 COHORT_STAGE_RESULTS = run_path("cohort_stage", COHORT_STAGE_RUN)
 COHORT_STAGE_COMMAND = ("pixi run python tools/run_cohort_stage.py --warmup 100 --samples 100 "
-                        "(or on M3: pixi run m3 launch cohort --time 12:00:00 -- --warmup 100 --samples 100, then pixi run m3 fetch RUN_ID)")
+                        "(or on M3: tools/m3/launch.sh 12:00:00 --warmup 100 --samples 100, then copy the run folder here)")
 
 
 @dataclass(frozen=True)

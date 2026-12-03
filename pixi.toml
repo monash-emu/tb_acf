@@ -10,7 +10,6 @@ check = { cmd = "python tools/check.py", description = "Run the tests, then ever
 download-demography = { cmd = "python tools/download_un_demography.py", description = "Download UN WPP 2024 population and deaths by single age into data/ (needs network): pixi run download-demography [--iso3 VNM ...]" }
 download-mortality = { cmd = "python tools/download_ragonnet_mortality.py", description = "Download the life tables and TB mortality data Ragonnet et al. used for the cohorts' background mortality into data/ (needs network): pixi run download-mortality [--ref REF]" }
 clear-notebooks = { cmd = "python tools/clear_notebooks.py", description = "Clear outputs from every notebook before committing" }
-m3 = { cmd = "python tools/m3.py", description = "Run fits on M3 over ssh: pixi run m3 [setup | launch | status | resume | extend | fetch | cancel | clean] (docs/remote-running.md)" }
 
 [dependencies]
 python = "3.13.*"

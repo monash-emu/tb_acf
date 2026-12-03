@@ -25,8 +25,7 @@ LABEL_PATTERN = re.compile(r"^[A-Za-z0-9_.]+$")
 def results_root() -> Path:
     """Where results go: ``results/`` in this checkout, or ``$TB_ACF_RESULTS`` if set.
 
-    On M3 each commit runs from its own worktree but every run writes to the main clone's
-    ``results/``, so the launch script sets ``TB_ACF_RESULTS``.
+    The M3 launch script (tools/m3/launch.sh) sets it for its jobs.
     """
     return Path(os.environ.get("TB_ACF_RESULTS", ROOT / "results"))
 
@@ -38,7 +37,7 @@ def git(*args: str, root: Path = ROOT) -> subprocess.CompletedProcess:
 
 def git_state(root: Path = ROOT) -> dict:
     """The checkout's commit (full and short), branch, whether tracked files have changes,
-    and whether the commit is on any remote branch (so a remote machine can fetch it)."""
+    and whether the commit is on any remote branch."""
     commit = git("rev-parse", "HEAD", root=root).stdout.strip()
     return {
         "commit": commit,
