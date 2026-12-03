@@ -201,6 +201,13 @@ def clean_script(cfg: Config) -> str:
     ])
 
 
+def https_url(url: str) -> str:
+    """The https form of a GitHub URL (git@github.com:org/repo.git -> https://github.com/org/repo.git):
+    the repository is public, so M3 can clone and fetch it over https with no key or token."""
+    m = re.match(r"^(?:ssh://)?git@github\.com[:/](.+)$", url)
+    return f"https://github.com/{m.group(1)}" if m else url
+
+
 def setup_script(cfg: Config, origin: str) -> str:
     """Clone the repo on M3 if missing; check git, pixi and Slurm are there."""
     return "\n".join([
@@ -286,7 +293,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "setup":
         origin = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True,
                                 cwd=ROOT).stdout.strip()
-        run_remote(cfg, setup_script(cfg, origin), dry_run=dry)
+        run_remote(cfg, setup_script(cfg, https_url(origin)), dry_run=dry)
     elif args.command == "launch":
         if any(a in passthrough for a in ("--run", "--out", "--resume", "--extend", "--summarise", "--label")):
             sys.exit("give the runner only fit settings after --: m3 names the run (use launch --label for a suffix)")

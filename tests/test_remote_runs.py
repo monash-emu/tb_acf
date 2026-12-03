@@ -88,3 +88,9 @@ def test_launch_refuses_local_changes_and_runner_naming():
     assert m3.chains_from(["--warmup", "10", "--chains", "8"]) == 8 and m3.chains_from([]) == m3.DEFAULT_CHAINS
     with pytest.raises(SystemExit):  # run IDs only
         m3.parse_args(["fetch", "dev_100x100"])
+
+
+def test_m3_clones_over_https():
+    assert m3.https_url("git@github.com:monash-emu/tb_acf.git") == "https://github.com/monash-emu/tb_acf.git"
+    assert m3.https_url("ssh://git@github.com/monash-emu/tb_acf.git") == "https://github.com/monash-emu/tb_acf.git"
+    assert m3.https_url("https://github.com/monash-emu/tb_acf.git") == "https://github.com/monash-emu/tb_acf.git"

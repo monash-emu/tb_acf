@@ -66,9 +66,9 @@ TB_ACF_COHORT_RUN=20261203T041512Z-e3f2e3a pixi run check
    folder under `sh30`'s project directory) and pixi's package cache there too
    (`export PIXI_CACHE_DIR=...` in `~/.bashrc` on M3).
 
-4. **`pixi run m3 setup`.** Clones the repository on M3 if it isn't there yet (from this
-   checkout's `origin` URL, so M3 needs access to GitHub: a deploy key or your own key), and
-   checks pixi, Slurm and the account.
+4. **`pixi run m3 setup`.** Clones the repository on M3 if it isn't there yet, over https (the
+   repository is public, so M3 needs no GitHub key or token), and checks pixi, Slurm and the
+   account. Don't clone it by hand with your laptop's `git@github.com:` URL: that needs a key on M3.
 
 ## Commands
 
