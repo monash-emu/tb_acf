@@ -1,14 +1,25 @@
 """Run Stage 1 (the hierarchical cohort fit) and save the results.
 
-    pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 --out results/cohort_stage/NAME
-    pixi run python tools/run_cohort_stage.py --extend 200 --out results/cohort_stage/NAME   # 200 more draws
-    pixi run python tools/run_cohort_stage.py --summarise --out results/cohort_stage/NAME    # summaries only
+    pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200            # a new run, new run ID
+    pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 --label dev
+    pixi run python tools/run_cohort_stage.py --run RUN_ID --resume       # finish an interrupted run
+    pixi run python tools/run_cohort_stage.py --run RUN_ID --extend 200   # 200 more draws
+    pixi run python tools/run_cohort_stage.py --run RUN_ID --summarise    # summaries only
+
+Each run lives in ``results/cohort_stage/<run ID>/`` (``tb_acf.runs``; the ID is the UTC launch
+time and the short git commit). ``--run`` also accepts a folder named by hand before run IDs
+(``dev_100x100``), and ``--out PATH`` writes anywhere. On M3, ``tools/m3/launch.sh`` makes the
+ID and runs this script under Slurm (docs/remote-running.md).
 
 The draws are saved as the run goes (after warm-up and every --chunk draws), so a long run can be
-looked at while it runs and continued if it has not converged. On a recent laptop, 100 warm-up
-and 100 draws on 4 chains took 4.2 hours, 3.2 of them warm-up (results/cohort_stage/dev_100x100).
+looked at while it runs, resumed after a timeout (``--resume``: back to the draws it was asked
+for; it does nothing if the run has finished, so resubmissions can be queued in advance) and
+continued if it has not converged (``--extend``). On a recent laptop, 100 warm-up and 100 draws on
+4 chains took 4.2 hours, 3.2 of them warm-up.
 
-Writes to the output folder (see ``tb_acf.cohort_stage.fit``):
+Writes to the run folder (see ``tb_acf.cohort_stage.fit``):
+    run.json                 run ID, git commit, status, and each job that worked on it
+    settings.json            warm-up, draws asked for, chunk, chains, seed, NUTS settings
     draws.npz, state.pkl     every draw so far, and the sampler state (run_nuts_chunked)
     posterior.nc, sample_stats.nc    the InferenceData groups (NetCDF3)
     summary.csv         az.summary of the shared sites
@@ -17,61 +28,138 @@ Writes to the output folder (see ``tb_acf.cohort_stage.fit``):
 """
 
 import argparse
+import importlib.util
 import json
+import os
+import socket
+import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
-import numpyro
-
-numpyro.set_host_device_count(4)  # before JAX starts: one CPU device per chain
-
-import numpy as np
-
-from tb_acf.active_course import grid
-from tb_acf.cohort_stage.data import load_cohorts
-from tb_acf.cohort_stage.fit import NUTS_SETTINGS, run_nuts_chunked, save_fit
-from tb_acf.cohort_stage.model import CohortLikelihood, build_cohort_model
-from tb_acf.io import log
-from tb_acf.parameters import FIXED_PARAMS
-
 ROOT = Path(__file__).resolve().parents[1]
+STAGE = "cohort_stage"
+
+
+def _load_runs():
+    """tb_acf.runs on its own: importing the tb_acf package starts JAX, which must wait
+    until the number of CPU devices (one per chain) is set."""
+    spec = importlib.util.spec_from_file_location("tb_acf_runs", ROOT / "src" / "tb_acf" / "tb_acf" / "runs.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+runs = _load_runs()
+git_state, new_run_id, read_manifest, record_job, run_path, update_manifest = (
+    runs.git_state, runs.new_run_id, runs.read_manifest, runs.record_job, runs.run_path, runs.update_manifest)
+
+
+def parse_args() -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--warmup", type=int, default=200)
+    ap.add_argument("--samples", type=int, default=200)
+    ap.add_argument("--chunk", type=int, default=50, help="draws per chain between saves (at most --samples; "
+                    "draws are taken in whole chunks, so --samples and --extend round up to a multiple)")
+    ap.add_argument("--chains", type=int, default=4)
+    ap.add_argument("--seed", type=int, default=0)
+    where = ap.add_mutually_exclusive_group()
+    where.add_argument("--run", help="run ID (or hand-named folder) under results/cohort_stage; "
+                                     "omit to start a new run with a new ID")
+    where.add_argument("--out", type=Path, help="write to this folder instead")
+    ap.add_argument("--label", help="optional suffix for a new run ID (letters, digits, '_', '.')")
+    action = ap.add_mutually_exclusive_group()
+    action.add_argument("--resume", action="store_true", help="finish an interrupted run")
+    action.add_argument("--extend", type=int, metavar="N", help="continue a saved run for N more draws")
+    action.add_argument("--summarise", action="store_true", help="only rewrite the summaries of a saved run")
+    args = ap.parse_args()
+    continuing = args.resume or args.extend or args.summarise
+    if continuing and not (args.run or args.out):
+        ap.error("--resume, --extend and --summarise need --run or --out")
+    if args.label and (args.run or args.out):
+        ap.error("--label names a new run; it can't go with --run or --out")
+    return args
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--warmup", type=int, default=200)
-    ap.add_argument("--samples", type=int, default=200)
-    ap.add_argument("--chunk", type=int, default=50, help="draws per chain between saves")
-    ap.add_argument("--chains", type=int, default=4)
-    ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--extend", type=int, metavar="N", help="continue a saved run for N more draws")
-    ap.add_argument("--summarise", action="store_true", help="only rewrite the summaries of a saved run")
-    ap.add_argument("--out", type=Path, required=True)
-    args = ap.parse_args()
-    out = (ROOT / args.out) if not args.out.is_absolute() else args.out
+    args = parse_args()
+    if args.out:
+        out = args.out if args.out.is_absolute() else ROOT / args.out
+    else:
+        out = run_path(STAGE, args.run or new_run_id(git_state()["short_commit"], args.label))
+    settings_path = out / "settings.json"
+    continuing = args.resume or args.extend or args.summarise
+    if continuing and not settings_path.exists():
+        sys.exit(f"no settings.json in {out}: nothing to continue")
+    if args.resume and read_manifest(out).get("status") == "finished":
+        print(f"{out.name} has finished; nothing to resume", flush=True)
+        return
+    settings = json.loads(settings_path.read_text()) if continuing else {
+        "warmup": args.warmup, "samples": args.samples, "chunk": min(args.chunk, args.samples), "chains": args.chains,
+        "seed": args.seed}
+
+    # One CPU device per chain, before JAX starts (on M3, Slurm gives the job one CPU per chain)
+    import numpyro
+
+    numpyro.set_host_device_count(settings["chains"])
+
+    import numpy as np
+
+    from tb_acf.active_course import grid
+    from tb_acf.cohort_stage.data import load_cohorts
+    from tb_acf.cohort_stage.fit import NUTS_SETTINGS, run_nuts_chunked, save_fit
+    from tb_acf.cohort_stage.model import CohortLikelihood, build_cohort_model
+    from tb_acf.io import log
+    from tb_acf.parameters import FIXED_PARAMS
+
+    action = "resume" if args.resume else "extend" if args.extend else "summarise" if args.summarise else "start"
+    now = lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    state = git_state()
+    if action == "start":
+        settings["nuts"] = NUTS_SETTINGS
+        out.mkdir(parents=True, exist_ok=True)
+        # Keep a run ID, commit or branch already recorded (by an earlier start of the same run)
+        launched = read_manifest(out)
+        update_manifest(out, created=now(), dirty=state["dirty"], **{k: v for k, v in {
+            "run_id": out.name, "stage": STAGE, "chains": settings["chains"], "commit": state["commit"],
+            "branch": state["branch"]}.items() if k not in launched})
+    record_job(out, {"action": action, "slurm_job_id": os.environ.get("SLURM_JOB_ID"), "host": socket.gethostname(),
+                     "started": now(), "commit": state["commit"], "argv": sys.argv[1:]})
+    update_manifest(out, status="running")
+    log(f"run {out.name} ({action}), commit {state['short_commit']}{' (dirty)' if state['dirty'] else ''}, "
+        f"{settings['chains']} chains, folder {out}")
 
     data = load_cohorts()  # O and C cohorts
     likelihood = CohortLikelihood(build_cohort_model(*grid(6, 6)), data)
     counts = {s: int((data.cohort_type == s).sum()) for s in likelihood.cohort_types}
     log(f"{data.cohort_ids.size} cohorts {counts}, {data.n_observations} observations, to year {data.t_end:.0f}")
 
-    settings_path = out / "settings.json"
-    if args.summarise:
-        draws = dict(np.load(out / "draws.npz"))
-        settings = json.loads(settings_path.read_text())
-    elif args.extend:
-        settings = json.loads(settings_path.read_text())
-        draws = run_nuts_chunked(likelihood, out, warmup=0, samples=args.extend, chunk=args.chunk,
-                                 chains=settings["chains"], extend=True, log=log)
-        settings["samples"] += args.extend
-    else:
-        settings = {"warmup": args.warmup, "samples": args.samples, "chunk": args.chunk, "chains": args.chains,
-                    "seed": args.seed, "nuts": NUTS_SETTINGS}
-        out.mkdir(parents=True, exist_ok=True)
-        settings_path.write_text(json.dumps(settings, indent=2))
-        draws = run_nuts_chunked(likelihood, out, warmup=args.warmup, samples=args.samples, chunk=args.chunk,
-                                 chains=args.chains, seed=args.seed, log=log)
-    settings_path.write_text(json.dumps(settings, indent=2))
-    meta = save_fit(draws, likelihood, out, settings=settings, fixed_params=FIXED_PARAMS, root=ROOT)
+    run = lambda **kw: run_nuts_chunked(likelihood, out, chunk=settings["chunk"], chains=settings["chains"],
+                                        nuts_settings=settings["nuts"], log=log, **kw)
+    n_done = lambda: int(np.load(out / "draws.npz")["focus_drift"].shape[1]) if (out / "draws.npz").exists() else 0
+    try:
+        if action == "extend":
+            settings["samples"] += args.extend  # recorded first, so an interrupted extension resumes to it
+            settings_path.write_text(json.dumps(settings, indent=2))
+        if action == "summarise":
+            draws = dict(np.load(out / "draws.npz"))
+        elif action == "start" or (action == "resume" and not (out / "state.pkl").exists()):
+            settings_path.write_text(json.dumps(settings, indent=2))
+            if action == "resume":
+                log("warm-up never finished: starting again")
+            draws = run(warmup=settings["warmup"], samples=settings["samples"], seed=settings["seed"])
+        elif settings["samples"] > n_done():
+            log(f"{n_done()} of {settings['samples']} draws per chain done; continuing")
+            draws = run(warmup=0, samples=settings["samples"] - n_done(), extend=True)
+        else:
+            draws = dict(np.load(out / "draws.npz"))
+        meta = save_fit(draws, likelihood, out, settings=settings, fixed_params=FIXED_PARAMS, root=ROOT)
+    except BaseException as e:  # a Slurm timeout kills the job without an exception: status stays "running"
+        update_manifest(out, status="interrupted" if isinstance(e, KeyboardInterrupt) else "failed",
+                        error=f"{type(e).__name__}: {e}"[:500])
+        raise
+    rhat = meta["max_rhat_shared"]
+    update_manifest(out, status="finished", finished=now(), n_draws_per_chain=meta["n_draws_per_chain"],
+                    max_rhat_shared=rhat if np.isfinite(rhat) else None)
     log(json.dumps({k: meta[k] for k in ("runtime_seconds", "n_draws_per_chain", "divergences", "mean_steps_per_draw",
                                          "max_rhat_shared", "min_ess_bulk_shared", "max_rhat_cohort_drifts")}, indent=2))
 
