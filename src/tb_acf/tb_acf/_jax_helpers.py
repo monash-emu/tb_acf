@@ -50,8 +50,24 @@ class CallbackLikelihood:
         return self._ll(jnp.stack([jnp.asarray(draws[k], jnp.float64) for k in self.names]))
 
 
+# Largest solver step (years). With TB emerging by a seeding pulse after the model starts, the state is
+# stationary until the pulse (births replace deaths), so an uncapped adaptive step grows until it
+# jumps over the whole pulse and TB never emerges. The cap must stay well below the pulse's
+# half-width (seed_duration, 10 years). It rarely binds once TB is present (steps then average
+# about 0.13 years on the 6 x 6 grid).
+MAX_STEP = 1.0
+
+
+def model_solver():
+    """summer4's default solver (adaptive Tsit5, rtol 1e-6, atol 1e-9) with steps capped at MAX_STEP."""
+    import diffrax
+    from summer4.solvers import Diffrax
+
+    return Diffrax(diffrax.Tsit5(), stepsize_controller=diffrax.PIDController(rtol=1e-6, atol=1e-9, dtmax=MAX_STEP))
+
+
 def hessian_solver():
-    """The default solver with diffrax's DirectAdjoint, for second derivatives.
+    """The model solver (``model_solver``) with diffrax's DirectAdjoint, for second derivatives.
 
     The default adjoint (RecursiveCheckpointAdjoint) is reverse-mode only, so jax.hessian
     (forward over reverse, as in summer4's laplace_metric) fails through it. DirectAdjoint
@@ -61,5 +77,5 @@ def hessian_solver():
     import diffrax
     from summer4.solvers import Diffrax
 
-    return Diffrax(diffrax.Tsit5(), stepsize_controller=diffrax.PIDController(rtol=1e-6, atol=1e-9),
+    return Diffrax(diffrax.Tsit5(), stepsize_controller=diffrax.PIDController(rtol=1e-6, atol=1e-9, dtmax=MAX_STEP),
                    adjoint=diffrax.DirectAdjoint())

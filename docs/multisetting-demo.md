@@ -57,7 +57,10 @@ from the between-cohort distribution, about Normal(0.71, 0.20).
 
 ## 3. Synthetic settings and targets
 
-Each setting's truth is simulated with the population model from the same seed, and its
+Each setting's truth is simulated with the population model, starting free of TB at time 0;
+TB emerges through a seeding pulse (Mtb-naive people infected at a rate that is a triangle in
+calendar time, `tb_acf.sim_stage.model.seeding_rate`) that starts as the setting's window opens
+(`seed_peak_time`, one of the setting's own fixed parameters, `SettingDesign.params`). Its
 observations get log-Normal noise. All targets are fitted on the log scale with a Normal
 likelihood (relative survey error). They are:
 
@@ -260,7 +263,9 @@ differ (for example after adding a setting).
 | Stop | R-hat < 1.2, ESS ≥ 40, checked every 25 draws | R-hat ≤ 1.01, ESS ≥ 400, every 100 draws |
 | Posterior runs | 50 per setting | 200 per setting |
 
-Every setting runs from the seed at time 0 to the end of its window. `dev_age` is `dev` with
+Every setting runs from time 0, free of TB, to the end of its window; TB emerges through the
+seeding pulse over the window's first 20 years. The solver's step is capped at one year
+(`tb_acf._jax_helpers.model_solver`) so that it cannot step over the pulse. `dev_age` is `dev` with
 the age groups in `AGE_BREAKPOINTS`, and `dev_demog` is `dev_age` with Vietnam's demography (age-specific, time-varying death rates and
 the UN population size, each window ending in 2025; `tb_acf.sim_stage.demography`). The dev stop rule only shows that the chains are heading to
 the posterior and starting to agree; R-hat computed on 25 draws per chain is noisy, so the ESS
@@ -330,10 +335,12 @@ cohort model of a different resolution.
 An equilibrium start was tried: each setting at its own endemic equilibrium one year before its
 first observation, found by 25 implicit-Euler steps with the gradient from the implicit function
 theorem, and only the observation window solved. With the likelihood behind a host callback
-(`likelihood="callback"`) it ran the 6 × 6 dev fit in 3.1 minutes against 6.4 from the seed,
+(`likelihood="callback"`) it ran the 6 × 6 dev fit in 3.1 minutes against 6.4 from the seed start (100 active cases at time 0),
 at 6 ms per gradient in NUTS against 24 ms. It was removed because it assumes a constant
 population, which demography will break, and the plan is to seed several years into the
-epidemic instead. It is in git history (`tb_acf.sim_stage.equilibrium`).
+epidemic instead. It is in git history (`tb_acf.sim_stage.equilibrium`). TB now emerges through a
+seeding pulse in calendar time, separate from the start of the run (TASKS.md A5); the timings
+below were measured with the earlier seed start.
 
 The dev configuration then moved to the 4 × 4 grid and a looser stop rule (R-hat < 1.2,
 ESS ≥ 40). Fresh runs, inlined likelihood against callbacks (seconds):

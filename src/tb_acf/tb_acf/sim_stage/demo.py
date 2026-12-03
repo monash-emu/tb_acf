@@ -20,6 +20,7 @@ import pandas as pd
 
 from tb_acf.active_course import grid
 from tb_acf.cohort_stage.summary import COHORT_STAGE_RESULTS, CohortStageSummary
+from tb_acf.parameters import FIXED_PARAMS
 from tb_acf.sim_stage.demography import Demography
 from tb_acf.sim_stage.settings import SettingDesign, TargetSpec, build_setting
 
@@ -31,7 +32,11 @@ from tb_acf.sim_stage.settings import SettingDesign, TargetSpec, build_setting
 # per 100k at the end of each window with the placeholder passive detection, giving (6 pulmonary
 # rows and the extrapulmonary row by 6 columns, per 100k): prevalence 195, 191 and 199 (every
 # active compartment, extrapulmonary included); notifications 81, 86 and 94 per year (16-19%
-# extrapulmonary); TB deaths 8, 13 and 20 per year; far-advanced share 0.04, 0.05 and 0.06. Before
+# extrapulmonary); TB deaths 8, 13 and 20 per year; far-advanced share 0.04, 0.05 and 0.06. These
+# were re-measured after the seed moved from the initial conditions (100 active cases at time 0) to
+# the seeding pulse, with each setting's pulse starting as its window opens (demo_params): all
+# unchanged to the precision quoted, though the epidemics peak later (prevalence about 4,700, 2,600
+# and 3,100 per 100k, around 1960, 1967 and 1958). Before
 # the extrapulmonary row the contact rates were 200, 175 and 170; under the earlier placeholder
 # natural history the drifts were -0.07, 0.08 and 0.23 with contact rates 125, 100 and 90.
 
@@ -40,26 +45,35 @@ from tb_acf.sim_stage.settings import SettingDesign, TargetSpec, build_setting
 # scale-up (from 1957) and, with demography, the UN data.
 DEMO_END_YEAR = 2025
 
+
+def demo_params(t1: float) -> dict:
+    """A demo setting's own fixed parameters: TB emerges as its window opens, the seeding pulse
+    starting in its first year (peak ``seed_duration`` years after the start). Real settings
+    will set their emergence independently of their windows."""
+    return {"seed_peak_time": DEMO_END_YEAR - t1 + FIXED_PARAMS["seed_duration"]}
+
+
 DESIGNS = (
     SettingDesign(
         "A", {"contact_rate": 190.0, "extent_drift_open": 0.50}, 100.0,
         (TargetSpec("prevalence_per_100k", (100.0,), 0.15),
          TargetSpec("tb_mortality_per_100k", (96.0, 97.0, 98.0, 99.0, 100.0), 0.20)),
         seed=1, note="one prevalence survey, five years of vital registration", start_year=DEMO_END_YEAR - 100.0,
+        params=demo_params(100.0),
     ),
     SettingDesign(
         "B", {"contact_rate": 175.0, "extent_drift_open": 0.71}, 80.0,
         (TargetSpec("prevalence_per_100k", (70.0, 80.0), 0.15),
          TargetSpec("tb_mortality_per_100k", (76.0, 77.0, 78.0, 79.0, 80.0), 0.20)),
         seed=2, note="earlier window; two prevalence surveys, five years of vital registration",
-        start_year=DEMO_END_YEAR - 80.0,
+        start_year=DEMO_END_YEAR - 80.0, params=demo_params(80.0),
     ),
     SettingDesign(
         "C", {"contact_rate": 170.0, "extent_drift_open": 0.92}, 110.0,
         (TargetSpec("prevalence_per_100k", (110.0,), 0.15),
          TargetSpec("far_advanced_share", (110.0,), 0.12)),
         seed=3, note="later window; one survey with CXR grading, no vital registration",
-        start_year=DEMO_END_YEAR - 110.0,
+        start_year=DEMO_END_YEAR - 110.0, params=demo_params(110.0),
     ),
 )
 

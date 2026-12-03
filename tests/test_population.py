@@ -10,8 +10,8 @@ from tb_acf.cohort_stage.summary import CohortStageSummary
 from tb_acf.parameters import FIXED_PARAMS
 from tb_acf.sim_stage.demo import DESIGNS
 from tb_acf.constants import AGE_BREAKPOINTS
-from tb_acf.sim_stage.model import age_group_labels, build_population_model
-from tb_acf.sim_stage.settings import build_setting, setting_model, simulate
+from tb_acf.sim_stage.model import LOG_FLOOR, age_group_labels, build_population_model
+from tb_acf.sim_stage.settings import SOLVER, build_setting, setting_model, simulate
 from tb_acf import infectiousness_pairs, infectiousness_weights
 from tb_acf.inspect import flow_edge_label_pairs
 
@@ -33,12 +33,13 @@ def test_matches_notebook_and_conserves_population(population_model):
     # Passive detection off, which leaves the model of before detection was added
     res = run(population_model, {"contact_rate": 180.0, "extent_drift_open": 0.71, "detect_rate_current": 0.0})
     pop = np.asarray(res["population"].values)
-    np.testing.assert_allclose(pop, 10100.0, rtol=1e-9)  # births replace all deaths
+    np.testing.assert_allclose(pop, 10000.0, rtol=1e-9)  # births replace all deaths
     # Same structure as the population model of notebook 01 at bd2f213, cells 17-19, plus the extrapulmonary
     # row. Recorded at the current fixed natural history (tb_acf.parameters): 3841.35 before the
     # extrapulmonary row; earlier, at contact_rate 45 and extent_drift_open 0 under the placeholder
     # natural history, 257.87 under the upwind scheme, 439.63 after the Scharfetter-Gummel change on
-    # extent, 458.90 with it on focus too
+    # extent, 458.90 with it on focus too. Unchanged when the seed moved from 100 initial active cases
+    # to the seeding pulse: without detection the model is at its equilibrium by year 100
     assert float(res["prevalence_per_100k"].values[-1]) == pytest.approx(3928.38, rel=1e-3)
     assert float(np.abs(np.asarray(res["on_treatment"].values)).max()) == 0.0
 
@@ -46,7 +47,7 @@ def test_matches_notebook_and_conserves_population(population_model):
 def test_conserves_population_with_detection(population_model):
     # Births replace untreated TB deaths and TB deaths on treatment too
     res = run(population_model, {"contact_rate": 180.0, "extent_drift_open": 0.71}, t1=130.0)
-    np.testing.assert_allclose(np.asarray(res["population"].values), 10100.0, rtol=1e-9)
+    np.testing.assert_allclose(np.asarray(res["population"].values), 10000.0, rtol=1e-9)
     assert float(res["notifications"].values[-1]) > 0.0
 
 
@@ -73,9 +74,9 @@ def test_first_step_progression_flow(population_model):
 def test_survey_outputs(population_model):
     res = run(population_model, {"contact_rate": 60.0, "extent_drift_open": 0.1})
     prev = np.asarray(res["prevalence_per_100k"].values)
-    np.testing.assert_allclose(np.asarray(res["log_prevalence_per_100k"].values), np.log(prev), rtol=1e-12)
+    np.testing.assert_allclose(np.asarray(res["log_prevalence_per_100k"].values), np.log(np.maximum(prev, LOG_FLOOR)), rtol=1e-12)
     share = np.asarray(res["far_advanced_share"].values)
-    assert share[0] == 0.0  # the seed cases start at minimal extent
+    assert share[0] == 0.0  # no active TB before seeding: 0, not 0 / 0
     assert np.all((share[1:] > 0) & (share[1:] < 1))
 
 
@@ -89,7 +90,7 @@ def test_settings_have_own_models_and_targets():
     again = build_setting(DESIGNS[0], focus, extent)
     np.testing.assert_array_equal(a.observations["observed"], again.observations["observed"])
     # True values are the model's outputs at the truth
-    res = simulate(a.population_model, a.design.truth, a.run_kwargs)
+    res = simulate(a.population_model, {**a.design.params, **a.design.truth}, a.run_kwargs)
     prev = a.observations.query("output == 'prevalence_per_100k'")
     assert float(prev["true"].iloc[0]) == pytest.approx(float(res["prevalence_per_100k"].values[-1]), rel=1e-9)
     # The single-setting model's likelihood is finite at the truth
@@ -169,9 +170,11 @@ def test_age_groups_reproduce_model_without_age(population_model, aged_model):
     """Ageing only moves people between bands and every band has the same rates, so the totals are unchanged."""
     params = {"contact_rate": 180.0, "extent_drift_open": 0.71}
     base, aged = run(population_model, params), run(aged_model, params)
-    np.testing.assert_allclose(np.asarray(aged["population"].values), 10100.0, rtol=1e-9)
+    np.testing.assert_allclose(np.asarray(aged["population"].values), 10000.0, rtol=1e-9)
     for k in ("prevalence_per_100k", "tb_mortality_per_100k", "far_advanced_share", "incidence"):
-        np.testing.assert_allclose(np.asarray(aged[k].values)[1:], np.asarray(base[k].values)[1:], rtol=1e-5)
+        # The two models take different adaptive steps over the seeding pulse's corners (up to about
+        # 1e-5 relative), and just after emergence the far-advanced share is about 1e-7
+        np.testing.assert_allclose(np.asarray(aged[k].values)[1:], np.asarray(base[k].values)[1:], rtol=1e-4, atol=1e-7)
 
 
 def test_ageing_first_step_and_stable_distribution(aged_model):
@@ -188,7 +191,41 @@ def test_ageing_first_step_and_stable_distribution(aged_model):
     res = outs.evaluate(aged_model.compiled.run(p, save=outs.plan(), t0=0.0, t1=1.0, dt=0.2), p)
     first = res["ageing"].to_pandas().iloc[0]
     n0, n5 = (float(np.asarray(res[f"pop_{a}"].values)[0]) for a in ("0", "5"))
-    assert n0 == pytest.approx(10000.0 * share["0"], rel=1e-12)  # seed cases are all 15+
+    assert n0 == pytest.approx(10000.0 * share["0"], rel=1e-12)  # everyone starts Mtb-naive
     assert first["age=0"] == pytest.approx(n0 / 5, rel=1e-12)
     assert first["age=5"] == pytest.approx(n5 / 10, rel=1e-12)
     assert first["age=15"] == 0.0
+
+
+def test_seeding_flow(population_model):
+    """Seeding: Mtb-naive -> incipient, one edge; its saved value is the triangular rate x the Mtb-naive
+    stock, and zero outside the pulse."""
+    from summer4 import Compartments, FlowMass, OutputSet
+    assert flow_edge_label_pairs(population_model.compiled, "seeding") == [("state=mtb_naive", "state=incipient")]
+    outs = OutputSet()
+    outs["seeding"] = FlowMass("seeding").sum_by()
+    outs["naive"] = Compartments(where=population_model.state["mtb_naive"]).sum_by()
+    p = {**FIXED_PARAMS, "contact_rate": 180.0, "extent_drift_open": 0.71}
+    res = outs.evaluate(population_model.compiled.run(p, save=outs.plan(), t0=0.0, t1=30.0, dt=0.2), p)
+    t = np.asarray(res["seeding"].times.as_index(), float)
+    year = 1900.0 + t  # the model's default start year (DEFAULT_START_YEAR)
+    rate = p["seed_peak_rate"] * np.maximum(0.0, 1.0 - np.abs(year - p["seed_peak_time"]) / p["seed_duration"])
+    np.testing.assert_allclose(np.asarray(res["seeding"].values).ravel(), rate * np.asarray(res["naive"].values).ravel(), rtol=1e-9, atol=1e-12)
+    assert np.all(np.asarray(res["seeding"].values).ravel()[year >= 1920.0] == 0.0)
+
+
+def test_emergence_is_independent_of_start_year():
+    """TB emerges in calendar time: starting the model 20 years earlier, with the same seeding year,
+    gives the same epidemic in each calendar year (before the pulse nothing happens but births
+    replacing deaths). Needs the capped solver step (SOLVER): uncapped, the solver steps over the pulse."""
+    focus, extent = grid()
+    p = {**FIXED_PARAMS, "contact_rate": 180.0, "extent_drift_open": 0.71, "seed_peak_time": 1930.0}
+    frames = {}
+    for start in (1900.0, 1880.0):
+        m = build_population_model(focus, extent, start_year=start)
+        r = m.outputs.evaluate(m.compiled.run(p, save=m.outputs.plan(), **{**SOLVER, "t1": 2000.0 - start}), p)
+        frames[start] = {k: np.asarray(r[k].to_pandas()["value"].loc[np.arange(1900.0, 2001.0, 5.0) - start])
+                         for k in ("prevalence_per_100k", "notifications_per_100k", "far_advanced_share")}
+    for k, v in frames[1900.0].items():
+        np.testing.assert_allclose(frames[1880.0][k], v, rtol=1e-5, atol=1e-9, err_msg=k)
+    assert frames[1900.0]["prevalence_per_100k"][0] == 0.0 and frames[1900.0]["prevalence_per_100k"][-1] > 0.0

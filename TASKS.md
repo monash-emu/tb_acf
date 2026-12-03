@@ -59,12 +59,18 @@ effective than others, using one data-driven framework calibrated to several set
   open: the oldest band's death rate (tb_macroeconomics doubles it); births by age of mother and
   migration by age (the age structure is close to the UN's by 2025 but not before); each real
   setting's country and start year (E1).
-- [ ] **A5. Burn-in / starting state.** Every setting runs from a seed at time 0 to the
-  end of its window. An equilibrium start (each setting at its endemic equilibrium just
-  before its observations) was tried and removed: it assumes a constant population, which
-  demography (A4) breaks, and seeding several years into the epidemic is planned instead.
-  It is in git history (`tb_acf.sim_stage.equilibrium`, before the `demographics` branch
-  removed it).
+- [ ] **A5. Burn-in / starting state.** Done: the emergence of TB is decoupled from the start
+  of the run. Every run starts free of TB, and TB emerges through a seeding pulse in calendar
+  time (`seeding`, Mtb-naive to incipient at a triangular rate, as in vietnam_acf_cea:
+  `seed_peak_time`, `seed_duration`, `seed_peak_rate`), so a model can start before TB emerges
+  and other strains can later be seeded the same way. The solver's step is capped at one year
+  (`model_solver`) so that it cannot step over the pulse while the population is still free of
+  TB. Each setting sets its own emergence year (`SettingDesign.params`); the demo settings'
+  pulses start as their windows open. Remaining: each real setting's start and emergence year,
+  and whether to estimate the emergence year. An equilibrium start (each setting at its endemic
+  equilibrium just before its observations) was tried and removed: it assumes a constant
+  population, which demography (A4) breaks. It is in git history (`tb_acf.sim_stage.equilibrium`,
+  before the `demographics` branch removed it).
 - [ ] **A6. Passive case detection and treatment.** Done (`tb_acf.sim_stage.health_system`,
   `docs/case-detection.md`): detection at r(t) x^k (a + (1 - a) y) with tb_macroeconomics'
   historical scale-up, treatment outcomes as in tb_macroeconomics, and a `notifications` output.
@@ -204,7 +210,8 @@ Method: `docs/cohort-stage.md`.
   configuration exists but has not been run.
 - [ ] **F5. Profile runtime** as structure is added (age × grid × settings), and decide
   where batching or a coarser solver step is needed. Timings are in
-  `docs/multisetting-demo.md` §6. With the seed start on 4 × 4, three age groups (0, 5, 15;
+  `docs/multisetting-demo.md` §6. With the earlier seed start (100 active cases at time 0; not yet
+  re-measured with the seeding pulse) on 4 × 4, three age groups (0, 5, 15;
   TB the same at every age) take the dev joint fit from 187 s to 412 s (warm-up 66 → 177 s,
   sampling 43 → 92 s). Compiling, not gradients, is most of the dev runtime.
 

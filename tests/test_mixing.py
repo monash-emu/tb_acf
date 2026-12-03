@@ -7,6 +7,7 @@ import pytest
 from tb_acf.active_course import grid, infectiousness_weights
 from tb_acf.constants import AGE_BREAKPOINTS
 from tb_acf.inspect import flow_edge_label_pairs
+from tb_acf._jax_helpers import model_solver
 from tb_acf.parameters import FIXED_PARAMS
 from tb_acf.sim_stage.demography import Demography
 from tb_acf.sim_stage.mixing import c_matrix, flat_s_matrix, within_age_s_matrix
@@ -32,8 +33,10 @@ def test_symmetric_matrix_gives_reciprocal_contacts():
 
 # --- in the population model -----------------------------------------------------------------
 
-PARAMS = {**FIXED_PARAMS, "contact_rate": 180.0, "extent_drift_open": 0.71}
-RUN = dict(t0=0.0, t1=100.0, dt=0.2)
+# TB emerges in 1935, within the runs that start in 1925 (UN demography) and in 1900 (the default);
+# the capped step (model_solver) keeps the solver from stepping over the seeding pulse
+PARAMS = {**FIXED_PARAMS, "contact_rate": 180.0, "extent_drift_open": 0.71, "seed_peak_time": 1935.0}
+RUN = dict(t0=0.0, t1=100.0, dt=0.2, solver=model_solver())
 
 
 def _evaluate(model):
@@ -54,7 +57,8 @@ def test_flat_mixing_matches_homogeneous(with_demography):
     if not with_demography:
         base, res = _evaluate(build_population_model(focus, extent)), _evaluate(aged)
         for k in ("prevalence_per_100k", "incidence", "tb_mortality_per_100k", "far_advanced_share"):
-            np.testing.assert_allclose(np.asarray(res[k].values)[1:], np.asarray(base[k].values)[1:], rtol=1e-5)
+            # rtol: the two models take different adaptive steps over the seeding pulse's corners
+            np.testing.assert_allclose(np.asarray(res[k].values)[1:], np.asarray(base[k].values)[1:], rtol=1e-4, atol=1e-7)
     # A full run saves "foi" (one column per age group) and the compartments
     raw = aged.compiled.run(PARAMS, **RUN)
     foi = raw["foi"].to_pandas().to_numpy()

@@ -17,6 +17,7 @@ PARAMS = {
     "extent_drift_open": 0.05,
     "detect_extent_power": 2.5,
     "detect_focus_floor": 0.3,
+    "seed_peak_time": START_YEAR + 10.0,  # TB emerges as the run starts
 }
 
 
