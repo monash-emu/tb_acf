@@ -47,7 +47,7 @@ Log in to M3, then:
 ```bash
 git clone https://github.com/monash-emu/tb_acf.git   # the repository is public: no key or token needed
 cd tb_acf
-pixi install                                         # this project's environment (JAX and the rest)
+pixi install --frozen                                # this project's environment, exactly as in pixi.lock
 ```
 
 `pixi install` takes a few minutes the first time. The environment is 1.0 GB on a Mac, and
@@ -58,7 +58,7 @@ M3 home directories are small, so the clone can go in `sh30`'s project space ins
 On M3, in the clone:
 
 ```bash
-git pull && pixi install                                           # the code to run, and its environment
+git pull && pixi install --frozen                                  # the code to run, and its environment
 tools/m3/launch.sh 24:00:00 --warmup 1000 --samples 1000 --chains 8   # a new run
 squeue -u $USER                                                    # queued and running jobs
 tail -f results/cohort_stage/RUN_ID/slurm-JOB_ID.out               # a job's progress

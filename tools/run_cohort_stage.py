@@ -58,7 +58,8 @@ def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--warmup", type=int, default=200)
     ap.add_argument("--samples", type=int, default=200)
-    ap.add_argument("--chunk", type=int, default=50, help="draws per chain between saves")
+    ap.add_argument("--chunk", type=int, default=50, help="draws per chain between saves (at most --samples; "
+                    "draws are taken in whole chunks, so --samples and --extend round up to a multiple)")
     ap.add_argument("--chains", type=int, default=4)
     ap.add_argument("--seed", type=int, default=0)
     where = ap.add_mutually_exclusive_group()
@@ -93,7 +94,7 @@ def main():
         print(f"{out.name} has finished; nothing to resume", flush=True)
         return
     settings = json.loads(settings_path.read_text()) if continuing else {
-        "warmup": args.warmup, "samples": args.samples, "chunk": args.chunk, "chains": args.chains,
+        "warmup": args.warmup, "samples": args.samples, "chunk": min(args.chunk, args.samples), "chains": args.chains,
         "seed": args.seed}
 
     # One CPU device per chain, before JAX starts (on M3, Slurm gives the job one CPU per chain)
