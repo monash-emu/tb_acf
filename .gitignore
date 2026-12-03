@@ -215,3 +215,7 @@ __marimo__/
 # Project outputs: fit results, and local Jupyter kernel specs (machine-specific paths)
 results/
 notebooks/kernels/
+
+# M3 settings (yours: copy m3.example.toml), and the per-commit worktrees m3 makes on M3
+m3.toml
+.worktrees/

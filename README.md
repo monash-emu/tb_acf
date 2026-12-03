@@ -25,10 +25,13 @@ currently runs on three synthetic settings (`tb_acf.sim_stage.demo`); real setti
 
 ```bash
 pixi install
-pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 --out results/cohort_stage/nuts_200x200   # about 4 hours
+pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200   # about 4 hours; results/cohort_stage/<run ID>/
 pixi run python tools/run_sim_stage.py all --config dev
 pixi run check            # tests, then every notebook headless
 ```
+
+Long fits run on M3 (MASSIVE) from a laptop over ssh: `pixi run m3 launch cohort --time 24:00:00 -- --warmup 1000
+--samples 1000 --chains 8`, then `pixi run m3 fetch RUN_ID`. See [docs/remote-running.md](docs/remote-running.md).
 
 Open notebooks with the `default` environment's kernel (`.pixi/envs/default/bin/python`). Works on macOS
 (Apple silicon) and Linux. Clear outputs before committing (`pixi run clear-notebooks`).

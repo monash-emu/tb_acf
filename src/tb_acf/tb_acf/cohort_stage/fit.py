@@ -146,16 +146,26 @@ def run_nuts_chunked(likelihood: CohortLikelihood, out: Path, *, warmup: int, sa
     draws: dict[str, list] = {}
     t0 = time.time()
 
+    # Each file is written to a temporary name and then renamed, so a job killed mid-write (a
+    # Slurm timeout) leaves the last complete one. The state is saved before the draws: a job
+    # killed between them loses that chunk's draws when resumed, rather than repeating them.
     def save_state():
-        with open(out / "state.pkl", "wb") as f:
+        with open(out / "state.pkl.tmp", "wb") as f:
             pickle.dump(jax.device_get(mcmc.last_state), f)  # blocks until the computation is done
+        (out / "state.pkl.tmp").replace(out / "state.pkl")
+
+    def save_draws(merged):
+        with open(out / "draws.npz.tmp", "wb") as f:
+            np.savez(f, runtime=time.time() - t0, **merged)
+        (out / "draws.npz.tmp").replace(out / "draws.npz")
 
     if extend:
         with open(out / "state.pkl", "rb") as f:
             mcmc.post_warmup_state = pickle.load(f)
-        old = np.load(out / "draws.npz")
-        draws = {k: [old[k]] for k in old.files if k != "runtime"}
-        t0 -= float(old["runtime"])
+        if (out / "draws.npz").exists():  # absent if a run stopped after warm-up, before its first chunk
+            old = np.load(out / "draws.npz")
+            draws = {k: [old[k]] for k in old.files if k != "runtime"}
+            t0 -= float(old["runtime"])
     else:
         mcmc.warmup(jax.random.PRNGKey(seed), extra_fields=EXTRA_FIELDS, collect_warmup=False)
         save_state()
@@ -174,14 +184,14 @@ def run_nuts_chunked(likelihood: CohortLikelihood, out: Path, *, warmup: int, sa
         done += chunk
         merged = {k: np.concatenate(v, axis=1) for k, v in draws.items()}
         save_state()
-        np.savez(out / "draws.npz", runtime=time.time() - t0, **merged)
+        save_draws(merged)
         n_draws = merged["focus_drift"].shape[1]
         rhat = {k: float(split_gelman_rubin(merged[k])) for k in SHARED_SITES} if n_draws >= 4 else {}
         worst = max(rhat, key=rhat.get) if rhat else None
         log(f"[{(time.time() - t0) / 60:.0f} min] {n_draws} draws per chain; divergences "
             f"{int(merged['extra_diverging'].sum())}, steps per draw {merged['extra_num_steps'].mean():.0f}"
             + (f"; max R-hat {rhat[worst]:.2f} ({worst})" if worst else ""))
-    return merged
+    return {**merged, "runtime": np.asarray(time.time() - t0)}
 
 
 def draws_to_idata(draws: dict) -> az.InferenceData:
