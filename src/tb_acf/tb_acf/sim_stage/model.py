@@ -46,6 +46,7 @@ from tb_acf.sim_stage.health_system import add_detection, add_treatment
 from tb_acf.sim_stage.mixing import within_age_s_matrix
 from tb_acf.active_course import (
     add_active_course,
+    axis_traits,
     infectiousness_pairs,
     stratify_active,
     entry_focus_split,
@@ -66,6 +67,8 @@ INFECTABLE = ["mtb_naive", "contained", "cleared", "recovered"]
 
 
 LOG_FLOOR = 1e-9  # keeps log outputs finite where TB has died out
+
+ADULT_AGE = 15  # lower bound (years) of the adult population counted by adult prevalence surveys
 
 
 def _log_floor(o):
@@ -235,6 +238,16 @@ def build_population_model(
     in the far-advanced columns, 0 before there is any), each also as ``log_<name>`` with a floor (``LOG_FLOOR``) where
     TB dies out.
 
+    With age groups, also ``adult_pulmonary_prevalence_per_100k`` (and its log): active TB
+    outside the extrapulmonary focus row (``tb_acf.active_course.EXTRAPULMONARY_TRAIT``) among
+    people aged ``ADULT_AGE`` (15) and over, per 100k people aged 15 and over, the quantity
+    national prevalence surveys report. The surveys count bacteriologically confirmed
+    pulmonary TB, which the model cannot yet tell apart from other pulmonary TB (TASKS.md B1),
+    so this counts all pulmonary TB. The adult bands are those whose lower bound is at least
+    15; if 15 is not a breakpoint, no band starts there and the output is left out (rather
+    than raising, so models with other age bands still build), and a target that uses it
+    fails with a missing-output error.
+
     ``far_advanced_from`` is the first extent column counted as far-advanced in the
     ``far_advanced_share`` output (default: the last third of the columns).
     """
@@ -364,4 +377,16 @@ def build_population_model(
     outputs["log_tb_mortality_per_100k"] = defer(_log_floor, name="log_floor_mort")(outputs.ref("tb_mortality_per_100k"))
     outputs["log_notifications_per_100k"] = defer(_log_floor, name="log_floor_notif")(outputs.ref("notifications_per_100k"))
     outputs["log_far_advanced_share"] = defer(_log_floor, name="log_floor_far")(outputs.ref("far_advanced_share"))
+    if age is not None and ADULT_AGE in age_breakpoints:
+        adult = IsIn(age.name, tuple(f"{b:g}" for b in age_breakpoints if b >= ADULT_AGE))
+        pulmonary = IsIn(focus.name, axis_traits(focus))
+        outputs["adult_population"] = Compartments(where=adult).sum_by()
+        outputs["adult_pulmonary_active"] = Compartments(where=state["active"] & pulmonary & adult).sum_by()
+        # Floored denominator, as far_advanced_share, so gradients stay finite
+        outputs["adult_pulmonary_prevalence_per_100k"] = 1e5 * defer(_share, name="share_adult_pulm")(
+            outputs.ref("adult_pulmonary_active"), outputs.ref("adult_population")
+        )
+        outputs["log_adult_pulmonary_prevalence_per_100k"] = defer(_log_floor, name="log_floor_adult_pulm")(
+            outputs.ref("adult_pulmonary_prevalence_per_100k")
+        )
     return PopulationModel(compiled, outputs, state, focus, extent, age)

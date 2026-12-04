@@ -77,10 +77,13 @@ effective than others, using one data-driven framework calibrated to several set
   Remaining: priors or estimation for k and the rates, outcomes that change over time,
   notifications as a target, each setting's own scale-up, and re-measuring the numbers quoted in
   `docs/multisetting-demo.md` and `04-SimStage.ipynb` (measured before detection).
-- [ ] **A7. Richer outputs.** So far: prevalence, TB mortality and far-advanced share. Note:
-  `prevalence_per_100k` counts every active compartment, extrapulmonary included, which a
-  prevalence survey would not find; survey targets should count pulmonary disease only. Still
-  needed: prevalence by age and by active-state category (such as smear, culture,
+- [ ] **A7. Richer outputs.** So far: prevalence, TB mortality and far-advanced share, and (with
+  age groups) `adult_pulmonary_prevalence_per_100k`: pulmonary TB (every focus row but the
+  extrapulmonary one) among people aged 15+, per 100k aged 15+, the quantity of national
+  prevalence surveys such as Vietnam's 2017 survey (322 per 100k adults). The surveys count
+  bacteriologically confirmed TB, which needs B1's categories, so for now it counts all
+  pulmonary TB. `prevalence_per_100k` counts every active compartment at every age,
+  extrapulmonary included, which a prevalence survey would not find. Still needed: prevalence by age and by active-state category (such as smear, culture,
   CXR-abnormal, symptomatic), incidence, notifications and case-finding yield. The outputs
   need to match what prevalence surveys and case-finding programmes actually measured.
   Depends on B1 for the categories.

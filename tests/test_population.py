@@ -5,7 +5,7 @@ import pytest
 
 from summer4.epi import NormalPrior
 from tb_acf._jax_helpers import CallbackLikelihood
-from tb_acf.active_course import grid
+from tb_acf.active_course import EXTRAPULMONARY_TRAIT, grid
 from tb_acf.cohort_stage.summary import CohortStageSummary
 from tb_acf.parameters import FIXED_PARAMS
 from tb_acf.sim_stage.demo import DESIGNS
@@ -143,6 +143,35 @@ def test_callback_likelihood_matches_model():
 def aged_model():
     focus, extent = grid()
     return build_population_model(focus, extent, age_breakpoints=AGE_BREAKPOINTS)
+
+
+def test_adult_pulmonary_prevalence(population_model, aged_model):
+    # Only models with age groups have it
+    assert "adult_pulmonary_prevalence_per_100k" not in population_model.outputs.keys()
+    params = {"contact_rate": 60.0, "extent_drift_open": 0.1}
+    res = run(aged_model, params)
+    r = aged_model.compiled.run({**FIXED_PARAMS, **params}, t0=0.0, t1=100.0, dt=0.2)  # saves every compartment
+    # By hand: active, not extrapulmonary, aged 15+, over everyone aged 15+
+    labels = aged_model.compiled.pmap.labels()
+    comps = np.asarray(r["compartments"].array())
+    adult = np.array([lab.endswith("_age=15") for lab in labels])
+    pulm_active = adult & np.array(
+        ["state=active" in lab and f"focus={EXTRAPULMONARY_TRAIT}" not in lab for lab in labels]
+    )
+    assert pulm_active.sum() == (len(aged_model.focus.traits) - 1) * len(aged_model.extent.traits)
+    out = np.asarray(res["adult_pulmonary_prevalence_per_100k"].values)
+    for i in (0, 50, 200, -1):
+        expected = 1e5 * comps[i, pulm_active].sum() / comps[i, adult].sum()
+        assert out[i] == pytest.approx(expected, rel=1e-10, abs=1e-12)
+    assert out[0] == 0.0 and out[-1] > 0.0  # no TB before seeding
+    np.testing.assert_allclose(
+        np.asarray(res["log_adult_pulmonary_prevalence_per_100k"].values), np.log(np.maximum(out, LOG_FLOOR)), rtol=1e-12
+    )
+    # Without a band starting at 15 the output is left out
+    focus, extent = grid()
+    assert "adult_pulmonary_prevalence_per_100k" not in build_population_model(
+        focus, extent, age_breakpoints=(0, 5, 10)
+    ).outputs.keys()
 
 
 def test_age_group_labels():
