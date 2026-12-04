@@ -8,11 +8,14 @@ from summer4 import FlowMass, OutputSet
 from tb_acf.active_course import grid
 from tb_acf.constants import AGE_BREAKPOINTS
 from tb_acf.inspect import flow_edge_label_pairs
+from tb_acf._jax_helpers import model_solver
 from tb_acf.parameters import FIXED_PARAMS
 from tb_acf.sim_stage.demography import Demography, age_shares, death_rates, un_demography_path
 from tb_acf.sim_stage.model import build_population_model
 
-PARAMS = {**FIXED_PARAMS, "contact_rate": 50.0, "extent_drift_open": -0.07}
+# The demography models start in 1925; TB emerges in 1935 (with the capped step, model_solver)
+PARAMS = {**FIXED_PARAMS, "contact_rate": 50.0, "extent_drift_open": -0.07, "seed_peak_time": 1935.0}
+SOLVER = model_solver()
 
 
 def test_death_rates_from_raw_file():
@@ -51,7 +54,7 @@ def test_demography_model_tracks_population_and_death_rates(demog_model):
     demography, m = demog_model
     by_age = OutputSet()
     by_age["deaths"] = FlowMass("death").sum_by(m.age, side="source")
-    run_kwargs = dict(t0=0.0, t1=100.0, dt=0.2)
+    run_kwargs = dict(t0=0.0, t1=100.0, dt=0.2, solver=SOLVER)
     run = m.compiled.run(PARAMS, save=m.outputs.plan(), **run_kwargs)
     assert bool(run.solver.ok)
     pop = m.outputs.evaluate(run, PARAMS)["population"].to_pandas()["value"]
@@ -69,9 +72,9 @@ def test_demography_model_tracks_population_and_death_rates(demog_model):
     for a in m.age.traits:
         stock = init[np.asarray(m.compiled.pmap.select(m.age[a]))].sum()
         assert float(deaths0[f"age={a}"]) == pytest.approx(demography.rates.iloc[0][a] * stock, rel=1e-9)
-    # Mtb-naive population starts at Vietnam's 1950 age distribution (1925 is before the data),
-    # the seed cases keeping their 1% share
-    naive_total = demography.population.loc[1925] * (1 - 100.0 / 10000.0)
+    # Everyone starts Mtb-naive (TB emerges later, by seeding), at Vietnam's 1950 age distribution
+    # (1925 is before the data)
+    naive_total = demography.population.loc[1925]
     for a, share in age_shares("VNM", AGE_BREAKPOINTS, 1950).items():
         naive = init[np.asarray(m.compiled.pmap.select(m.state["mtb_naive"] & m.age[a]))].sum()
         assert naive == pytest.approx(naive_total * share, rel=1e-12)
@@ -91,7 +94,7 @@ def test_model_births_positive(iso3):
     out["population"] = m.outputs["population"]
     for contact_rate in (0.0, 60.0):
         params = {**PARAMS, "contact_rate": contact_rate}
-        run = m.compiled.run(params, save=out.plan(), t0=0.0, t1=100.0, dt=0.2)
+        run = m.compiled.run(params, save=out.plan(), t0=0.0, t1=100.0, dt=0.2, solver=SOLVER)
         assert bool(run.solver.ok)
         res = out.evaluate(run, params)
         per_capita = np.asarray(res["births"].values) / np.asarray(res["population"].values)

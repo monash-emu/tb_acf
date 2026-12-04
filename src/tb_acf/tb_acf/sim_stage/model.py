@@ -1,6 +1,7 @@
 """The sim-stage population model: transmission, latency, the active-TB landscape, detection and treatment.
 
-The structure: latency stages, the focus x extent active grid (``add_active_course``), passive
+The structure: the emergence of TB as a seeding pulse in calendar time (the model starts free
+of TB, so emergence is not tied to the start of the run), latency stages, the focus x extent active grid (``add_active_course``), passive
 case detection and treatment (``tb_acf.sim_stage.health_system``),
 frequency-dependent infection weighted by focus x extent (with age mixing when there are age
 groups, ``tb_acf.sim_stage.mixing``), background deaths
@@ -31,7 +32,9 @@ from summer4 import (
     Property,
     Reduce,
     TraitChain,
+    Time,
     TransitionFlow,
+    clip,
     defer,
 )
 
@@ -69,6 +72,13 @@ def _log_floor(o):
     return jnp.log(jnp.maximum(o.values, LOG_FLOOR))
 
 
+def _share(part, whole):
+    """part / whole, 0 where whole is 0 (before TB emerges). Floors the denominator rather than
+    dividing and masking, so the gradient stays finite there (0 / 0 would give NaN gradients
+    even at times no target uses)."""
+    return part.values / jnp.maximum(whole.values, LOG_FLOOR)
+
+
 def age_property(breakpoints: Sequence[float]) -> Property:
     """The age property: one trait per band, named by its lower bound in years ("0", "5", "15")."""
     return Property("age", tuple(f"{b:g}" for b in breakpoints))
@@ -103,6 +113,23 @@ def stable_age_distribution(breakpoints: Sequence[float], death_rate: float) -> 
     return {f"{b:g}": n / total for b, n in zip(breakpoints, sizes)}
 
 
+def seeding_rate(start_year: float):
+    """Per-capita rate (per year) at which Mtb-naive people are infected by seeding: the emergence of TB.
+
+    A triangular pulse in calendar year c = ``start_year`` + t (t the model time),
+    ``seed_peak_rate`` * max(0, 1 - |c - ``seed_peak_time``| / ``seed_duration``), as in
+    vietnam_acf_cea (``seed_peak``). It infects about 1 - exp(-``seed_peak_rate`` * ``seed_duration``)
+    of the Mtb-naive population over the pulse. Its timing is in calendar years, so it does not
+    move with the model's start.
+
+    A run whose pulse starts after the model does needs a capped step
+    (``tb_acf._jax_helpers.model_solver``, in ``tb_acf.sim_stage.settings.SOLVER``): before the pulse
+    the state is stationary, and an uncapped adaptive step can jump over the whole pulse.
+    """
+    calendar = Time() + start_year
+    return clip(Param("seed_peak_rate") * (1.0 - abs(calendar - Param("seed_peak_time")) / Param("seed_duration")), 0.0)
+
+
 @dataclass(frozen=True)
 class PopulationModel:
     """The compiled population model and what defines it.
@@ -128,7 +155,6 @@ def build_population_model(
     extent: Property,
     *,
     population: float = 10000.0,
-    seed_active: float = 100.0,
     far_advanced_from: int | None = None,
     age_breakpoints: Sequence[float] | None = None,
     demography: Demography | None = None,
@@ -139,6 +165,11 @@ def build_population_model(
 
     Flows (all rates per year; parameters in ``tb_acf.parameters``):
 
+    - seeding ``seeding`` (the emergence of TB, ``seeding_rate``): Mtb-naive to incipient, at a
+      per-capita rate that is a triangular pulse in calendar time, peaking at ``seed_peak_rate`` in
+      ``seed_peak_time`` and zero more than ``seed_duration`` years either side (as in
+      vietnam_acf_cea). The model starts free of TB, so when TB emerges is a parameter, not the
+      start of the run;
     - infection ``infect_<state>``: Mtb-naive, contained, cleared and recovered people to
       incipient, at the force of infection times their relative susceptibility. The force of
       infection is frequency-dependent and homogeneous: ``contact_rate`` times the
@@ -159,12 +190,12 @@ def build_population_model(
       all deaths (background and TB, untreated and on treatment), so the population stays
       constant.
 
-    ``start_year`` places model time in calendar time for the detection scale-up. With
+    ``start_year`` places model time in calendar time for the seeding pulse and the detection
+    scale-up. With
     ``demography`` it defaults to (and must equal) ``demography.start_year``; otherwise it
     defaults to ``tb_acf.constants.DEFAULT_START_YEAR``.
 
-    The initial population is ``population`` Mtb-naive people and ``seed_active`` cases in
-    the O-end, minimal-extent cell (the seed start).
+    The initial population is ``population`` Mtb-naive people: there is no TB until seeding.
 
     **Age groups** (``age_breakpoints``, lower bounds in years, by default
     ``tb_acf.constants.AGE_BREAKPOINTS``, (0, 5, 15)):
@@ -174,7 +205,7 @@ def build_population_model(
     the youngest band. All TB processes are the same in every band and the force of
     infection is homogeneous across ages, so the totals over age are exactly those of the
     model without age groups. The Mtb-naive population starts at ``stable_age_distribution``
-    for the fixed ``background_mortality_rate``; the seed cases are in the oldest band.
+    for the fixed ``background_mortality_rate``. Seeding acts at the same rate in every band.
 
     **Demography** (``demography``, a ``tb_acf.sim_stage.demography.Demography``; needs the
     same ``age_breakpoints``): background ``death`` is age-specific and changes over time,
@@ -183,9 +214,8 @@ def build_population_model(
     Births are all deaths (background and TB) plus the growth of the target population,
     ``Demography.population_growth``, so the population follows the target (to about 0.1%, the
     interpolation of dP/dt between years). The model
-    starts at the target population in ``start_year`` (``population`` is then ignored), the seed
-    cases keeping their share of it (``seed_active / population``), and the Mtb-naive population
-    at the country's age distribution in ``start_year``.
+    starts at the target population in ``start_year`` (``population`` is then ignored), all
+    Mtb-naive, at the country's age distribution in ``start_year``.
 
     **Age mixing** (with age groups; ``tb_acf.sim_stage.mixing``): the force of infection is
     frequency-dependent and computed per age group, lambda_i = ``contact_rate`` * sum_j c_ij I_j / N_j,
@@ -202,7 +232,7 @@ def build_population_model(
     ``active``, ``on_treatment``, ``population``, ``active_prevalence``, and the survey-style
     targets ``prevalence_per_100k``, ``tb_mortality_per_100k`` (TB deaths per 100k per year),
     ``notifications_per_100k`` (per year) and ``far_advanced_share`` (the share of prevalent TB
-    in the far-advanced columns), each also as ``log_<name>`` with a floor (``LOG_FLOOR``) where
+    in the far-advanced columns, 0 before there is any), each also as ``log_<name>`` with a floor (``LOG_FLOOR``) where
     TB dies out.
 
     ``far_advanced_from`` is the first extent column counted as far-advanced in the
@@ -215,7 +245,6 @@ def build_population_model(
         age = age_property(age_breakpoints)
         pmap = pmap.stratify(age)
     model = FlowModel(pmap)
-    focus_high = focus.traits[-1]
     extent_low = extent.traits[0]
 
     # Infectiousness needs both load and airway access: weight x * y at each cell centre.
@@ -285,39 +314,29 @@ def build_population_model(
         background_death_rate = Param("background_mortality_rate")
     if start_year is None:
         start_year = DEFAULT_START_YEAR
+    model.add_flow(TransitionFlow("seeding", state["mtb_naive"], state["incipient"], seeding_rate(start_year)))
     add_detection(model, state, focus, extent, start_year)
     rx_death = add_treatment(model, state, focus, extent, background_death_rate)
     death = model.add_flow(ExitFlow("death", state.present(), background_death_rate))
     all_deaths = death.sum_by() + tb_death.sum_by() + rx_death.sum_by()
     if age is None:
         model.add_flow(EntryFlow("birth", state["mtb_naive"], all_deaths))
-        model.set_initial_population(
-            {
-                state["mtb_naive"]: population,
-                state["active"] & focus[focus_high] & extent[extent_low]: seed_active,
-            }
-        )
+        model.set_initial_population({state["mtb_naive"]: population})
     else:
         # Ageing: band i -> band i + 1 at 1 / width_i per year, within each disease state and cell
         model.add_flow(
             TransitionFlow("ageing", age.present(), age.present(), 1.0, pairing=TraitChain.from_breakpoints(age))
         )
-        youngest, oldest = age.traits[0], age.traits[-1]
+        youngest = age.traits[0]
         births = all_deaths
         if demography is not None:
             births = births + demography.population_growth()
-            seed = seed_active / population * demography.start_population
-            naive, shares = demography.start_population - seed, demography.initial_shares
+            naive, shares = demography.start_population, demography.initial_shares
         else:
-            seed, naive = seed_active, population
+            naive = population
             shares = stable_age_distribution(age_breakpoints, FIXED_PARAMS["background_mortality_rate"])
         model.add_flow(EntryFlow("birth", state["mtb_naive"] & age[youngest], births))
-        model.set_initial_population(
-            {
-                **{state["mtb_naive"] & age[a]: naive * share for a, share in shares.items()},
-                state["active"] & focus[focus_high] & extent[extent_low] & age[oldest]: seed,
-            }
-        )
+        model.set_initial_population({state["mtb_naive"] & age[a]: naive * share for a, share in shares.items()})
     compiled = model.compile()
 
     n_extent = len(extent.traits)
@@ -337,7 +356,8 @@ def build_population_model(
     outputs["tb_mortality_per_100k"] = 1e5 * outputs.ref("tb_deaths") / outputs.ref("population")
     outputs["notifications_per_100k"] = 1e5 * outputs.ref("notifications") / outputs.ref("population")
     outputs["far_advanced"] = Compartments(where=state["active"] & IsIn(extent.name, tuple(far))).sum_by()
-    outputs["far_advanced_share"] = outputs.ref("far_advanced") / outputs.ref("active")
+    # 0 before TB emerges (no active TB), where a plain ratio would be 0 / 0
+    outputs["far_advanced_share"] = defer(_share, name="share_far")(outputs.ref("far_advanced"), outputs.ref("active"))
     # Log scale, for log-normal targets (relative survey error; informative gradients even
     # where TB has nearly died out, unlike a likelihood on the natural scale)
     outputs["log_prevalence_per_100k"] = defer(_log_floor, name="log_floor_prev")(outputs.ref("prevalence_per_100k"))

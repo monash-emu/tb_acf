@@ -49,6 +49,25 @@ PARAMETERS: dict[str, ParameterInfo] = {
         "only with age groups",
         "ratio", 1.0, "homogeneous for now; to be estimated with a uniform prior on [1, 2]",
     ),
+    # --- Emergence of TB (Stage 2): the seeding pulse, decoupled from the model's start ----------
+    "seed_peak_time": ParameterInfo(
+        "", "calendar year at which the seeding pulse (infection of Mtb-naive people from outside the "
+        "population, a triangle in calendar time) peaks; it has to lie at least seed_duration after the "
+        "model's start year for the whole pulse to be inside the run",
+        "calendar year", 1910.0,
+        "placeholder (DEFAULT_START_YEAR + seed_duration); each setting sets its own "
+        "(tb_acf.sim_stage.settings.SettingDesign.params). vietnam_acf_cea uses 1830",
+    ),
+    "seed_duration": ParameterInfo(
+        "", "half-width of the seeding pulse: the rate falls linearly from its peak to zero over this "
+        "many years either side of seed_peak_time, so the pulse lasts twice this",
+        "years", 10.0, "vietnam_acf_cea (seed_duration, used there as the same half-width)",
+    ),
+    "seed_peak_rate": ParameterInfo(
+        "", "per-capita rate at which Mtb-naive people are infected by seeding at the pulse's peak; over "
+        "the whole pulse about seed_peak_rate * seed_duration of them (10%) are infected",
+        "per year", 0.01, "vietnam_acf_cea",
+    ),
     "rel_susceptibility_contained": ParameterInfo(
         "", "susceptibility to reinfection of people with contained infection, relative to Mtb-naive people",
         "ratio", 0.55, NOT_YET_DOCUMENTED,

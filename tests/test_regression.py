@@ -9,7 +9,9 @@ each cohort at its own two drifts, fitted to the O and C cohorts, whose
 posterior means are now the natural history's fixed values in Stage 2 (with new demo
 settings to match); each cohort got its own background death rate, as Ragonnet et al. set it;
 extrapulmonary disease became its own focus row, outside a purely pulmonary focus axis; and the
-cohort likelihood became beta-binomial on the deaths between reports. Refactoring must leave the values unchanged. If a
+cohort likelihood became beta-binomial on the deaths between reports; and TB in the population
+model emerged by a seeding pulse in calendar time instead of from 100 active cases at time 0
+(``seed_run_45_0`` keeps its name). Refactoring must leave the values unchanged. If a
 deliberate model change moves them, re-run that script and say so in the commit message.
 
 Names: some names changed after bd2f213 (``RENAMES``), so reference names are translated, and
@@ -155,7 +157,7 @@ def test_setting_observations_and_likelihood(key):
     k = int(size.split("x")[0])
     design = next(d for d in DESIGNS if d.name == name)
     setting = build_setting(design, *grid(k, k))
-    assert {kk: float(vv) for kk, vv in setting.run_kwargs.items()} == ref["run_kwargs"]
+    assert {kk: float(vv) for kk, vv in setting.run_kwargs.items() if kk != "solver"} == ref["run_kwargs"]
     close(setting.observations["true"], ref["true"], rtol=1e-8)
     close(setting.observations["observed"], ref["observed"], rtol=1e-8)
     bayesian_model = setting_model(setting, reference_cohort_stage_summary().new_setting_prior())

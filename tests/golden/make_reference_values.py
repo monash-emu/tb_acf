@@ -122,7 +122,7 @@ for key_old, case_old in ss_old["settings"].items():
         v, g = f(jnp.asarray(point))
         cases.append({"point": point, "value": float(v), "grad": arr(g)})
     settings_ref[key] = {
-        "run_kwargs": {kk: float(vv) for kk, vv in setting.run_kwargs.items()},
+        "run_kwargs": {kk: float(vv) for kk, vv in setting.run_kwargs.items() if kk != "solver"},
         "true": arr(setting.observations["true"]),
         "observed": arr(setting.observations["observed"]),
         "loglik": cases,
