@@ -55,8 +55,9 @@ E to row 1            ``2 D_y / (w (w + 1/m))``     extrapulmonary row, same col
 row 1 to E            ``2 D_y m / (w + 1/m)``       first pulmonary row, same column
 ====================  ============================  ===============================
 
-The extrapulmonary row is treated as one cell of notional width ``w = EXTRAPULMONARY_WIDTH`` on the focus
-axis, next to the first pulmonary row (width ``1/m``): the exchange is diffusion between the two
+The extrapulmonary row is treated as one cell of notional width ``w = p_E / (1 - p_E)`` on the focus
+axis (``p_E`` = ``extrapulmonary_share``: the width the row would have on the pulmonary axis's
+quantile-of-onset scale), next to the first pulmonary row (width ``1/m``): the exchange is diffusion between the two
 cell centres, ``(w + 1/m) / 2`` apart, so the rates converge as ``m`` grows and the extrapulmonary
 row means the same at any grid size.
 
@@ -106,12 +107,21 @@ LANDSCAPE_PARAMS = (
     EXTRAPULMONARY_SHARE,
 )
 
-# The extrapulmonary row: its trait in the focus property (the first), and its notional width on
-# the focus axis, which sets how fast focus diffusion moves people between it and the first
-# pulmonary row. 0.25 keeps the exchange of the earlier landscape, in which extrapulmonary disease
-# was the band 0 <= y < 0.2 of a focus axis whose pulmonary part was 0.8 long.
+# The extrapulmonary row's trait in the focus property (the first). Its notional width on the focus
+# axis is not a separate constant: it follows from extrapulmonary_share (extrapulmonary_width).
 EXTRAPULMONARY_TRAIT = "extrapulmonary"
-EXTRAPULMONARY_WIDTH = 0.25
+
+
+def extrapulmonary_width(extrapulmonary_share):
+    """Notional width ``w`` of the extrapulmonary row on the focus axis, in pulmonary axis lengths
+    (docs/active-tb-landscape.md, section 3.1).
+
+    Uniform entry makes pulmonary focus the quantile of new pulmonary cases (section 8). Extending
+    that scale to the extrapulmonary row, whose share of entry is ``p_E``, gives it the width
+    ``w = p_E / (1 - p_E)`` (0.25 at ``p_E = 0.2``, the exchange of the earlier landscape, in which
+    extrapulmonary disease was the band y < 0.2 of the focus axis). ``p_E`` must lie in (0, 1).
+    """
+    return extrapulmonary_share / (1.0 - extrapulmonary_share)
 
 
 def consecutive(prop: Property) -> tuple[tuple[str, str], ...]:
@@ -169,13 +179,14 @@ def row_extent_drifts(focus: Property) -> dict[str, object]:
     return drifts
 
 
-def extrapulmonary_exchange_rates(n_pulmonary: int, focus_diffusion):
-    """Diffusion rates (per year) between the extrapulmonary row (width ``EXTRAPULMONARY_WIDTH``) and the
+def extrapulmonary_exchange_rates(n_pulmonary: int, focus_diffusion, extrapulmonary_share):
+    """Diffusion rates (per year) between the extrapulmonary row (width ``w``, from
+    ``extrapulmonary_width``) and the
     first pulmonary row (width ``1 / n_pulmonary``), centres ``(w + h) / 2`` apart: the flux
     ``D_y`` times the difference in density divided by that distance, so (out of the
     extrapulmonary row and into it)
     ``= (2 D_y / (w (w + h)), 2 D_y / (h (w + h)))``."""
-    w, h = EXTRAPULMONARY_WIDTH, 1.0 / n_pulmonary
+    w, h = extrapulmonary_width(extrapulmonary_share), 1.0 / n_pulmonary
     return 2.0 * focus_diffusion / (w * (w + h)), 2.0 * focus_diffusion / (h * (w + h))
 
 
@@ -258,7 +269,10 @@ def add_active_course(
     def healing_rate(v):
         return d_x * cols * bernoulli(v / d_x)
 
-    # JT(q): I'm not convinced this should be a conditional rather than a raise if cols or rows == 1
+    # A single column or a single pulmonary row is a valid landscape, not an error: one row is the
+    # single extent axis of docs/active-tb-landscape.md Sections 5.4 and 10.1 (tested at 1 x 48),
+    # and one column is where the healing rate equals the leftward rate (Section 5.2). There are
+    # then simply no moves along that axis.
     if cols > 1:
         for name, pairs, rate in (
             ("extent_right", consecutive(extent), right_rate),
@@ -275,8 +289,8 @@ def add_active_course(
                 )
             )
     if rows > 1:
-        # Scharfetter-Gummel on focus too, with focus drift v_y = c x constant down a column:
-        # down D_y m^2 B(-Pe_y), up D_y m^2 B(Pe_y), Pe_y = c x / (D_y m), in the form that is
+        # Scharfetter-Gummel on focus too, with focus drift v_y = v_F x constant down a column:
+        # down D_y m^2 B(-Pe_y), up D_y m^2 B(Pe_y), Pe_y = v_F x / (D_y m), in the form that is
         # finite at D_y = 0
         def by_column(which):
             """One Overwrite per extent column: the down (0) or up (1) focus rate."""
@@ -306,7 +320,7 @@ def add_active_course(
     if EXTRAPULMONARY_TRAIT in focus.traits:
         # Diffusion only between the extrapulmonary row and the first pulmonary row (no focus drift)
         from_extrapulmonary, to_extrapulmonary = extrapulmonary_exchange_rates(
-            rows, d_y
+            rows, d_y, Param(EXTRAPULMONARY_SHARE)
         )
         for name, pair, rate in (
             (
@@ -391,7 +405,6 @@ def infectiousness_pairs(focus: Property, extent: Property) -> list[tuple[Any, f
     ``Reduce`` terms on a 6 x 6 grid lower to about twice the operations).
     """
     y_centre, x_centre = focus_centres_with_extrapulmonary(focus), cell_centres(extent)
-    # JT(c): I have a slight preference for being slightly more declarative/clear in situations like this:
     focus_pairs = [(focus[f], y) for f, y in y_centre.items()]
     extent_pairs = [(extent[e], x) for e, x in x_centre.items()]
     return focus_pairs + extent_pairs
@@ -510,13 +523,16 @@ def point_start(
     return start
 
 
-# JT(q): Why are we not using this function in add_active_course itself?
 def grid(
     n_focus: int = 6, n_extent: int = 6, extrapulmonary: bool = True
 ) -> tuple[Property, Property]:
     """Focus rows by extent columns (1 = minimal): the extrapulmonary row (``EXTRAPULMONARY_TRAIT``, first,
     unless ``extrapulmonary`` is False) then ``n_focus`` pulmonary rows (1 = the C end to
-    ``n_focus`` = the O end)."""
+    ``n_focus`` = the O end).
+
+    The model builders call this, not ``add_active_course``: the same two Property objects must
+    stratify the model and define its flows, so they are made once by the caller (which also
+    chooses the grid size) and passed to both."""
     extrapul_row = [EXTRAPULMONARY_TRAIT] if extrapulmonary else []
     pul_rows = [str(i) for i in range(1, n_focus + 1)]
     extent_cols = [str(j) for j in range(1, n_extent + 1)]
