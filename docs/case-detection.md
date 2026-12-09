@@ -60,7 +60,7 @@ as a general simplifying assumption for the long term, for three reasons:
 - **Each factor has a clinical meaning.** $g_p$ is "how much disease there is to find" (symptoms,
   radiological visibility). $h_p$ is "how reachable the disease is by the test" (sputum yield,
   airway access). Most clinical knowledge about detection falls on one axis or the other.
-- **It matches infectiousness**, which is also a product, $\beta_0\,x\,y$ (landscape note,
+- **It matches infectiousness**, which is also a product, $\beta_\text{max}\,x\,y$ (landscape note,
   section 13).
 
 What it cannot express is an effect of focus that changes with extent (for example, CXR picking up

@@ -241,7 +241,7 @@ Method: `docs/cohort-stage.md`.
   | pull towards the airways | $c$, `airway_pull` | $v_F$ ($v_y = v_F x$) | `focus_drift` |
   | diffusions | $D_x$, $D_y$ | unchanged | unchanged |
   | extrapulmonary share of incidence | `extrapulmonary_share` | $s_E$ | unchanged |
-  | extrapulmonary row trait and width | `ep`, `EP_TRAIT`, `EP_WIDTH` | $w_E$ | `extrapulmonary`, `EXTRAPULMONARY_TRAIT`, `EXTRAPULMONARY_WIDTH` |
+  | extrapulmonary row trait and width | `ep`, `EP_TRAIT`, `EP_WIDTH` | $w_E$ | `extrapulmonary`, `EXTRAPULMONARY_TRAIT`, `extrapulmonary_width()` (from the share) |
   | "extrapulmonary" generally | extrapul, EP, ep | $E$ | `extrapulmonary` |
   | between-cohort means | $\mu_\text{high}$, `airway_drift_mean`; `parenchyma_drift_mean` | $\bar v_O$, $\bar v_C$ | `extent_drift_open_mean`, `extent_drift_closed_mean` |
   | between-cohort SDs | $\sigma_\text{high}$, `airway_drift_between_sd`; `parenchyma_drift_between_sd` | $\sigma_O$, $\sigma_C$ | `extent_drift_open_sd`, `extent_drift_closed_sd` |

@@ -16,7 +16,6 @@ from tb_acf import (
 )
 from tb_acf.active_course import (
     EXTRAPULMONARY_TRAIT,
-    EXTRAPULMONARY_WIDTH,
     EXTENT_DIFFUSION,
     EXTENT_DRIFT_OPEN,
     EXTENT_DRIFT_EXTRAPULMONARY,
@@ -25,6 +24,7 @@ from tb_acf.active_course import (
     FOCUS_DIFFUSION,
     FOCUS_DRIFT,
     extrapulmonary_exchange_rates,
+    extrapulmonary_width,
     steady_state_prevalence,
 )
 from tb_acf.active_course import grid as project_grid
@@ -111,7 +111,7 @@ def test_first_flow_values_are_hand_computed_rates():
     assert np.allclose(first("healing"), 0.05 * 4 * bern(v / 0.05))
     assert np.allclose(first("tb_death"), right)
     # Focus moves, also Scharfetter-Gummel: D_y m^2 = 0.027, focus drift c x at x = 1/8 ... 7/8,
-    # Pe_y = c x / (D_y m) with D_y m = 0.009
+    # Pe_y = v_F x / (D_y m) with D_y m = 0.009
     x = (np.arange(4) + 0.5) / 4
     down = 0.027 * bern(-0.3 * x / 0.009)
     up = 0.027 * bern(0.3 * x / 0.009)
@@ -271,10 +271,12 @@ def test_ep_row_edges_and_rates():
     assert any(f"focus={EXTRAPULMONARY_TRAIT}_" in a for a, _ in flow_edge_label_pairs(compiled, "healing"))
     assert any(f"focus={EXTRAPULMONARY_TRAIT}_" in a for a, _ in flow_edge_label_pairs(compiled, "tb_death"))
     # The exchange rates: diffusion across (w + h) / 2, converging as the pulmonary rows get finer
-    out, into = extrapulmonary_exchange_rates(4, 0.02)
-    w, h = EXTRAPULMONARY_WIDTH, 0.25
+    # The width follows from the share: 0.25 at a share of 0.2 (the earlier landscape's exchange)
+    assert extrapulmonary_width(0.2) == pytest.approx(0.25)
+    out, into = extrapulmonary_exchange_rates(4, 0.02, 0.2)
+    w, h = 0.25, 0.25
     assert out == pytest.approx(2 * 0.02 / (w * (w + h))) and into == pytest.approx(2 * 0.02 / (h * (w + h)))
-    assert extrapulmonary_exchange_rates(1000, 0.02)[0] == pytest.approx(2 * 0.02 / w**2, rel=5e-3)  # h / (w + h) off
+    assert extrapulmonary_exchange_rates(1000, 0.02, 0.2)[0] == pytest.approx(2 * 0.02 / w**2, rel=5e-3)  # h / (w + h) off
 
 
 def test_ep_first_step_flow_and_conservation():
@@ -287,7 +289,7 @@ def test_ep_first_step_flow_and_conservation():
     outputs["alive"] = Compartments().sum_by()
     outputs["dead"] = FlowMass("tb_death").sum_by() + FlowMass("death").sum_by()
     res = outputs.evaluate(compiled.run(EP_PARAMS, start, save=outputs.plan(), t0=0.0, t1=5.0, dt=0.01), EP_PARAMS)
-    rate = extrapulmonary_exchange_rates(4, EP_PARAMS[FOCUS_DIFFUSION])[0]
+    rate = extrapulmonary_exchange_rates(4, EP_PARAMS[FOCUS_DIFFUSION], EP_PARAMS[EXTRAPULMONARY_SHARE])[0]
     assert float(res["from_extrapulmonary"].values[0]) == pytest.approx(rate * 1.0, rel=1e-9)
     alive, dead_rate = np.asarray(res["alive"].values), np.asarray(res["dead"].values)
     # d(alive)/dt = -(deaths per year)
