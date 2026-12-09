@@ -10,10 +10,10 @@ effective than others, using one data-driven framework calibrated to several set
 ## Current focus
 
 - **Pause point.** The active-TB landscape (drift-diffusion, Scharfetter-Gummel rates) and
-  the two-stage calibration workflow (Stage 1 → multi-setting Stage 2, mode finding,
+  the two-stage calibration workflow (the cohort stage → multi-setting the simulation stage, mode finding,
   Laplace-started NUTS, dev/report configurations) are settled. See
   `docs/active-tb-landscape.md` and `docs/multisetting-demo.md`.
-- **Finishing Stage 1**, in this order:
+- **Finishing the cohort stage**, in this order:
   1. Review the algorithm as the one to run for this part of the project (C6;
      `docs/cohort-stage.md` is the method in one place). Done so far: beta-binomial likelihood,
      extrapulmonary disease as its own row (B5), threshold re-set on the pulmonary axis.
@@ -36,7 +36,7 @@ effective than others, using one data-driven framework calibrated to several set
   log-likelihoods (`tb_acf.sim_stage`, `docs/multisetting-demo.md`). Decided: `contact_rate`
   is setting-specific (independent log-Normal priors); `extent_drift_open` is
   setting-specific but hierarchical, drawn from the between-cohort distribution whose
-  hyperparameters come from Stage 1; the other landscape parameters are shared and
+  hyperparameters come from the cohort stage; the other landscape parameters are shared and
   fixed. Real settings replace the synthetic ones under E1–E2.
 - [ ] **A2. Age stratification.** Age bands with ageing flows, age-specific death rates and
   age-specific natural history (children vs adults: progression, infectiousness). Templates
@@ -119,8 +119,8 @@ Method: `docs/cohort-stage.md`.
   where they start (the closed focus band).
 - [x] **C3. Free the natural-history parameters.** All five landscape parameters are
   estimated (`extent_diffusion` with a lognormal prior, because the grid hides values below
-  about 0.01). Remaining: Stage 2 takes only `extent_drift_open`'s hyperparameters as
-  priors and fixes the rest at Stage 1 posterior means; it should take their joint posterior.
+  about 0.01). Remaining: the simulation stage takes only `extent_drift_open`'s hyperparameters as
+  priors and fixes the rest at cohort-stage posterior means; it should take their joint posterior.
 - [x] **C5. Cohort background mortality as in Ragonnet et al.** Done
   (`tb_acf.cohort_stage.background_mortality`, `docs/cohort-stage.md` section 7): each cohort's
   rate fixed at all-cause mortality (the centre of their prior: age- and sex-weighted England
@@ -142,12 +142,12 @@ Method: `docs/cohort-stage.md`.
   thesis, Utrecht (does follow-up start at admission or discharge?), and a conversation with
   Romain Ragonnet. Options then: start the positive/negative cohorts in the open band, drop all
   eight, or keep them with the caveat.
-- [ ] **C6. Review the Stage 1 algorithm** as final for this part of the project. Done: the
+- [ ] **C6. Review the cohort-stage algorithm** as final for this part of the project. Done: the
   likelihood is beta-binomial on the deaths between reports (as Ragonnet et al., with a shared
   overdispersion); `OPEN_FOCUS_MIN` re-set (0.7 on the pulmonary axis) to match the
   open share of the three studies; extrapulmonary disease is its own row (B5). Remaining: check
   the test fit, then the long run (F6). Still open (`docs/cohort-stage.md` section 11): correlated
-  drifts, grid resolution (Stage 2 should use Stage 1's grid for reported runs).
+  drifts, grid resolution (the simulation stage should use the cohort stage's grid for reported runs).
 - [x] **C4. Cohort starting state.** Cohorts start from steady-state prevalence of untreated
   TB restricted to a focus band (`occupancy_start`): open (smear-positive) at y >= 0.6,
   closed (smear-negative) at 0.2 <= y < 0.6, extrapulmonary below 0.2 dropped. Thresholds
@@ -174,9 +174,10 @@ Method: `docs/cohort-stage.md`.
   latent states; late route by breakdown (beta), not direct late progression; clearance from contained only. This
   is the structure already in the model:
   `docs/progression-from-infection-structure.md`.
-- [ ] **D2. Hierarchical fit.** Fit the latency parameters (containment, breakdown,
-  clearance, progression) with the same per-source likelihood and grid-integration approach
-  as C1, between-study heterogeneity included.
+- [ ] **D2. Progression stage.** Fit the progression parameters (sampled as $\pi$, $\kappa$, $h$,
+  $\omega$) to the contact cohorts through the cohort stage's landscape and detection specific to
+  contact cohorts, with one likelihood per source. Method and open decisions (detection, children
+  and the adult landscape, time from infection to time zero, age): `docs/progression-stage.md`.
 - [ ] **D3. Link to the population model** through the cohort-stage summary, as for
   `extent_drift_open` (`CohortStageSummary`).
 
@@ -196,13 +197,13 @@ Method: `docs/cohort-stage.md`.
   configurations, `--set KEY=VALUE` overrides and `--init` warm starts
   (`tools/run_sim_stage.py`; `docs/multisetting-demo.md` §6). `dev` (4 × 4 grid, stop at
   R-hat < 1.2 and ESS ≥ 40) runs the joint fit in about 3 minutes, `dev_age` in about 7.
-- [ ] **F2. Cache stage-1 posteriors.** The cohort fit is saved by
-  `tools/run_cohort_stage.py` and read by Stage 2. Remaining: detect when its inputs
+- [ ] **F2. Cache cohort-stage posteriors.** The cohort fit is saved by
+  `tools/run_cohort_stage.py` and read by the simulation stage. Remaining: detect when its inputs
   (data, model, grid) have changed and refit, rather than silently reusing a stale fit.
 - [x] **F3. Mass matrix and warm start for the joint fit.** Multi-start mode finding (Adam
   or damped Newton), Laplace metric at the mode as NUTS's starting mass matrix, chains
   started from the optimiser's end points.
-- [ ] **F6. Remote overnight runs.** Run long calibrations (first the Stage 1 fit, to R-hat
+- [ ] **F6. Remote overnight runs.** Run long calibrations (first the cohort-stage fit, to R-hat
   <= 1.01) on a remote machine overnight, using the chunked, resumable runner
   (`tools/run_cohort_stage.py --extend`), and bring the results back.
 - [ ] **F4. Report-quality runs**: R-hat ≤ 1.01, enough effective samples. The `report`
@@ -244,23 +245,28 @@ Method: `docs/cohort-stage.md`.
   | between-cohort means | $\mu_\text{high}$, `airway_drift_mean`; `parenchyma_drift_mean` | $\bar v_O$, $\bar v_C$ | `extent_drift_open_mean`, `extent_drift_closed_mean` |
   | between-cohort SDs | $\sigma_\text{high}$, `airway_drift_between_sd`; `parenchyma_drift_between_sd` | $\sigma_O$, $\sigma_C$ | `extent_drift_open_sd`, `extent_drift_closed_sd` |
   | each cohort's drifts (deterministic sites) | `airway_drift`, `parenchyma_drift` | $v_{O,i}$, $v_{C,i}$ | `extent_drift_open`, `extent_drift_closed` (one per cohort) |
-  | cohort effect | `cohort_z`; Stage 2 `airway_drift_z_<s>` | $z_i$ | `z`; `z_<s>` |
+  | cohort effect | `cohort_z`; the simulation stage `airway_drift_z_<s>` | $z_i$ | `z`; `z_<s>` |
   | overdispersion | `cohort_overdispersion` | $\rho$ | `overdispersion` |
-  | background mortality | $\mu_i$, `BACKGROUND`, `cohort_background_mortality_rate`, "non-TB mortality" | $\mu_i$ (free once means are $\bar v$) | `background_mortality_rate` (Stage 2's name) |
+  | background mortality | $\mu_i$, `BACKGROUND`, `cohort_background_mortality_rate`, "non-TB mortality" | $\mu_i$ (free once means are $\bar v$) | `background_mortality_rate` (the simulation stage's name) |
   | all-cause, population TB mortality | $\psi_i$, $\pi_i$; `all_cause`, `population_tb` | unchanged | `all_cause_mortality_rate`, `population_tb_mortality_rate` |
   | cohort types | smear-positive/negative, open/closed | O, C cohorts | data column `smear_status` stays (Ragonnet's label: positive = O, negative = C); `SMEAR_FOCUS_BANDS` keyed O/C |
   | threshold between them | `SMEAR_POSITIVE_FOCUS_MIN` | $y_O$ | `OPEN_FOCUS_MIN` |
-  | the stages | cohort stage / Stage 1, sim stage / Stage 2 | | "Stage 1" / "Stage 2" in prose; module names unchanged |
+  | the stages | cohort stage, progression stage, simulation stage (no stage numbers: the sequence may change) | | in prose; module names (`cohort_stage`, `sim_stage`) unchanged |
   | the landscape | landscape, active course | | "landscape" in prose; module name unchanged |
 
   Also rename `CohortStageSummary`'s fields to match (`airway_drift_mean_loc` -> `extent_drift_open_mean_loc`, ...),
   and the sim stage's sites (`extent_drift_airway_<s>` -> `extent_drift_open_<s>`).
 - [ ] **G4. Self-documenting report** (also: switch the documentation to this approach,
-  starting with Stage 1's `docs/cohort-stage.md`). Generate a PDF with Quarto, through the notebooks,
+  starting with the cohort stage's `docs/cohort-stage.md`). Generate a PDF with Quarto, through the notebooks,
   from the docstrings of the functions that make up the code, so the method document is
   the code's own documentation and cannot drift from it. Builds on the parameter registry
   (`parameters.py`) and the tier-1 docstrings. Follow the existing template (to be
   shared) rather than designing one.
+- [ ] **G6. Terminology: "latency" becomes "progression" (from infection)**, in code, docs,
+  notebooks and parameter descriptions, with the next round of code changes (the `latency`
+  branch's `latency_data.py`, `extract_latency_cohorts.py` and `07-LatencyCohorts.ipynb` included).
+  "Active" stays: it means macroscopic pathology. In papers, say "infection states" and "TB
+  disease", and avoid "latent TB infection" (`docs/progression-from-infection-structure.md`).
 
 ## H. Synthesis
 

@@ -1,7 +1,7 @@
 """The synthetic multi-setting demo: three made-up settings, A, B and C, with known truths.
 
 Settings' ``extent_drift_open`` values are draws from the between-cohort distribution that
-Stage 1 estimated (``extent_drift_open_mean``, ``extent_drift_open_sd``). Targets are:
+The cohort stage estimated (``extent_drift_open_mean``, ``extent_drift_open_sd``). Targets are:
 
 - ``prevalence_per_100k``: a prevalence survey;
 - ``tb_mortality_per_100k``: annual TB deaths per 100k (vital registration);
@@ -26,7 +26,7 @@ from tb_acf.sim_stage.settings import SettingDesign, TargetSpec, build_setting
 
 
 # extent_drift_open sits near the 15th, 50th and 85th percentiles of a new cohort under
-# Stage 1 (results/cohort_stage/nuts_200x200: about Normal(0.71, 0.20)), with the rest of
+# the cohort stage (results/cohort_stage/nuts_200x200: about Normal(0.71, 0.20)), with the rest of
 # the natural history fixed (tb_acf.parameters). Contact rates were solved for prevalence near 190
 # per 100k at the end of each window with the placeholder passive detection, giving (6 pulmonary
 # rows and the extrapulmonary row by 6 columns, per 100k): prevalence 195, 191 and 199 (every

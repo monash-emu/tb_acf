@@ -11,7 +11,7 @@ Progression from infection is fitted to **modern contact cohorts in which preven
 was not given or can be accounted for**: Trauer et al. (CHEST 2016) and Sloot et al. (AJRCCM
 2014) as the main sources, with Reichler et al. (JID 2018) as a supporting source (it is not
 disaggregated by age in the way the other two are). Historical cohorts are used only for the
-natural history of active disease (Stage 1, `docs/cohort-stage.md`), which cannot be observed
+natural history of active disease (the cohort stage, `docs/cohort-stage.md`), which cannot be observed
 today because it would mean withholding treatment.
 
 ## Why modern cohorts

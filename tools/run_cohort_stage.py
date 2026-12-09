@@ -1,4 +1,4 @@
-"""Run Stage 1 (the hierarchical cohort fit) and save the results.
+"""Run the cohort stage (the hierarchical cohort fit) and save the results.
 
     pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 --out results/cohort_stage/NAME
     pixi run python tools/run_cohort_stage.py --extend 200 --out results/cohort_stage/NAME   # 200 more draws

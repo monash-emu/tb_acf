@@ -63,15 +63,16 @@ def passive_detection_rate(start_year: float):
     return cosine_curve(Time(), [y - start_year for y in DETECTION_YEARS], values)
 
 
-def extent_detection_weights(extent: Property) -> dict[str, object]:
-    """g(x) = x^k averaged over each extent column (k = ``detect_extent_power``).
+def extent_detection_weights(extent: Property, power: str = "detect_extent_power") -> dict[str, object]:
+    """g(x) = x^k averaged over each extent column (k the parameter named ``power``, by default
+    ``detect_extent_power``; the progression stage's contact detection has its own).
 
     Column j covers [lo, hi] = [(j - 1)/n, j/n]; its average of x^k is
     n (hi^(k+1) - lo^(k+1)) / (k + 1) (docs/case-detection.md, section 8). The lo = 0 term of the
     first column is left out (it is zero), which keeps the gradient in k finite there.
     """
     n = len(extent.traits)
-    k1 = Param("detect_extent_power") + 1.0
+    k1 = Param(power) + 1.0
     weights = {}
     for j, e in enumerate(extent.traits):
         lo, hi = j / n, (j + 1) / n

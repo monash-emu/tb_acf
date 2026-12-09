@@ -1,4 +1,4 @@
-# Stage 1: method
+# Cohort stage: method
 
 How the natural history of untreated active TB is estimated from the historical cohorts. This is
 the method in one place. The code it describes is in `tb_acf.cohort_stage`; the landscape itself
@@ -210,25 +210,25 @@ fit's 4.2 hours). After adaptation a draw takes about 36 gradient steps.
 **Convergence targets** (AGENTS.md): R-hat below 1.05 (below 1.2 for quick development runs)
 while developing; at most 1.01, with enough effective samples, for reported results.
 
-## 10. What Stage 2 takes
+## 10. What the simulation stage takes
 
-For now, the posterior means of $v_C$, $D_x$, $D_y$ and $v_F$ are Stage 2's fixed
+For now, the posterior means of $v_C$, $D_x$, $D_y$ and $v_F$ are the simulation stage's fixed
 values (`tb_acf.parameters`), and the posterior of $\bar v_O$ and $\sigma_O$,
 summarised as Normal and log-Normal (`tb_acf.cohort_stage.summary.CohortStageSummary`), is the
-prior of Stage 2's hierarchical $v_O$ across settings. To come: the joint posterior
-of the shared natural history as Stage 2's prior.
+prior of the simulation stage's hierarchical $v_O$ across settings. To come: the joint posterior
+of the shared natural history as the simulation stage's prior.
 
 ## 11. Known limitations
 
 - **Focus threshold and O shares.** $y_O$ is fixed, and the three studies' O shares anchor the
   focus axis through it, although they describe diagnosed patients rather than true prevalence,
   and only three studies inform $\rho_S$.
-- **Extrapulmonary disease** is fixed in Stage 1, which has no extrapulmonary data: its
-  extent drift is set so that it is a plausible share of detections in Stage 2
+- **Extrapulmonary disease** is fixed in the cohort stage, which has no extrapulmonary data: its
+  extent drift is set so that it is a plausible share of detections in the simulation stage
   (`tb_acf.parameters`).
 - **Background mortality** is fixed and constant over follow-up (section 7), although each
   cohort ages and population TB mortality falls during it.
 - **Grid resolution.** $D_x$ is identified only together with the grid's numerical diffusion; the
-  Stage 2 must use the same grid for the estimates to carry over.
-- **Correlated drifts** are an assumption the data cannot test (section 5); it matters if Stage 2
+  The simulation stage must use the same grid for the estimates to carry over.
+- **Correlated drifts** are an assumption the data cannot test (section 5); it matters if the simulation stage
   lets $v_C$ vary between settings.

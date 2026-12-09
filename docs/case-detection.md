@@ -190,8 +190,8 @@ $$\frac{\lambda_\text{ACF}}{\lambda_\text{passive}} \propto x^{\,k_\text{ACF} - 
 
 ## 7. Identifiability and calibration
 
-- **Natural history comes from Stage 1**, which describes untreated disease, so
-  detection is added on top of it in Stage 2 without changing what the landscape
+- **Natural history comes from the cohort stage**, which describes untreated disease, so
+  detection is added on top of it in the simulation stage without changing what the landscape
   parameters mean.
 - **Passive detection**: notifications over time mainly identify $r_\text{passive}(t)$; prevalence
   surveys (the share of prevalent TB that is subclinical, or found by CXR but not by symptoms)

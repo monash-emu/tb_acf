@@ -31,7 +31,7 @@ SOLVER = dict(t0=0.0, dt=0.2)
 
 
 # Prior for each setting's contact rate: wide on the log scale, median 180, 95% about 55-590.
-# The demo settings' contact rates are 170-200 with the natural history from Stage 1
+# The demo settings' contact rates are 170-200 with the natural history from the cohort stage
 # (tb_acf.sim_stage.demo). (The median was 60 under the earlier placeholder natural history; an
 # earlier Uniform(5, 80) truncated the posterior when extent_drift_open is low.)
 CONTACT_PRIOR = dict(loc=float(np.log(180.0)), scale=0.6)

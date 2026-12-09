@@ -1,4 +1,4 @@
-"""The cohort model and the hierarchical cohort likelihood (Stage 1).
+"""The cohort model and the hierarchical cohort likelihood (the cohort stage).
 
 The cohort model is a fixed group of people with untreated active TB and no transmission:
 the active-TB landscape (``tb_acf.active_course``), healing to ``recovered``, TB death out of
@@ -39,7 +39,7 @@ OPEN_FOCUS_MIN = 0.7
 FOCUS_BANDS = {"O": (OPEN_FOCUS_MIN, 1.0), "C": (0.0, OPEN_FOCUS_MIN)}
 
 # Natural-history parameters of the cohort runs, fixed unless given (extent_drift_open is always
-# given); see tb_acf.parameters. The extrapulmonary row's parameters stay fixed in Stage 1.
+# given); see tb_acf.parameters. The extrapulmonary row's parameters stay fixed in the cohort stage.
 NATURAL_HISTORY_KEYS = ("extent_drift_closed", "extent_diffusion", "focus_diffusion", "focus_drift",
                         "extent_drift_extrapulmonary", "extrapulmonary_share")
 # Smallest and largest interval death probability allowed in the likelihood (keeps the beta-binomial finite)

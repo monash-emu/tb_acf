@@ -1,7 +1,7 @@
 # Multi-setting calibration demo
 
 A synthetic demonstration of calibrating several TB *settings* at once with summer4's
-calibration workflow, with the natural history shared through the Stage 1 cohort fit. It is
+calibration workflow, with the natural history shared through the cohort-stage fit. It is
 meant to run fairly quickly and show the pipeline and the multi-setting method. It is not
 meant to be publication ready. Every number here was measured on the Mac mini (4 chains,
 one CPU device each) and is written after the run that produced it.
@@ -33,7 +33,7 @@ period and targets.
 
 ## 2. The two stages
 
-- **Stage 1** fits all 60 Ragonnet untreated cohorts (41 O, 19 C; 314
+- **Cohort stage** fits all 60 Ragonnet untreated cohorts (41 O, 19 C; 314
   observations) with a hierarchical model in which each cohort has its own two extent drifts
   (`notebooks/03-CohortStage.ipynb`). The current fit (`results/cohort_stage/nuts_200x200`,
   written by `tools/run_cohort_stage.py`) has 200 warm-up and 200 draws × 4 chains. It took 3.8
@@ -41,9 +41,9 @@ period and targets.
   - `extent_drift_open_mean` 0.710 ± 0.092;
   - `extent_drift_open_sd` median 0.146 (log-scale SD 0.466);
   - the rest of the natural history (`extent_drift_extrapulmonary`, `extent_diffusion`, `focus_diffusion`,
-    `focus_drift`) is fixed in Stage 2 at its Stage 1 posterior means (`tb_acf.parameters`), until
-    Stage 2 takes the joint Stage 1 posterior as its prior.
-- **Stage 2** is the multi-setting model. `CohortStageSummary` summarises the two drift
+    `focus_drift`) is fixed in the simulation stage at its cohort-stage posterior means (`tb_acf.parameters`), until
+    The simulation stage takes the joint cohort-stage posterior as its prior.
+- **Simulation stage** is the multi-setting model. `CohortStageSummary` summarises the two drift
   hyperparameters as Normal and log-Normal, and they become the priors on the joint model's
   `extent_drift_open_mean` and `extent_drift_open_sd`. Each setting `s` has its own `contact_rate_s`
   (log-Normal, median 180, log-scale SD 0.6) and a non-centred offset `z_s ~ N(0, 1)`,
@@ -52,7 +52,7 @@ period and targets.
 For single-setting fits, `CohortStageSummary.new_setting_prior()` gives the prior of one new draw
 from the between-cohort distribution, about Normal(0.71, 0.20).
 
-> **Numbers below this point predate the Stage 1 refit** (they were measured under the earlier
+> **Numbers below this point predate the cohort-stage refit** (they were measured under the earlier
 > placeholder natural history and demo settings) and need re-measuring.
 
 ## 3. Synthetic settings and targets
@@ -71,7 +71,7 @@ likelihood (relative survey error). They are:
 | B | 40, 0.08 | 0–80 y | prevalence at 70 and 80; mortality 76–80 | 2 |
 | C | 38, 0.23 | 0–110 y | prevalence and far-advanced share at 110 | 3 |
 
-The drifts sit near the 15th, 50th and 85th percentiles of a new cohort under Stage 1. The
+The drifts sit near the 15th, 50th and 85th percentiles of a new cohort under the cohort stage. The
 contact rates give true prevalence of about 400 per 100k at the end of each window (391,
 421 and 435). Prevalence alone cannot separate transmission from natural history. The
 mortality-to-prevalence ratio and the far-advanced share depend almost only on the drift, so
@@ -92,7 +92,7 @@ to show what the posterior and the pooling do when one setting's data mislead.
   [`active-tb-landscape.md`](active-tb-landscape.md), sections 4, 5, 10 and 11. Healing
   is slower than under upwind, so prevalence is higher at the same parameters (the
   population parity value in `tests/test_population.py` moved from 257.87 to 439.63).
-- **Stage 1 re-fitted** under the new rates. `extent_drift_open_mean` moved from 0.0788 to 0.0743 and
+- **The cohort stage re-fitted** under the new rates. `extent_drift_open_mean` moved from 0.0788 to 0.0743 and
   the between-cohort SD from 0.144 to 0.139. Mean log-likelihood fell from 83.5 to 75.6.
 - **Designs re-tuned.** With the same contact rates the new model gave prevalence of
   700–1550 per 100k, so the true contact rates were lowered to 50, 40 and 38 (from 70, 45
@@ -221,7 +221,7 @@ diag+laplace, 4 chains, `warmup_until` from 200 to at most 800, then
 | C | 38, 0.23 | 49.6 (42.1–66.1) | −0.013 (−0.141–0.121) | no, neither |
 
 - **Hyperparameters:** `extent_drift_open_mean` median 0.068 (90% 0.034–0.107, SD 0.023), against the
-  Stage 1 prior 0.074 ± 0.023. `extent_drift_open_sd` median 0.135 (0.110–0.166), against
+  cohort-stage prior 0.074 ± 0.023. `extent_drift_open_sd` median 0.135 (0.110–0.166), against
   the prior median 0.138. Three settings add little to what 41 cohorts already say.
 - **Shrinkage:** C's drift median moved from −0.022 alone to −0.013 jointly, slightly towards
   the population mean. Two other settings say little about the between-setting spread, so
@@ -322,7 +322,7 @@ limited by stability. But the population outputs have not settled with the grid:
 A's true prevalence is 651, 487 and 391 per 100k on 4 × 4, 5 × 5 and 6 × 6. Each
 grid's synthetic data are simulated on that grid, so recovery stays self-consistent, which
 is why `dev` uses 4 × 4 (section 6.3) for pipeline, settings and structure work. Model changes should be checked on the grid
-you mean to use. The Stage 1 prior is unchanged by `grid`, so on 4 × 4 it comes from a
+you mean to use. The cohort-stage prior is unchanged by `grid`, so on 4 × 4 it comes from a
 cohort model of a different resolution.
 
 ### 6.3 Current dev timings, and the equilibrium start (removed)

@@ -1,4 +1,4 @@
-"""The historical cohorts of untreated TB (Ragonnet et al.), as Stage 1 uses them."""
+"""The historical cohorts of untreated TB (Ragonnet et al.), as the cohort stage uses them."""
 
 from __future__ import annotations
 

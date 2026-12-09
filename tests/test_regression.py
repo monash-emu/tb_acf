@@ -1,12 +1,12 @@
 """Regression tests: the code reproduces recorded reference values.
 
 ``tests/golden/reference_values.json`` was first written from commit bd2f213 (the last commit
-before the code was reorganised into Stage 1 and Stage 2), to show that the
+before the code was reorganised into the cohort stage and the simulation stage), to show that the
 restructure changed no results. It has since been re-recorded from the current code by
 ``tests/golden/make_reference_values.py`` after deliberate model changes: focus moves switched
-from upwind to Scharfetter-Gummel rates; and Stage 1 became a hierarchical model with
+from upwind to Scharfetter-Gummel rates; and the cohort stage became a hierarchical model with
 each cohort at its own two drifts, fitted to the O and C cohorts, whose
-posterior means are now the natural history's fixed values in Stage 2 (with new demo
+posterior means are now the natural history's fixed values in the simulation stage (with new demo
 settings to match); each cohort got its own background death rate, as Ragonnet et al. set it;
 extrapulmonary disease became its own focus row, outside a purely pulmonary focus axis; and the
 cohort likelihood became beta-binomial on the deaths between reports. Refactoring must leave the values unchanged. If a
@@ -73,7 +73,7 @@ def close(actual, expected, rtol=RTOL, atol=ATOL):
     np.testing.assert_allclose(np.asarray(actual, float), np.asarray(expected, float), rtol=rtol, atol=atol)
 
 
-# --- Stage 1 -------------------------------------------------------------------------
+# --- The cohort stage -------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def cohort():
@@ -110,7 +110,7 @@ def test_cohort_log_density_and_gradient(cohort):
             close(g[k], expected, rtol=1e-7, atol=1e-9)
 
 
-# --- Stage 2 ----------------------------------------------------------------------------
+# --- The simulation stage ----------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def population_model():

@@ -1,4 +1,4 @@
-"""What Stage 2 takes from a cohort-stage fit."""
+"""What the simulation stage takes from a cohort-stage fit."""
 
 from __future__ import annotations
 
@@ -17,10 +17,10 @@ COHORT_STAGE_COMMAND = ("pixi run python tools/run_cohort_stage.py --warmup 100 
 
 @dataclass(frozen=True)
 class CohortStageSummary:
-    """The cohort-stage posterior, summarised as Stage 2 uses it.
+    """The cohort-stage posterior, summarised as the simulation stage uses it.
 
     Only the two hyperparameters of the between-cohort distribution of ``extent_drift_open``
-    carry over for now (the other natural-history parameters are fixed in Stage 2 at their
+    carry over for now (the other natural-history parameters are fixed in the simulation stage at their
     cohort-stage posterior means, ``tb_acf.parameters``): ``extent_drift_open_mean`` as a Normal, ``extent_drift_open_sd`` as a log-Normal.
     The overdispersion of the cohorts' deaths (``overdispersion``) belongs to the cohort data
     and does not.
@@ -28,7 +28,7 @@ class CohortStageSummary:
     Attributes:
         extent_drift_open_mean_loc, extent_drift_open_mean_scale: mean and SD of ``extent_drift_open_mean``.
         log_extent_drift_open_sd_loc, log_extent_drift_open_sd_scale: mean and SD of ``log(extent_drift_open_sd)``.
-        correlation: their posterior correlation (recorded; Stage 2 treats them as
+        correlation: their posterior correlation (recorded; the simulation stage treats them as
             independent).
         source: the fit this was read from.
     """

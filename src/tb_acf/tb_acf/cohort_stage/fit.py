@@ -1,4 +1,4 @@
-"""Fitting Stage 1: priors, the hierarchical numpyro model, chunked NUTS, and summaries.
+"""Fitting the cohort stage: priors, the hierarchical numpyro model, chunked NUTS, and summaries.
 
 The model (``hierarchical_model``). Each cohort ``i`` has a standardised effect ``z_i ~ Normal(0, 1)``
 that moves both of its extent drifts, each with its own between-cohort SD:
@@ -45,7 +45,7 @@ from tb_acf.io import save_idata
 
 @dataclass(frozen=True)
 class Prior:
-    """One sampled site of the Stage 1 model: its prior, units and meaning."""
+    """One sampled site of the cohort stage model: its prior, units and meaning."""
 
     make: Callable[[], dist.Distribution]
     text: str
@@ -105,7 +105,7 @@ def prior_table() -> pd.DataFrame:
 
 
 def hierarchical_model(likelihood: CohortLikelihood):
-    """The Stage 1 numpyro model (module docstring), with the priors in ``PRIORS``."""
+    """The cohort stage numpyro model (module docstring), with the priors in ``PRIORS``."""
     n = likelihood.data.cohort_ids.size
 
     def model():

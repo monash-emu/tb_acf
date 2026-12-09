@@ -57,16 +57,17 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 | `  constants.py` | Structural choices defined once (for example `AGE_BREAKPOINTS`); notebooks and configs may override them locally. |
 | `  parameters.py` | Every parameter, defined once: meaning, units, fixed value or estimated, source. |
 | `  active_course.py` | The active-TB landscape (focus x extent grid), shared by both stages. |
-| `  latency_data.py` | The contact cohorts for estimating latency (Trauer 2016, Sloot 2014, Reichler 2018): sources, published totals, loaders. |
-| `  cohort_stage/` | Stage 1: the cohort data, cohort model, hierarchical likelihood, fit, and the summary passed to the sim stage. |
-| `  sim_stage/` | Stage 2: the population model, passive detection and treatment (`health_system.py`), demography (UN death rates), settings, the joint model, the demo settings, the end-to-end pipeline. |
+| `  latency_data.py` | The contact cohorts for the progression stage (Trauer 2016, Sloot 2014, Reichler 2018): sources, published totals, loaders. |
+| `  cohort_stage/` | Cohort stage: the cohort data, cohort model, hierarchical likelihood, fit, and the summary passed to the simulation stage. |
+| `  progression_stage/` | Progression stage: the progression cohort model (infection states, the landscape, detection in contact cohorts); likelihood and fit to come (`docs/progression-stage.md`). |
+| `  sim_stage/` | Simulation stage: the population model, passive detection and treatment (`health_system.py`), demography (UN death rates), settings, the joint model, the demo settings, the end-to-end pipeline. |
 | `  calibration/` | The calibration algorithm: configs, mode and Laplace metric, NUTS. |
 | `  _jax_helpers.py`, `io.py`, `inspect.py`, `plotting.py` | Numerical plumbing and utilities (lighter documentation). |
 | `tests/` | pytest tests, run by `pixi run check`. `test_regression.py` checks the code against reference values recorded before the restructure (`tests/golden/`); `test_summer4_guide.py` keeps the guide honest. |
-| `docs/` | `summer4-guide.md` (the summer4 reference for the pinned version), `active-tb-landscape.md` (the landscape's design), `case-detection.md` (passive detection and ACF on the landscape), `progression-from-infection-data.md` (which cohorts inform progression from infection, and why), `progression-from-infection-structure.md` (the structure of progression from infection), `multisetting-demo.md` (the sim-stage demo and its timings). |
+| `docs/` | `summer4-guide.md` (the summer4 reference for the pinned version), `active-tb-landscape.md` (the landscape's design), `case-detection.md` (passive detection and ACF on the landscape), `progression-from-infection-data.md` (which cohorts inform progression from infection, and why), `progression-from-infection-structure.md` (the structure of progression from infection), `progression-stage.md` (the progression stage's method, draft), `multisetting-demo.md` (the sim-stage demo and its timings). |
 | `tools/` | `run_cohort_stage.py` and `run_sim_stage.py` (the two stages from the command line), `download_un_demography.py` (`pixi run download-demography`), `extract_latency_cohorts.py` (`pixi run extract-latency`), `summer4_api.py` (`pixi run api`), `check.py`, `clear_notebooks.py`. |
 | `data/` | Input data, each file stamped with the UTC time it was fetched; code reads the newest. Ragonnet cohorts (`pixi run extract-cohorts`), the life tables and TB mortality Ragonnet et al. used for the cohorts' background mortality (`pixi run download-mortality`), UN demography (`pixi run download-demography`) and the latency cohorts (`pixi run extract-latency`, from the papers' PDFs in `data/sources/`, which is gitignored: the PDFs are copyrighted, and each is pinned by a fingerprint of the page read, in `latency_data.SOURCES`). |
-| `results/` | Fit outputs (not committed). Stage 2 and notebook 03 read Stage 1's from `results/cohort_stage/nuts_200x200` (about 4 hours to make; see `tools/run_cohort_stage.py`). |
+| `results/` | Fit outputs (not committed). The simulation stage and notebook 03 read the cohort stage's from `results/cohort_stage/nuts_200x200` (about 4 hours to make; see `tools/run_cohort_stage.py`). |
 
 **Documentation tiers.** Anything epidemiological or algorithmic (model structure, parameters,
 priors, likelihoods, hierarchical links, the calibration steps) gets a docstring that says what it

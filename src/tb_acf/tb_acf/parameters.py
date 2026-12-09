@@ -11,7 +11,7 @@ Model time is in years, so every rate is per year. Each entry of ``PARAMETERS`` 
 ``FIXED_PARAMS`` (name -> value of every fixed parameter) is what the models are run with;
 estimated parameters are added to it per draw.
 
-Stage 1's hyperparameters and Stage 2's per-setting sites are described where
+The cohort stage's hyperparameters and the simulation stage's per-setting sites are described where
 their priors are defined (``tb_acf.cohort_stage.fit`` and ``tb_acf.sim_stage.joint``).
 The historical cohorts' background death rates are fixed per cohort, from data
 (``tb_acf.cohort_stage.background_mortality``).
@@ -34,13 +34,13 @@ class ParameterInfo:
 NOT_YET_DOCUMENTED = "placeholder value; source not yet documented"
 
 PARAMETERS: dict[str, ParameterInfo] = {
-    # --- Transmission (Stage 2) -------------------------------------------------------------
+    # --- Transmission (the simulation stage) -------------------------------------------------------------
     "contact_rate": ParameterInfo(
         r"$\beta$",
         "effective contacts per year made by one person with maximal infectiousness (an active-TB "
         "cell's infectiousness is x * y, its extent times its focus coordinate, so at most about 1); "
         "frequency-dependent, homogeneous mixing",
-        "per year", None, "estimated in Stage 2, one value per setting",
+        "per year", None, "estimated in the simulation stage, one value per setting",
     ),
     "within_age_mixing": ParameterInfo(
         r"$d$", "per-pair contact rate between two people in the same age group, relative to two people "
@@ -62,7 +62,7 @@ PARAMETERS: dict[str, ParameterInfo] = {
         "Mtb-naive people (until the restructure this reused rel_susceptibility_cleared; same value)",
         "ratio", 0.8, NOT_YET_DOCUMENTED,
     ),
-    # --- Infection and latency (Stage 2) ----------------------------------------------------
+    # --- Infection and latency (the simulation stage) ----------------------------------------------------
     "containment_rate": ParameterInfo(
         "", "rate at which incipient (recent) infection becomes contained", "per year", 2.0, NOT_YET_DOCUMENTED,
     ),
@@ -83,42 +83,42 @@ PARAMETERS: dict[str, ParameterInfo] = {
         "furthest from the airways; drift in a pulmonary row interpolates linearly between this and "
         "extent_drift_open",
         "per year", -1.30,
-        "estimated in Stage 1, where it varies between cohorts (mean extent_drift_closed_mean, SD "
+        "estimated in the cohort stage, where it varies between cohorts (mean extent_drift_closed_mean, SD "
         "extent_drift_closed_sd, moved by the same cohort effect as extent_drift_open); it sets how much more "
-        "slowly C cohorts die than O ones. Fixed in Stage 2; value: placeholder until Stage 1 is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) "
+        "slowly C cohorts die than O ones. Fixed in the simulation stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) "
         "(the earlier drift at y = 0.2, -1.8 * 0.8 + 0.71 * 0.2)",
     ),
     "extent_drift_open": ParameterInfo(
         r"$v_O$", "drift towards greater extent at the O end of the pulmonary focus axis (y = 1)",
         "per year", None,
-        "estimated: in Stage 1 it varies between cohorts (mean extent_drift_open_mean, SD "
-        "extent_drift_open_sd); in Stage 2 each setting has its own value",
+        "estimated: in the cohort stage it varies between cohorts (mean extent_drift_open_mean, SD "
+        "extent_drift_open_sd); in the simulation stage each setting has its own value",
     ),
     "extent_diffusion": ParameterInfo(
         r"$D_x$", "waxing and waning of extent (diffusion along the extent axis, which has length 1)",
         "per year", 0.038,
-        "estimated in Stage 1 (lognormal prior, median 0.05: below about 0.01 the 6 x 6 grid's numerical "
-        f"diffusion swamps it). Fixed in Stage 2; value: placeholder until Stage 1 is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (unchanged, extent is not rescaled)",
+        "estimated in the cohort stage (lognormal prior, median 0.05: below about 0.01 the 6 x 6 grid's numerical "
+        f"diffusion swamps it). Fixed in the simulation stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (unchanged, extent is not rescaled)",
     ),
     "focus_diffusion": ParameterInfo(
         r"$D_y$", "leakage between focus rows (diffusion along the pulmonary focus axis, which has length 1, and "
         "between the extrapulmonary row and the first pulmonary row)",
         "per year", 0.016,
-        f"estimated in Stage 1. Fixed in Stage 2; value: placeholder until Stage 1 is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (0.010 / 0.8^2)",
+        f"estimated in the cohort stage. Fixed in the simulation stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (0.010 / 0.8^2)",
     ),
     "focus_drift": ParameterInfo(
         r"$v_F$", "drift towards the airways at maximal extent between pulmonary rows (focus drift in a column is v_F * x)",
         "per year", 0.038,
-        "estimated in Stage 1, which bounds it only from above. Fixed in Stage 2; value: "
-        f"placeholder until Stage 1 is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (0.03 / 0.8)",
+        "estimated in the cohort stage, which bounds it only from above. Fixed in the simulation stage; value: "
+        f"placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (0.03 / 0.8)",
     ),
     "extent_drift_extrapulmonary": ParameterInfo(
         r"$v_E$", "drift towards greater extent (severity) in the extrapulmonary row",
         "per year", -0.12,
         "chosen so that extrapulmonary disease is about 17% of passive detections in demo setting B (6 x 6 grid, "
         "with the placeholder detection parameters; 12% at -0.2, 19% at -0.1), as in most settings' notifications. "
-        "No cohort is extrapulmonary, so Stage 1 cannot estimate it; to be refined with programme data "
-        "in Stage 2",
+        "No cohort is extrapulmonary, so the cohort stage cannot estimate it; to be refined with programme data "
+        "in the simulation stage",
     ),
     "extrapulmonary_share": ParameterInfo(
         "", "share of new active TB that starts extrapulmonary (the rest is spread evenly over the pulmonary rows)",
@@ -126,7 +126,7 @@ PARAMETERS: dict[str, ParameterInfo] = {
         "the share in the earlier landscape (extrapulmonary disease was the band y < 0.2, with even entry over "
         "focus); extrapulmonary TB is about 15-20% of notified TB in most settings",
     ),
-    # --- Passive case detection and treatment (Stage 2; docs/case-detection.md) -----------
+    # --- Passive case detection and treatment (the simulation stage; docs/case-detection.md) -----------
     "detect_rate_current": ParameterInfo(
         r"$r$", "effective passive detection rate of the most severe disease (far-advanced, and at the "
         "O end once detect_focus_floor < 1) from 2014: presentation and diagnosis together. Earlier "
@@ -170,7 +170,7 @@ PARAMETERS: dict[str, ParameterInfo] = {
     ),
     # --- Demography (both stages) -------------------------------------------------------------
     "background_mortality_rate": ParameterInfo(
-        "", "death rate from causes other than TB (1 / life expectancy of 70 years); in Stage 2 "
+        "", "death rate from causes other than TB (1 / life expectancy of 70 years); in the simulation stage "
         "births replace all deaths. With age groups it is the same in every band", "per year", 1.0 / 70.0, NOT_YET_DOCUMENTED,
     ),
 }

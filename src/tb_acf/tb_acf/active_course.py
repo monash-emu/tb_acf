@@ -179,7 +179,9 @@ def row_extent_drifts(focus: Property) -> dict[str, object]:
     return drifts
 
 
-def extrapulmonary_exchange_rates(n_pulmonary: int, focus_diffusion, extrapulmonary_share):
+def extrapulmonary_exchange_rates(
+    n_pulmonary: int, focus_diffusion, extrapulmonary_share
+):
     """Diffusion rates (per year) between the extrapulmonary row (width ``w``, from
     ``extrapulmonary_width``) and the
     first pulmonary row (width ``1 / n_pulmonary``), centres ``(w + h) / 2`` apart: the flux
@@ -269,10 +271,7 @@ def add_active_course(
     def healing_rate(v):
         return d_x * cols * bernoulli(v / d_x)
 
-    # A single column or a single pulmonary row is a valid landscape, not an error: one row is the
-    # single extent axis of docs/active-tb-landscape.md Sections 5.4 and 10.1 (tested at 1 x 48),
-    # and one column is where the healing rate equals the leftward rate (Section 5.2). There are
-    # then simply no moves along that axis.
+    # A single column or a single pulmonary row is a valid landscape
     if cols > 1:
         for name, pairs, rate in (
             ("extent_right", consecutive(extent), right_rate),

@@ -137,8 +137,8 @@ and extrapulmonary disease is the first row (trait `extrapulmonary`) with:
   to the C end of the focus spectrum,
   although this is not explicitly represented.
 
-No cohort was extrapulmonary, so Stage 1 cannot estimate $v_E$: it is fixed so that
-extrapulmonary disease is a plausible share of passive detections in Stage 2, and can be
+No cohort was extrapulmonary, so the cohort stage cannot estimate $v_E$: it is fixed so that
+extrapulmonary disease is a plausible share of passive detections in the simulation stage, and can be
 refined there with programme data (notifications by site). Its infectiousness is zero, and passive
 detection treats it as $y = 0$.
 
@@ -801,8 +801,8 @@ Helpers:
 - $D_x$ has a lognormal prior (median 0.05 per year): on a 6 x 6 grid, values below about 0.01
   barely change the curves, because the grid's own numerical diffusion swamps them (Section 7).
 - The cohorts bound $v_F$ only from above; it stays in the model because it shapes diagonal
-  prevalence in Stage 2.
-- The posterior means are Stage 2's fixed values for now (`tb_acf.parameters`).
+  prevalence in the simulation stage.
+- The posterior means are the simulation stage's fixed values for now (`tb_acf.parameters`).
 
 ## 14. Decisions at a glance
 

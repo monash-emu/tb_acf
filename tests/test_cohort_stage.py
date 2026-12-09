@@ -1,4 +1,4 @@
-"""Stage 1: where cohorts start, the per-cohort likelihood, the hierarchical model and the chunked run."""
+"""Cohort stage: where cohorts start, the per-cohort likelihood, the hierarchical model and the chunked run."""
 
 import jax
 import jax.numpy as jnp

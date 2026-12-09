@@ -1,8 +1,8 @@
-"""The joint model across settings, with natural history shared through Stage 1.
+"""The joint model across settings, with natural history shared through the cohort stage.
 
 The hierarchical link: each setting s has its own drift towards far-advanced disease at the
 O end, ``extent_drift_open_s``, drawn from the same between-cohort distribution the
-Stage 1 estimated, Normal(extent_drift_open_mean, extent_drift_open_sd). Stage 1's
+The cohort stage estimated, Normal(extent_drift_open_mean, extent_drift_open_sd). The cohort stage's
 posterior for those two hyperparameters (``CohortStageSummary``) is their prior here, and the
 settings' data can update them. Each setting also has its own ``contact_rate_s``.
 
