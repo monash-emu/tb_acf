@@ -170,6 +170,10 @@ Method: `docs/cohort-stage.md`.
 - [ ] **D1. Data.** Collect cohort data on progression after infection: modern contact cohorts
   (Trauer et al., Sloot et al.; Reichler et al. supporting), not historical converter cohorts.
   Reasons: `docs/progression-from-infection-data.md`.
+- [ ] **D1b. Structure.** General latent structure; everyone enters the highest-risk state; two
+  latent states; late route by breakdown (beta), not direct late progression; clearance from contained only. This
+  is the structure already in the model:
+  `docs/progression-from-infection-structure.md`.
 - [ ] **D2. Hierarchical fit.** Fit the latency parameters (containment, breakdown,
   clearance, progression) with the same per-source likelihood and grid-integration approach
   as C1, between-study heterogeneity included.
