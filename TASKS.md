@@ -167,8 +167,9 @@ Method: `docs/cohort-stage.md`.
 
 ## D. Progression from infection to active TB
 
-- [ ] **D1. Data.** Collect cohort data on progression after infection (such as studies of
-  household contacts).
+- [ ] **D1. Data.** Collect cohort data on progression after infection: modern contact cohorts
+  (Trauer et al., Sloot et al.; Reichler et al. supporting), not historical converter cohorts.
+  Reasons: `docs/progression-from-infection-data.md`.
 - [ ] **D2. Hierarchical fit.** Fit the latency parameters (containment, breakdown,
   clearance, progression) with the same per-source likelihood and grid-integration approach
   as C1, between-study heterogeneity included.
