@@ -29,15 +29,18 @@ choice, and the share of infections that "self-clear" follows from it.
 ## 2. The general structure
 
 Any number $n$ of latent states $S_1, \dots, S_n$, ordered so that $S_1$ has the highest
-progression rate. Each state $k$ can:
+progression rate: steps along one scale of containment. Each state $k$ can:
 
 - progress to active TB at rate $\pi_k$;
 - clear at rate $\gamma_k$;
-- move to any other latent state.
+- move to an adjacent latent state, $S_{k-1}$ or $S_{k+1}$.
 
 On infection, a share $\theta_k$ of people enters state $k$ (the shares sum to 1). Erlang-style
-chains, early/late serial structures, fast/slow splits at infection and loops are all special
-cases.
+chains, early/late serial structures, fast/slow splits at infection (through the entry shares)
+and loops are all special cases. Restricting moves to adjacent states excludes only jumps that
+skip states, which none of these needs; with two states, as decided below, it restricts nothing.
+It is also what a containment axis discretised into cells would allow (the deferred
+drift-diffusion option, section 11).
 
 Reinfection (of latent, cleared and recovered people) is a separate group of flows. It matters in
 the population model, but barely in cohorts from low-incidence settings, so it is decided
@@ -169,7 +172,7 @@ migrants, or reactivation under immunosuppression) or varied across scenarios (p
 ## 7. Decision 4: clearance is from contained infection ($\gamma_I = 0$)
 
 Clearance happens only from C. The structure is then $\pi_I, \kappa, \beta, \gamma_C$, which is the
-one in `tb_acf.sim_stage.model` (`progression_rate`, `containment_rate`,
+one in `tb_acf.parameters` (`progression_rate`, `containment_rate`,
 `containment_breakdown_rate`, `clearance_rate`).
 
 Clearance only from I is not absurd in itself. It is the "early clearance" view, and Horton et

@@ -37,7 +37,7 @@ stage (`cohort_stage.model.linear_generator`).
 
 ## 3. Detection in contact cohorts
 
-The simulation stage's detection (`sim_stage.health_system`, `docs/case-detection.md`) is
+The simulation stage's detection (on `main`, for paper 2; `docs/case-detection.md`) is
 passive detection in a high-burden setting, scaled up over calendar time. It does not apply here:
 contacts in low-burden settings are screened at baseline and followed up, and are found far
 faster. So the progression stage has its own detection, with its own parameters:

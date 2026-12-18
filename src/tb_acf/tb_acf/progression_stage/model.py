@@ -18,13 +18,13 @@ $$\\beta = h\\,(\\pi+\\kappa)/\\pi, \\qquad \\gamma = h\\,(1-\\omega)/\\omega,$$
 so $\\omega$ must be above 0 here; $\\omega = 0$ (no late reactivation) is the limit $h = 0$.
 
 Active disease follows the cohort stage's landscape (``tb_acf.active_course``), entered at
-minimal extent as in the simulation stage. People with active TB are diagnosed at
-$r_c\,g(x)$ into ``diagnosed``, the observed event: $r_c$ (``contact_detection_rate``, per year)
+minimal extent. People with active TB are diagnosed at
+$r_c\\,g(x)$ into ``diagnosed``, the observed event: $r_c$ (``contact_detection_rate``, per year)
 is the rate for the most extensive disease, and $g(x) = x^{k_c}$
-(``tb_acf.sim_stage.health_system.extent_detection_weights``) has its own power $k_c$
-(``contact_detect_extent_power``). This is the simulation stage's form of detection, but contact
-screening (chest X-ray, sputum) finds minimal disease, so $k_c$ is set to 0 for now: with the
-simulation stage's power of 1, detection would wait for extent to grow and nearly half of disease
+(``tb_acf.detection.extent_detection_weights``) has its own power $k_c$
+(``contact_detect_extent_power``). This is the form passive detection takes in a population
+(``docs/case-detection.md``), but contact screening (chest X-ray, sputum) finds minimal disease, so
+$k_c$ is set to 0 for now: with a power of 1, detection would wait for extent to grow and nearly half of disease
 would heal first. Active TB also heals (to ``recovered``) or kills (``tb_death``). There is no
 background mortality or censoring yet (``docs/progression-stage.md``, section 4).
 
@@ -45,7 +45,7 @@ from summer4 import FlowModel, Param, Property, TransitionFlow, Multiply
 from tb_acf.active_course import add_active_course, entry_focus_split, stratify_active
 from tb_acf.cohort_stage.model import NATURAL_HISTORY_KEYS, linear_generator
 from tb_acf.parameters import FIXED_PARAMS
-from tb_acf.sim_stage.health_system import extent_detection_weights
+from tb_acf.detection import extent_detection_weights
 
 STATES = ["incipient", "contained", "cleared", "active", "recovered", "diagnosed"]
 
@@ -61,7 +61,7 @@ PROGRESSION_STAGE_DEFAULTS = {
     "contact_detection_rate": 12.0,
     # k_c: power of extent in contact detection; 0 = independent of extent (screening finds minimal disease)
     "contact_detect_extent_power": 0.0,
-    # The cohort stage's extent drift at the O end: its posterior mean, as the simulation stage's demo uses it
+    # The cohort stage's extent drift at the O end: its posterior mean
     "extent_drift_open": 0.71,
 }
 

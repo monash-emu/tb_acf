@@ -7,12 +7,15 @@ depends on. Mark tasks done (`[x]`) when they are finished and checked (see AGEN
 **Project aim:** explain why some TB interventions (especially case-finding) look much more
 effective than others, using one data-driven framework calibrated to several settings at once.
 
+**This branch is paper 1**, natural history from infection to outcome (`docs/paper-plan.md`).
+Tasks for the population model, settings and case-finding (sections A, E and H, D3, and parts of B
+and F) are for paper 2 and are kept here for reference; their code is on `main`.
+
 ## Current focus
 
 - **Pause point.** The active-TB landscape (drift-diffusion, Scharfetter-Gummel rates) and
-  the two-stage calibration workflow (the cohort stage → multi-setting the simulation stage, mode finding,
-  Laplace-started NUTS, dev/report configurations) are settled. See
-  `docs/active-tb-landscape.md` and `docs/multisetting-demo.md`.
+  the cohort stage's calibration are settled. See `docs/active-tb-landscape.md` and
+  `docs/cohort-stage.md`. The plan for the papers is `docs/paper-plan.md`.
 - **Finishing the cohort stage**, in this order:
   1. Review the algorithm as the one to run for this part of the project (C6;
      `docs/cohort-stage.md` is the method in one place). Done so far: beta-binomial likelihood,
@@ -23,13 +26,15 @@ effective than others, using one data-driven framework calibrated to several set
   5. Terminology: symbols and names reconciled (G5): done.
   6. Anchor the focus axis: the three studies' O shares in the likelihood (C8), then a test fit,
      checking the O cohorts' early deaths, before the long run (3).
-- Then: age stratification (A2), so the population models show where the project is
-  heading.
+- Then: the progression stage's fit (D2), natural history from infection to outcome under each
+  position on progression (D4), and the Horton et al. sources (D5).
 - Self-documenting report (G4): template to come.
 
 ---
 
 ## A. Population model structure
+
+*Paper 2: the simulation stage is on `main`, not on this branch.*
 
 - [x] **A1. Multiple settings.** Three synthetic settings (A, B, C), each with its own
   model build, time window, targets and `BayesianModel`; the joint model sums their
@@ -178,10 +183,20 @@ Method: `docs/cohort-stage.md`.
   $\omega$) to the contact cohorts through the cohort stage's landscape and detection specific to
   contact cohorts, with one likelihood per source. Method and open decisions (detection, children
   and the adult landscape, time from infection to time zero, age): `docs/progression-stage.md`.
-- [ ] **D3. Link to the population model** through the cohort-stage summary, as for
-  `extent_drift_open` (`CohortStageSummary`).
+- [ ] **D3. Link to the population model** (paper 2, on `main`) through the cohort-stage
+  summary, as for `extent_drift_open` (`CohortStageSummary`, removed on this branch).
+- [ ] **D4. Natural history from infection to outcome.** Run the two stages together on a
+  cohort of newly infected people: trajectories through every infection state and the
+  landscape, under each position on progression that fits the contact cohorts
+  (`docs/paper-plan.md`, sections 3 and 4).
+- [ ] **D5. Horton et al.'s sources on early disease** (Daniels, Madsen, National Tuberculosis
+  Institute): read and record them, then check the fitted natural history against them;
+  calibrate to them only if that check fails (`docs/paper-plan.md`, section 5).
 
 ## E. Settings and data
+
+*Paper 2. Decided: one setting, Ca Mau (the ACT3 trial site), with Vietnam's national
+calibration targets (`docs/paper-plan.md`).*
 
 - [ ] **E1. Choose the 2–3 settings.** Places where case-finding was done and has good data.
 - [ ] **E2. Collect targets for each setting**: prevalence surveys (by age and by
@@ -193,14 +208,14 @@ Method: `docs/cohort-stage.md`.
 
 ## F. Calibration workflow and runtime
 
-- [x] **F1. Development vs report settings.** `Config` with `dev`, `dev_age` and `report`
+- [x] **F1. Development vs report settings** (simulation stage, on `main`). `Config` with `dev`, `dev_age` and `report`
   configurations, `--set KEY=VALUE` overrides and `--init` warm starts
   (`tools/run_sim_stage.py`; `docs/multisetting-demo.md` §6). `dev` (4 × 4 grid, stop at
   R-hat < 1.2 and ESS ≥ 40) runs the joint fit in about 3 minutes, `dev_age` in about 7.
 - [ ] **F2. Cache cohort-stage posteriors.** The cohort fit is saved by
-  `tools/run_cohort_stage.py` and read by the simulation stage. Remaining: detect when its inputs
+  `tools/run_cohort_stage.py` and read by notebook 03 and the progression stage. Remaining: detect when its inputs
   (data, model, grid) have changed and refit, rather than silently reusing a stale fit.
-- [x] **F3. Mass matrix and warm start for the joint fit.** Multi-start mode finding (Adam
+- [x] **F3. Mass matrix and warm start for the joint fit** (simulation stage, on `main`). Multi-start mode finding (Adam
   or damped Newton), Laplace metric at the mode as NUTS's starting mass matrix, chains
   started from the optimiser's end points.
 - [ ] **F6. Remote overnight runs.** Run long calibrations (first the cohort-stage fit, to R-hat
@@ -264,11 +279,13 @@ Method: `docs/cohort-stage.md`.
   shared) rather than designing one.
 - [ ] **G6. Terminology: "latency" becomes "progression" (from infection)**, in code, docs,
   notebooks and parameter descriptions, with the next round of code changes (the `latency`
-  branch's `latency_data.py`, `extract_latency_cohorts.py` and `07-LatencyCohorts.ipynb` included).
+  branch's `latency_data.py`, `extract_latency_cohorts.py` and `04-LatencyCohorts.ipynb` included).
   "Active" stays: it means macroscopic pathology. In papers, say "infection states" and "TB
   disease", and avoid "latent TB infection" (`docs/progression-from-infection-structure.md`).
 
 ## H. Synthesis
+
+*Paper 2 and beyond.*
 
 - [ ] **H1. Counterfactual comparisons.** With all settings calibrated, swap case-finding
   strategies, setting features and natural history between settings, to find what

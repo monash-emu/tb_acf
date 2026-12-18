@@ -1,7 +1,10 @@
 # tb_acf
 
-Natural history and active case finding for tuberculosis, with
+Natural history of tuberculosis from infection to outcome, with
 [summer4](https://github.com/monash-emu/summer4) compartmental models calibrated in two stages.
+
+This branch is paper 1 (natural history); the simulation stage and active case-finding are on
+`main`, for paper 2. See [`docs/paper-plan.md`](docs/paper-plan.md).
 
 ## The method, and where it lives
 
@@ -14,19 +17,16 @@ airway) by extent of pathology (minimal to far advanced); see
 | Landscape | The active-TB grid and its movements, healing and death | `tb_acf.active_course` | [`01-ActiveLandscape`](notebooks/01-ActiveLandscape.ipynb) |
 | Cohort data | The historical cohorts of untreated TB (Ragonnet et al.) | `tb_acf.cohort_stage.data` | [`02-HistoricalCohorts`](notebooks/02-HistoricalCohorts.ipynb) |
 | **Cohort stage** | Fits the landscape to the cohorts' cumulative deaths; each cohort's drift towards far-advanced disease is drawn from a between-cohort distribution | `tb_acf.cohort_stage` | [`03-CohortStage`](notebooks/03-CohortStage.ipynb) |
-| **Simulation stage** | Fits the population model (transmission, latency, the landscape) to each setting's data, with natural history linked to the cohort stage | `tb_acf.sim_stage` | [`04-SimStage`](notebooks/04-SimStage.ipynb) |
-| Calibration | Mode (Latin hypercube, Newton), Laplace metric, NUTS | `tb_acf.calibration` | [`04-SimStage`](notebooks/04-SimStage.ipynb) |
-| Age structure | Age groups 0–4, 5–14, 15+ in the population model, with ageing and births; checked against the model without age | `tb_acf.sim_stage.model` | [`05-AgeStructure`](notebooks/05-AgeStructure.ipynb) |
+| Contact cohorts | Progression after infection in contacts (Trauer 2016, Sloot 2014, Reichler 2018) | `tb_acf.latency_data` | [`04-LatencyCohorts`](notebooks/04-LatencyCohorts.ipynb) |
+| **Progression stage** | Fits progression from infection to the contact cohorts' diagnoses, through the landscape and detection in contacts (likelihood written; fit to come) | `tb_acf.progression_stage` | |
 
-Every parameter (meaning, units, value, source) is defined once in `tb_acf.parameters`. The simulation stage
-currently runs on three synthetic settings (`tb_acf.sim_stage.demo`); real settings come next.
+Every parameter (meaning, units, value, source) is defined once in `tb_acf.parameters`.
 
 ## Running
 
 ```bash
 pixi install
 pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 --out results/cohort_stage/nuts_200x200   # about 4 hours
-pixi run python tools/run_sim_stage.py all --config dev
 pixi run check            # tests, then every notebook headless
 ```
 

@@ -747,8 +747,9 @@ scheme), roughly halving with each doubling. Two consequences:
 The design is implemented in `src/tb_acf/tb_acf/active_course.py` and tested in
 `tests/test_active_course.py`. `notebooks/01-ActiveLandscape.ipynb` shows equilibrium
 distributions, `notebooks/03-CohortStage.ipynb` uses the landscape in the cohort model (the cohort
-stage, `tb_acf.cohort_stage`) and `notebooks/04-SimStage.ipynb` in the population model (the sim
-stage, `tb_acf.sim_stage`).
+stage, `tb_acf.cohort_stage`), and the progression stage builds on it (`tb_acf.progression_stage`).
+The population model that used it (the simulation stage) is on `main`, for paper 2
+(`docs/paper-plan.md`).
 
 | Symbol | Parameter name |
 |---|---|
