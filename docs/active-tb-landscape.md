@@ -748,8 +748,8 @@ The design is implemented in `src/tb_acf/tb_acf/active_course.py` and tested in
 `tests/test_active_course.py`. `notebooks/01-ActiveLandscape.ipynb` shows equilibrium
 distributions, `notebooks/03-CohortStage.ipynb` uses the landscape in the cohort model (the cohort
 stage, `tb_acf.cohort_stage`), and the progression stage builds on it (`tb_acf.progression_stage`).
-The population model that used it (the simulation stage) is on `main`, for paper 2
-(`docs/paper-plan.md`).
+The population model that used it (the simulation stage) is on `main`
+(`docs/natural-history-stage.md`).
 
 | Symbol | Parameter name |
 |---|---|

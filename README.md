@@ -3,8 +3,9 @@
 Natural history of tuberculosis from infection to outcome, with
 [summer4](https://github.com/monash-emu/summer4) compartmental models calibrated in two stages.
 
-This branch is paper 1 (natural history); the simulation stage and active case-finding are on
-`main`, for paper 2. See [`docs/paper-plan.md`](docs/paper-plan.md).
+This branch is the natural history stage (the cohort stage and the progression stage); the
+simulation stage and active case-finding are on `main`, for later. See
+[`docs/natural-history-stage.md`](docs/natural-history-stage.md).
 
 ## The method, and where it lives
 
@@ -18,7 +19,8 @@ airway) by extent of pathology (minimal to far advanced); see
 | Cohort data | The historical cohorts of untreated TB (Ragonnet et al.) | `tb_acf.cohort_stage.data` | [`02-HistoricalCohorts`](notebooks/02-HistoricalCohorts.ipynb) |
 | **Cohort stage** | Fits the landscape to the cohorts' cumulative deaths; each cohort's drift towards far-advanced disease is drawn from a between-cohort distribution | `tb_acf.cohort_stage` | [`03-CohortStage`](notebooks/03-CohortStage.ipynb) |
 | Contact cohorts | Progression after infection in contacts (Trauer 2016, Sloot 2014, Reichler 2018) | `tb_acf.latency_data` | [`04-LatencyCohorts`](notebooks/04-LatencyCohorts.ipynb) |
-| **Progression stage** | Fits progression from infection to the contact cohorts' diagnoses, through the landscape and detection in contacts (likelihood written; fit to come) | `tb_acf.progression_stage` | |
+| **Progression stage** | Fits progression from infection to the contact cohorts' diagnoses (Trauer and Sloot for now), through the landscape and detection in contacts | `tb_acf.progression_stage` | [`05-ProgressionStage`](notebooks/05-ProgressionStage.ipynb) |
+| Natural history | The untreated course of a newly infected person, from infection to outcome, from the two stages together | `tb_acf.natural_history` | [`05-ProgressionStage`](notebooks/05-ProgressionStage.ipynb) |
 
 Every parameter (meaning, units, value, source) is defined once in `tb_acf.parameters`.
 

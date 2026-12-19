@@ -1,48 +1,56 @@
-# Publication plan
+# The natural history stage: scope and plan
 
-Agreed 19 December 2026. This branch (`natural-history`) is paper 1. The simulation stage, which
-paper 2 needs, stays on `main`; whether paper 2 is developed in this repository or a new one is
-not decided.
+Agreed 19 December 2026. The project is in two parts:
 
-## 1. Why the work is split
+- the **natural history stage** (this branch, `natural-history`): how people move from *Mtb*
+  infection through disease to death or recovery, estimated from cohort data. It is made of the
+  **cohort stage** (the active-TB landscape, from historical cohorts of untreated TB) and the
+  **progression stage** (progression from infection, from contact cohorts), and what follows
+  from the two together;
+- the **simulation stage**: that natural history inside a population model with transmission,
+  passive detection, treatment and active case-finding (ACF), in one setting. Its code is on
+  `main`; it is left for later, in this repository or another.
 
-The project as it stood would have made one paper with two new structures (the active-TB landscape
-and the progression structure), a two-stage calibration on three kinds of data, a multi-setting
-population model and active case-finding (ACF). That is too much for reviewers to judge in one
-paper, and the most interesting results would be buried.
+## 1. Why the work is divided this way
 
-A paper on the progression structure alone would not work either. Recent models of infection and
-disease (Horton et al., PNAS 2023; Schwalb et al., PLOS Glob Public Health 2025) deliberately blur
-the boundary between infection and disease. Some of what shapes their progression curves happens
-after infection has become early disease: slow movement through minimal and subclinical disease,
-and regression back towards infection. A latency-only model draws a sharp line (one flow from
-incipient infection into active TB), so it cannot include those models. It also cannot tell
+The project as it stood combined two new structures (the active-TB landscape and the progression
+structure), a two-stage calibration on three kinds of data, a multi-setting population model and
+ACF. That is too much to present and review at once, and the most interesting results would be
+buried.
+
+Progression from infection could not be presented on its own either. Recent models of infection
+and disease (Horton et al., PNAS 2023; Schwalb et al., PLOS Glob Public Health 2025) deliberately
+blur the boundary between infection and disease. Some of what shapes their progression curves
+happens after infection has become early disease: slow movement through minimal and subclinical
+disease, and regression back towards infection. A latency-only model draws a sharp line (one flow
+from incipient infection into active TB), so it cannot include those models. It also cannot tell
 whether the slow part of an observed progression curve comes from latency or from early disease,
 because contact cohorts record only diagnosed disease.
 
 In this project, early disease lives in the active-TB landscape: low extent, drift and diffusion,
 the reflecting floor and healing. The progression stage is fitted through the landscape and through
 detection in the contact cohorts. So progression is overlaid on an empirically driven model of
-active TB, and the two belong in the same paper.
+active TB, and the two stages belong together.
 
-## 2. The two papers
+## 2. The two parts
 
-| | Paper 1: natural history | Paper 2: ACF |
+| | Natural history stage | Simulation stage |
 |---|---|---|
 | Question | How do people move from *Mtb* infection through disease to death or recovery, and what can the cohort data tell apart? | What does ACF achieve in a setting, under each position on progression that the data allow? |
-| Structures | The active-TB landscape (full focus × extent, with the extrapulmonary row); the progression structure overlaid on it | Paper 1's natural history inside a population model with transmission, passive detection, treatment and ACF |
-| Data | Historical untreated cohorts (Tiemersma et al., as compiled by Ragonnet et al.); contact cohorts (Trauer 2016, Sloot 2014, Reichler 2018) | Vietnam's national calibration targets, applied to Ca Mau; the ACT3 trial |
+| Structures | The active-TB landscape (full focus × extent, with the extrapulmonary row); the progression structure overlaid on it | The natural history stage's model inside a population model with transmission, passive detection, treatment and ACF |
+| Data | Historical untreated cohorts (Tiemersma et al., as compiled by Ragonnet et al.); contact cohorts (Trauer 2016 and Sloot 2014; Reichler 2018 supporting) | Vietnam's national calibration targets, applied to Ca Mau; the ACT3 trial |
 | Settings | None (cohorts only) | One: Ca Mau |
-| Code | This branch | From `main`'s simulation stage (`tb_acf.sim_stage`), reduced to one setting; repository not decided |
+| Code | This branch | `main`'s `tb_acf.sim_stage`, to be reduced to one setting |
 
-The landscape is kept as designed. It is not simplified for paper 1 (for example to a binary focus
-axis): it is the structure intended for later TB models, and simplifying it now would mean
-explaining later why the general form replaced it.
+The landscape is kept as designed, including the extrapulmonary row. It is not simplified here (for
+example to a binary focus axis): it is the structure intended for later TB models, and simplifying
+it now would mean explaining later why the general form replaced it.
 
-Paper 1 makes no claims about ACF. Whether natural history alone can say anything useful about
-screening, without empirical data on screening, is doubtful, so ACF is left to paper 2.
+The natural history stage makes no claims about ACF. Whether natural history alone can say
+anything useful about screening, without empirical data on screening, is doubtful, so ACF is left
+to the simulation stage.
 
-## 3. What paper 1 contains
+## 3. What the natural history stage contains
 
 1. **The active-TB landscape** (`docs/active-tb-landscape.md`): untreated disease as drift and
    diffusion over extent of pathology and focus (proximity to the airways), with healing at minimal
@@ -57,11 +65,12 @@ screening, without empirical data on screening, is doubtful, so ACF is left to p
    values of this one structure.
 4. **The progression stage** (`docs/progression-stage.md`): the progression parameters fitted to
    the contact cohorts' cumulative diagnoses by age, through the landscape (with the cohort stage's
-   parameters fixed) and detection specific to contact cohorts.
+   parameters fixed) and detection specific to contact cohorts. Trauer and Sloot are the core
+   data; Reichler is added once the pipeline runs on those two.
 5. **Natural history from infection to outcome**: the two stages combined, run on a cohort of newly
    infected people, under each position on progression that fits the contact cohorts.
 
-## 4. The results paper 1 will produce
+## 4. The results it will produce
 
 These are the outputs, not findings: the findings are written after the runs.
 
@@ -104,8 +113,8 @@ These are the outputs, not findings: the findings are written after the runs.
 
 - Historical untreated cohorts: Tiemersma et al. (2011), as compiled by Ragonnet et al.
   (`tb_acf.cohort_stage.data`).
-- Contact cohorts: Trauer 2016, Sloot 2014, Reichler 2018 (`tb_acf.latency_data`;
-  `docs/progression-from-infection-data.md`).
+- Contact cohorts (`tb_acf.latency_data`; `docs/progression-from-infection-data.md`): Trauer 2016
+  and Sloot 2014, the core; Reichler 2018, supporting, added once its age mix is represented.
 
 **Candidates for validation, or calibration if needed**
 
@@ -123,16 +132,18 @@ either use, as was done for the contact cohorts.
 ## 6. Open decisions
 
 - **Reported fit.** Whether the reported results come from the two stages in sequence or from a
-  joint fit warm-started from them.
+  joint fit warm-started from them, and meanwhile how the landscape's uncertainty enters the
+  progression stage (now: fixed at posterior means).
 - **Early-disease dynamics.** What constrains movement at low extent (healing, waxing and waning)
   beyond the historical cohorts, and whether the Horton et al. sources (section 5) are needed for it.
 - **Detection in contact cohorts.** The placeholders in `docs/progression-stage.md`, section 8:
   one detection rate for every study, no baseline screening, the adult landscape at every age.
 - **Focus anchoring** (TASKS C8): the studies' O shares in the cohort likelihood.
-- **Extrapulmonary disease.** How much of the paper it needs: no cohort is extrapulmonary, so its
-  drift is set outside the cohort stage.
-- **Reinfection.** It barely matters in contact cohorts from low-incidence settings; whether paper 1
-  needs it at all.
+- **All TB or pulmonary only.** The model covers all TB, with extrapulmonary disease as its own
+  row, kept as it is (its drift and share fixed, not estimated). Whether results are reported for
+  all TB, for pulmonary TB, or both, is to be decided.
+- **Reinfection.** It barely matters in contact cohorts from low-incidence settings; whether the
+  natural history stage needs it at all.
 
 ## 7. What was removed on this branch
 
@@ -142,16 +153,23 @@ detection and treatment, demography, mixing, settings, joint calibration), `tb_a
 `06-PassiveDetection`, their tests and regression reference values, `tools/run_sim_stage.py`,
 `tools/warmup_trace.py`, the UN demography download and its data, `docs/multisetting-demo.md` and
 `docs/multisetting-overview.html`, and the transmission, passive detection and treatment parameters.
-The latency cohort notebook was renumbered from 07 to 04.
+The latency cohort notebook was renumbered from 07 to 04. All of it is on `main`.
 
 The detection weights by extent, which the progression stage uses, moved to `tb_acf.detection`.
-`docs/case-detection.md` stays, as the design of detection on the landscape that both papers use.
+`docs/case-detection.md` stays, as the design of detection on the landscape that both stages use.
 
-## 8. Next steps
+## 8. The path
 
-1. Finish the cohort stage (TASKS C6, C8, then the long run, F6).
-2. The progression stage's likelihood and fit (TASKS D2), with its placeholders settled.
-3. Natural history from infection to outcome (section 3, item 5), under each position on
-   progression.
-4. Read and record the Horton et al. sources (section 5), then check the fitted model against them.
-5. Write the paper.
+TASKS.md, **Current focus**, keeps the ordered path and its progress. In outline:
+
+1. **The whole pipeline, end to end, on Trauer and Sloot**: the cohort stage's landscape, the
+   progression stage fitted to the two core studies, and natural history from infection to outcome,
+   at development quality.
+2. **Finish the cohort stage**: check the fit with the O shares (C8), review (C6), the long run (F6).
+3. **Settle the progression stage**: the decisions in `docs/progression-stage.md` section 8, then
+   Reichler.
+4. **Positions on progression**: fits at fixed values of ω, and how the landscape's uncertainty is
+   carried through.
+5. **The comparison with Horton et al. and Schwalb et al.**: their structures, then their early-disease
+   sources (D5).
+6. **Report-quality runs, figures and the write-up.**

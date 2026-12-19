@@ -37,7 +37,7 @@ stage (`cohort_stage.model.linear_generator`).
 
 ## 3. Detection in contact cohorts
 
-The simulation stage's detection (on `main`, for paper 2; `docs/case-detection.md`) is
+The simulation stage's detection (on `main`; `docs/case-detection.md`) is
 passive detection in a high-burden setting, scaled up over calendar time. It does not apply here:
 contacts in low-burden settings are screened at baseline and followed up, and are found far
 faster. So the progression stage has its own detection, with its own parameters:
@@ -111,7 +111,8 @@ needed for overdispersion, as in the cohort stage.
 
 As in the structure doc (section 10): estimated with a flat prior on $[0, 1]$, posterior shown
 against prior; and fixed at stated values, including 0 and 1, with the other parameters refitted
-under each and each fit carried through to the simulation stage's results.
+under each and each fit carried through to natural history from infection to outcome (and later
+to the simulation stage).
 
 ## 8. Decisions still open (in suggested order)
 
@@ -133,6 +134,10 @@ under each and each fit carried through to the simulation stage's results.
   compiled (to 2e-15).
 - `tb_acf.progression_stage.likelihood`: each source as intervals (at risk, cases), binomial per
   interval, $\pi$ and $\kappa$ by age, $h$ and $\omega$ shared; approximations listed in its docstring.
+- `tb_acf.progression_stage.fit`: the sources (`SOURCES`; Trauer and Sloot are `CORE_SOURCES`), flat
+  priors (log scale for $\pi$, $\kappa$, $h$; $[0, 1]$ for $\omega$), the numpyro model (one factor per
+  source; $\omega$ optionally fixed) and NUTS. Run in `notebooks/05-ProgressionStage.ipynb`, with
+  natural history from infection to outcome (`tb_acf.natural_history`). First results: TASKS D2a.
 - Tests (`tests/test_progression_stage.py`): every flow's edges; the long-run share cleared is
   $(1-q)(1-\omega)$; the matrix exponential matches SciPy compiled; the likelihood is finite and
   the same compiled and not.

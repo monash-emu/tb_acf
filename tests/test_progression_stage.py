@@ -75,3 +75,40 @@ def test_likelihood_is_finite_compiled():
     compiled = float(jax.jit(lik.loglik)(theta))
     assert np.isfinite(compiled)
     assert compiled == pytest.approx(float(lik.loglik(theta)), rel=1e-9)
+
+
+def test_fit_model_density_is_the_likelihood_plus_flat_priors(model):
+    """The numpyro model's log density at the starting values is the summed likelihood plus the
+    flat priors' constant log densities; fixing omega removes its site."""
+    from numpyro.infer.util import log_density
+
+    from tb_acf.progression_stage.fit import INIT_VALUES, PRIORS, build_likelihood, progression_model, theta_from_sites
+
+    lik = build_likelihood(model)
+    params = {k: np.asarray(v, float) for k, v in INIT_VALUES.items()}
+    density, trace = log_density(progression_model(lik), (), {}, params)
+    priors = sum(float(np.sum(trace[k]["fn"].log_prob(params[k]))) for k in PRIORS)
+    assert float(density) == pytest.approx(float(lik.loglik(theta_from_sites(params))) + priors, rel=1e-10)
+    assert set(trace) >= {"trauer2016", "sloot2014"} and "reichler2018" not in trace
+
+    fixed = {k: v for k, v in params.items() if k != "reactivation_share"}
+    _, trace_fixed = log_density(progression_model(lik, fixed_omega=0.5), (), {}, fixed)
+    assert "reactivation_share" not in trace_fixed
+
+
+@pytest.mark.parametrize("omega", [0.1, 1.0])
+def test_infection_course_conserves_and_ends_in_its_fates(model, omega):
+    """Untreated, a newly infected person ends cleared, recovered or dead of TB, in the shares the
+    structure implies: cleared (1 - q)(1 - omega), the rest progressed (and then healed or died)."""
+    from tb_acf.natural_history import INFECTION_STATES, infection_course
+
+    p = model.params({"reactivation_share": omega})
+    course = infection_course(model, p, years=3000.0, dt=1.0)
+    totals = course[[*INFECTION_STATES, "active", "recovered", "tb_death"]].sum(axis=1)
+    np.testing.assert_allclose(totals, 1.0, atol=1e-12)
+    by_extent = course[[c for c in course if c.startswith("active_extent=")]].sum(axis=1)
+    np.testing.assert_allclose(by_extent, course["active"], atol=1e-12)
+    q = p["progression_rate"] / (p["progression_rate"] + p["containment_rate"])
+    end = course.iloc[-1]
+    assert end["cleared"] == pytest.approx((1 - q) * (1 - omega), abs=1e-6)
+    assert end["recovered"] + end["tb_death"] == pytest.approx(1 - (1 - q) * (1 - omega), abs=1e-6)

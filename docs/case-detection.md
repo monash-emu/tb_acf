@@ -1,7 +1,7 @@
 # Case detection on the active-TB landscape
 
 **Status:** passive detection and treatment implemented in the simulation stage's
-`health_system.py` (section 4), which is on `main` for paper 2 (`docs/paper-plan.md`); on this branch
+`health_system.py` (section 4), which is on `main` (`docs/natural-history-stage.md`); on this branch
 only the extent form (section 8) is used, in `tb_acf.detection`, for detection in contact cohorts. ACF
 agreed in outline (section 5), not yet implemented. It covers tasks A6 (passive case detection) and B4 (how screening tools see the
 grid) in `TASKS.md`.
