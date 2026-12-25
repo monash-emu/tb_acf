@@ -21,8 +21,8 @@ summarised under **Deferred to the simulation stage** below.
 
    First version running (2026-12-19, `05-ProgressionStage.ipynb`, about a minute): see D2a for what
    it shows.
-2. **Finish the cohort stage**: check the fit with the O shares (C8), review (C6), then the long
-   run on a remote machine (F6). The long run can go while step 3 is worked on.
+2. **Finish the cohort stage**: structure settled (C6); the intermediate run (R-hat < 1.05, both
+   main analyses), then the long run (F6), locally or on a remote machine. The long run can go while step 3 is worked on.
 3. **Settle the progression stage** (D2b): the decisions in `docs/progression-stage.md` section 8,
    then Reichler (D2c).
 4. **Positions on progression** (D6) and how the landscape's uncertainty is carried (D7).
@@ -51,10 +51,13 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
   (recovered stage or back to incipient).
 - [x] **B5. Extrapulmonary disease as its own focus row** (`docs/active-tb-landscape.md` section
   3.1): the focus axis is pulmonary only; the extrapulmonary row has its own extent drift
-  (`extent_drift_extrapulmonary`, fixed so that it is about 17% of passive detections in the demo
-  settings) and share of incidence, and exchanges with the first pulmonary row by focus
+  (`extent_drift_extrapulmonary`, a placeholder, -0.45, set so that it is 20% of prevalence, its share of entry,
+  and 16% of patients at diagnosis; the earlier -0.12 made it half of prevalence) and share of incidence, and exchanges with the first pulmonary row by focus
   diffusion. Kept as it is in the natural history stage (drift and share fixed, not estimated); untreated
   extrapulmonary case fatality and duration have no data behind them.
+  The row's width, w = p_E / (1 - p_E), was derived from uniform entry over the pulmonary rows;
+  with pulmonary entry now into the first row it is a convention, to revisit with the simulation
+  stage.
 
 ## C. Natural history from closed cohorts (untreated TB)
 
@@ -76,32 +79,31 @@ Method: `docs/cohort-stage.md`.
   and Wales life tables, or 0.01) minus population TB mortality (their exponential decline,
   averaged over the recruitment years), their quirks included; it replaces the single
   single rate shared by every cohort. Refitted with the long run (F6).
-- [ ] **C7. Baart de la Faille's cohorts (open question; kept as they are for now).** Tiemersma et
-  al. (PLoS ONE 2011) describe three groups by sputum smear at admission and before discharge:
-  positive/positive (534), positive/negative (597), negative/negative (2,484; 30% of these were
-  culture-positive in 1936). Ragonnet et al.'s four "smear-positive" Baart cohorts total 534 and
-  their four "smear-negative (smear_unsure)" ones 597: the latter were smear-positive at
-  admission and became negative during their sanatorium stay. So (i) we start those four in the
-  closed band although they were open at diagnosis; (ii) both groups are defined by smear status
-  at discharge, i.e. by their later course; (iii) the threshold check's 47% open for Baart is
-  534 / (534 + 597), whereas the open share at admission was about 1,131 / 3,615 = 31% (Magnusson
-  48% and Fuerth 68% look right). Kept as Ragonnet et al. used them, for consistency with their
-  analysis (CID 2021; and the Epidemics paper). To resolve properly: Baart de la Faille RL (1939),
-  Onderzoek naar de resultaten der tuberculosebehandeling in het sanatorium "Berg en Bosch",
-  thesis, Utrecht (does follow-up start at admission or discharge?), and a conversation with
-  Romain Ragonnet. Options then: start the positive/negative cohorts in the open band, drop all
-  eight, or keep them with the caveat.
+- [ ] **C7. Baart de la Faille's cohorts.** Tiemersma et al. (PLoS ONE 2011) describe three groups
+  by sputum smear at admission and before discharge: positive/positive (534), positive/negative
+  (597), negative/negative (2,484; 30% of these were culture-positive in 1936). Ragonnet et al.'s
+  four "smear-positive" Baart cohorts are the first group and their four "smear-negative
+  (smear_unsure)" ones the second, so the split is by later course (two-year deaths 43-55% against
+  2-13%). Decided (2026-12-26): each period's two cohorts pooled into one O cohort, the patients as
+  at admission (`tb_acf.cohort_stage.data.pool_baart`); negative/negative not used (no mortality
+  series in Ragonnet et al.'s data); no O share from Baart. A departure from Ragonnet et al., to
+  mention to Romain Ragonnet. Still open: does follow-up start at admission or discharge? (Baart de
+  la Faille RL (1939), Onderzoek naar de resultaten der tuberculosebehandeling in het sanatorium
+  "Berg en Bosch", thesis, Utrecht.)
 - [ ] **C6. Review the cohort-stage algorithm** as final for this part of the project. Done: the
   likelihood is beta-binomial on the deaths between reports (as Ragonnet et al., with a shared
-  overdispersion); `OPEN_FOCUS_MIN` re-set (0.7 on the pulmonary axis) to match the
-  open share of the three studies; extrapulmonary disease is its own row (B5). Remaining: check
-  the test fit, then the long run (F6). Still open (`docs/cohort-stage.md` section 11): correlated
+  overdispersion); extrapulmonary disease is its own row (B5); structure settled (2026-12-26, from
+  pooled-optimisation checks): pulmonary entry into the first row (C end), cohorts start as patients
+  at diagnosis (hazard r x, r = 0 and r estimated as the two main analyses), `OPEN_FOCUS_MIN` 0.5 as
+  a convention (0.6-0.8 checked), `focus_drift` prior Uniform(0, 5) (Uniform(0, 2) cut into the posterior), Baart pooled (C7), 6 x 6 grid
+  (8 x 8 checked). Remaining: the intermediate run (R-hat < 1.05), then the long run (F6), with the
+  landscape figure (Coussens orientation: low focus at the top) at each. Still open (`docs/cohort-stage.md` section 11): correlated
   drifts, grid resolution (the progression stage must use the cohort stage's grid; B1).
-- [x] **C4. Cohort starting state.** Cohorts start from steady-state prevalence of untreated
-  TB restricted to a focus band (`occupancy_start`): open (smear-positive) at y >= 0.6,
-  closed (smear-negative) at 0.2 <= y < 0.6, extrapulmonary below 0.2 dropped. Thresholds
-  arbitrary; with the current fit the implied open share is 75-88% of pulmonary prevalence,
-  against 47-68% in the three studies reporting both (C6).
+- [x] **C4. Cohort starting state.** Cohorts start as patients at diagnosis (`diagnosed_start`;
+  `docs/active-tb-landscape.md` section 8.2): the flux of diagnoses at hazard r x out of the
+  undiagnosed steady state, restricted to the cohort's focus band (O: y >= 0.5). Replaced the
+  steady-state prevalence start (`occupancy_start`), which with entry at the C end fitted worse by
+  about 36 log-likelihood units in pooled fits.
 - [ ] **C8. Anchor the focus axis with the studies' O shares.** The development fit to the cohort
   curves alone (`results/cohort_stage/dev_100x100`, 2026-12-01) left the focus axis unidentified:
   `focus_diffusion` at the bottom of its prior (median 0.0009), `focus_drift` 0.36-0.98, and 79-82%
@@ -110,9 +112,10 @@ Method: `docs/cohort-stage.md`.
   observed; 14 of 177 O reports above the predictive band). Done: the three studies' O and C patient
   counts are in the likelihood (`CohortLikelihood.open_share_loglik`, beta-binomial at the typical
   cohort, own overdispersion `open_share_overdispersion` with a flat prior; `docs/cohort-stage.md`
-  section 6). Next: a development fit, then check the O share, `focus_diffusion`, `focus_drift`, the
-  extrapulmonary share, and the O cohorts' early deaths. If the early deaths are still too slow,
-  consider starting O cohorts from people newly in the O band rather than the band's long-run mix.
+  section 6). Pooled optimisation (2026-12-25) showed that with uniform entry the O share was
+  0.8-0.97 whatever the start; entry at the C end and the diagnosed start (C4) brought it to about
+  0.55. Next: check the O share, `focus_diffusion`, `focus_drift` and the O cohorts' early deaths
+  in the intermediate run.
 
 ## D. Progression from infection to active TB
 

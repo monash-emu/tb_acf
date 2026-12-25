@@ -3,11 +3,12 @@
 The cohort model is a fixed group of people with untreated active TB and no transmission:
 the active-TB landscape (``tb_acf.active_course``), healing to ``recovered``, TB death out of
 the last extent column, and background death at each cohort's own rate
-(``tb_acf.cohort_stage.background_mortality``). Each cohort starts from the steady-state
-prevalence of active TB that its own natural history produces, restricted to the focus band of
-its type (``CohortModel.start``): O cohorts in the O band at the top of the pulmonary focus axis,
-C cohorts in the C band below it. Both share the same natural history, so any difference in
-their mortality comes only from where they start.
+(``tb_acf.cohort_stage.background_mortality``). Each cohort starts as patients at diagnosis
+(``tb_acf.active_course.diagnosed_start``): where people are on the landscape when diagnosed,
+given the natural history the cohort itself has, restricted to the focus band of its type
+(``CohortModel.start``): O cohorts in the O band, the upper half of the pulmonary focus axis, C
+cohorts in the C band below it. Both share the same natural history, so any difference in their
+mortality comes only from where they start.
 
 Each cohort has its own two extent drifts (``CohortLikelihood``); how they vary between cohorts
 is set in ``tb_acf.cohort_stage.fit``.
@@ -24,24 +25,27 @@ import numpyro.distributions as dist
 from summer4 import Compartments, ExitFlow, FlowModel, OutputSet, Param, Property
 
 from tb_acf.active_course import (
-    EXTRAPULMONARY_TRAIT, add_active_course, focus_band_weights, occupancy_start, steady_state_prevalence, stratify_active,
+    EXTRAPULMONARY_TRAIT, add_active_course, diagnosed_distribution, diagnosed_start, focus_band_weights,
+    steady_state_prevalence, stratify_active,
 )
 from tb_acf.cohort_stage.data import CohortData
 from tb_acf.parameters import FIXED_PARAMS
 
-# Where the historical cohorts start: steady-state prevalence of untreated active TB in a band of the
-# pulmonary focus axis (every cohort was pulmonary, so never the extrapulmonary row). O cohorts
-# are at or above OPEN_FOCUS_MIN, C ones below it. The threshold is fixed; the O shares of the three
-# studies with both kinds of cohort tie the O share of pulmonary prevalence above it to the data
-# (CohortLikelihood.open_share_loglik).
-OPEN_FOCUS_MIN = 0.7
+# Where the historical cohorts start: patients at diagnosis in a band of the pulmonary focus axis
+# (every cohort was pulmonary, so never the extrapulmonary row). O cohorts are at or above
+# OPEN_FOCUS_MIN, C ones below it. Focus has no units of its own, so the threshold is a convention
+# that sets the scale of the focus axis: at another threshold the drifts rescale and the cohorts'
+# curves and O shares barely change (docs/cohort-stage.md). 0.5, the middle of the axis, is a row
+# boundary on any even grid. The O shares of the studies with both kinds of cohort tie the O share
+# of pulmonary patients at diagnosis above it to the data (CohortLikelihood.open_share_loglik).
+OPEN_FOCUS_MIN = 0.5
 # The focus band (lower, upper) each cohort type starts in
 FOCUS_BANDS = {"O": (OPEN_FOCUS_MIN, 1.0), "C": (0.0, OPEN_FOCUS_MIN)}
 
 # Natural-history parameters of the cohort runs, fixed unless given (extent_drift_open is always
 # given); see tb_acf.parameters. The extrapulmonary row's parameters stay fixed in the cohort stage.
 NATURAL_HISTORY_KEYS = ("extent_drift_closed", "extent_diffusion", "focus_diffusion", "focus_drift",
-                        "extent_drift_extrapulmonary", "extrapulmonary_share")
+                        "extent_drift_extrapulmonary", "extrapulmonary_share", "diagnosis_rate")
 # Smallest and largest interval death probability allowed in the likelihood (keeps the beta-binomial finite)
 PROBABILITY_FLOOR = 1e-12
 # The background death rate of a cohort run (per year): each cohort's own, from CohortData.background_mortality
@@ -77,10 +81,11 @@ class CohortModel:
         return {**self.natural_history_fixed, **(natural_history or {}), "extent_drift_open": extent_drift_open}
 
     def open_share(self, params: dict, threshold: float = OPEN_FOCUS_MIN):
-        """The O share of pulmonary prevalence: steady-state prevalence (``steady_state_prevalence``)
-        at or above ``threshold`` on the pulmonary focus axis, over all pulmonary prevalence (rows
-        straddling the threshold counted in proportion). JAX-traceable in ``params``."""
-        prev = steady_state_prevalence(self.compiled, params, self.state, self.focus, self.extent)
+        """The O share of pulmonary patients at diagnosis: the distribution at diagnosis
+        (``diagnosed_distribution``) at or above ``threshold`` on the pulmonary focus axis, over all
+        pulmonary patients (rows straddling the threshold counted in proportion). JAX-traceable in
+        ``params``."""
+        prev = diagnosed_distribution(self.compiled, params, self.state, self.focus, self.extent)
         o_band, pulmonary = np.zeros(prev.shape), np.zeros(prev.shape)
         for band, (lo, hi) in ((o_band, (threshold, 1.0)), (pulmonary, (0.0, 1.0))):
             for f, w in focus_band_weights(self.focus, lo, hi).items():
@@ -88,9 +93,9 @@ class CohortModel:
         return (prev * o_band).sum() / (prev * pulmonary).sum()
 
     def start(self, params: dict, cohort_type: str):
-        """One person, spread over prevalence in the focus band of ``cohort_type`` (``"O"`` or
-        ``"C"``, ``FOCUS_BANDS``), for parameters ``params``."""
-        return occupancy_start(self.compiled, params, self.state, self.focus, self.extent, *FOCUS_BANDS[cohort_type])
+        """One person, spread over patients at diagnosis in the focus band of ``cohort_type``
+        (``"O"`` or ``"C"``, ``FOCUS_BANDS``), for parameters ``params``."""
+        return diagnosed_start(self.compiled, params, self.state, self.focus, self.extent, *FOCUS_BANDS[cohort_type])
 
 
 def linear_generator(compiled, params: dict):
@@ -116,7 +121,8 @@ def build_cohort_model(focus: Property, extent: Property, fixed_params: dict = F
 
 def prevalence_split(cohort_model: CohortModel, extent_drift_open, background_mortality: float,
                      natural_history: dict | None = None, threshold: float = OPEN_FOCUS_MIN) -> dict[str, float]:
-    """Shares of steady-state active-TB prevalence: extrapulmonary (of all), and O (at or
+    """Shares of steady-state active-TB prevalence (not of patients at diagnosis, as
+    ``CohortModel.open_share``): extrapulmonary (of all), and O (at or
     above ``threshold``, by default ``OPEN_FOCUS_MIN``) of pulmonary, at one
     extent_drift_open and background death rate (and natural-history parameters replacing the fixed ones)."""
     cm = cohort_model
@@ -155,7 +161,7 @@ class CohortLikelihood:
     (``open_share_counts``), which anchors the focus axis: the cohort curves alone barely identify
     ``focus_diffusion`` and ``focus_drift``, which set how prevalence spreads along it. Each study's
     O patients are beta-binomial out of its O and C patients, with mean share ``q``, the O share of
-    pulmonary prevalence (``CohortModel.open_share``) of a typical cohort (both drifts at their
+    pulmonary patients at diagnosis (``CohortModel.open_share``) of a typical cohort (both drifts at their
     between-cohort means, the mean background death rate), and overdispersion ``rho_S``
     (``open_share_overdispersion``), separate from the deaths' (``open_share_loglik``).
 
@@ -255,7 +261,7 @@ class CohortLikelihood:
 
     def open_share_loglik(self, open_drift, closed_drift, open_share_overdispersion, nh: dict | None = None):
         """Beta-binomial log-likelihood of the studies' O patients out of their O and C patients
-        (``open_share_counts``), given the typical cohort's O share of pulmonary prevalence at drifts
+        (``open_share_counts``), given the typical cohort's O share of pulmonary patients at diagnosis at drifts
         ``open_drift`` and ``closed_drift``; 0 if no study has both kinds of cohort."""
         counts = self.open_share_counts
         if counts.empty:

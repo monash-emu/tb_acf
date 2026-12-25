@@ -10,15 +10,27 @@ than repeated; the notebook renders them.
 ## 1. Data
 
 The 60 cohorts of people with untreated TB compiled by Ragonnet et al. (CID 2021), extracted from
-their code by `tools/extract_ragonnet_cohorts.py` (`tb_acf.cohort_stage.data.load_cohorts`):
+their code by `tools/extract_ragonnet_cohorts.py` (`tb_acf.cohort_stage.data.load_cohorts`), as
+56 cohorts:
 
-- 41 O and 19 C cohorts (below), using Ragonnet et al.'s classification by sputum smear (the
-  four Baart De La Faille "smear unsure" cohorts count as C; TASKS C7);
+- 41 O and 15 C cohorts (below), using Ragonnet et al.'s classification by sputum smear, except
+  Baart De La Faille's (below);
 - for each cohort, the cumulative percentage dead at reported times after diagnosis (whole
   years, up to 31), the cohort size, the years of recruitment and, for 20 cohorts, the age
   distribution.
 
 Deaths are from all causes.
+
+**Baart De La Faille.** All of Baart De La Faille's patients were smear-positive at admission to the
+sanatorium. Ragonnet et al. split each of the four periods' patients by smear status before
+discharge, into 534 who stayed positive (their "smear-positive" cohorts) and 597 who became negative
+(their "smear-negative", "smear unsure" cohorts); 2,484 patients who were negative at admission
+were not included (Tiemersma et al.). A split by later course selects on the outcome: two-year
+deaths were 43-55% in the first group and 2-13% in the second. So each period's two cohorts are
+pooled into one O cohort, the patients as they were at admission (`pool_baart`: summed sizes,
+size-weighted percentages dead), and Baart De La Faille gives no O share (section 6). Whether
+follow-up started at admission or at discharge is not known (TASKS C7); if at discharge, the pooled
+cohorts are the patients who survived their sanatorium stay.
 
 **O and C.** The cohorts are of two kinds. Tiemersma et al. (PLoS ONE 2011) map them to
 smear-positive and smear-negative disease; most of the original studies called them "open" and
@@ -41,8 +53,8 @@ A fixed group of people with untreated active TB and no transmission
   drift between pulmonary rows is $v_y = v_F\,x$ (`focus_drift`).
 - **Extrapulmonary disease** is its own row, with its own extent drift $v_E$
   (`extent_drift_extrapulmonary`). It exchanges people with the first pulmonary row by focus diffusion
-  only. A share `extrapulmonary_share` of new active TB starts there; the rest is spread evenly
-  over the pulmonary rows. No cohort was extrapulmonary, so both are fixed here
+  only. A share `extrapulmonary_share` of new active TB starts there; the rest starts in the first
+  pulmonary row, at the C end. No cohort was extrapulmonary, so both are fixed here
   (`tb_acf.parameters`); the extrapulmonary row matters to the cohorts only through the starting
   state and the small exchange with the first pulmonary row.
 - **Background death** leaves every compartment (active and recovered) at the cohort's own
@@ -53,26 +65,40 @@ visibly distorts the timing of deaths.
 
 ## 3. Where each cohort starts
 
-The cohorts were prevalent cases, recruited by processes we can't reconstruct, so each starts
-from the steady-state prevalence of untreated TB that its own natural history produces
-(`tb_acf.active_course.occupancy_start`). With constant entry $e$ into the first extent column,
-split over the focus rows as above, steady-state prevalence in each active cell is proportional to
-the expected time one entrant spends there,
+The cohorts were recruited at diagnosis, so each starts as patients at diagnosis, given the natural
+history that cohort has (`tb_acf.active_course.diagnosed_start`; `active-tb-landscape.md`, section
+8.2). Diagnosis is a hazard $r\,x$: zero at minimal extent, $r$ (`diagnosis_rate`) at full extent.
+With constant entry $e$ into the first extent column (pulmonary entry into the first row), the
+expected time one entrant spends undiagnosed in each active cell is
 
-$$\tau = (-Q_A)^{-1} e,$$
+$$\tau = \big(-(Q_A - \mathrm{diag}(r\,x))\big)^{-1} e,$$
 
 where $Q_A$ is the generator restricted to the active cells (moves, healing, TB death and
-background death). Every cohort was pulmonary, so prevalence is then restricted to the cohort's
-band of the pulmonary axis (never the extrapulmonary row) and normalised to one person:
+background death), and diagnoses come out of each cell at $r\,x\,\tau$. At $r = 0$ (no depletion),
+$\tau$ is the steady-state prevalence of untreated TB, and patients at diagnosis are prevalence
+times extent. Every cohort was pulmonary, so the distribution at diagnosis is then restricted to the
+cohort's band of the pulmonary axis (never the extrapulmonary row) and normalised to one person:
 
 - O cohorts: $y \ge y_O$ (`OPEN_FOCUS_MIN`);
 - C cohorts: $y < y_O$.
 
-The threshold $y_O$ is fixed. The three studies that report both O and C cohorts tie the O share
-of pulmonary prevalence above it to their 47-68% O (section 6), which is what anchors the focus
-axis. Rows that straddle it count in proportion (`focus_band_weights`). The start is
-recomputed for every cohort at every parameter value, because it depends on that cohort's
-drifts. O and C cohorts share everything else.
+The start is recomputed for every cohort at every parameter value, because it depends on that
+cohort's drifts. O and C cohorts share everything else. Diagnosis is not a flow of the cohort
+model: after diagnosis the cohorts were followed untreated.
+
+**The threshold $y_O$.** Focus has no units of its own, so $y_O$ is a convention that sets the scale
+of the focus axis: the middle, 0.5, which is a row boundary on any even grid. At another threshold
+the drifts rescale, and the cohorts' curves and the O share barely change. In pooled fits (every
+cohort at the same drifts), $y_O$ = 0.5, 0.6, 0.7 and 0.8 gave log-likelihoods within 2.6 of one
+another and fitted O shares of 0.52-0.55, with $v_F$ from 0.85 to 1.30 per year rising with $y_O$
+(made with Baart De La Faille's cohorts as Ragonnet et al. used them). The studies' O shares then
+tie the O share at diagnosis above it to the data (section 6), which is what anchors the focus axis.
+
+**Two main analyses.** $r$ is fixed at 0, and estimated (`DIAGNOSIS_RATE_PRIOR`, flat on $[0, 2]$ per
+year, shared by every cohort; `tools/run_cohort_stage.py --estimate-diagnosis-rate`). In pooled
+fits the estimate went to its lower bound, and $r$ fixed at 0.5, 1 and 2 lowered the
+log-likelihood by 8, 14 and 22, at 1 and 2 by giving up on the O shares. $r = 0$ is carried forward
+to the progression stage for parsimony.
 
 ## 4. Each cohort's curve
 
@@ -99,7 +125,7 @@ v_{C,i} = \bar v_C + \sigma_C\, z_i, \qquad \sigma_O, \sigma_C \ge 0.$$
   distinguish this from independent drifts.
   One effect per cohort halves the cohort-level parameters, and constraining both SDs to be
   non-negative removes the sign ambiguity a free loading would have.
-- $D_x$, $D_y$, $v_F$ and the overdispersion $\rho$ (section 6) are shared by all cohorts. Cohorts are otherwise
+- $D_x$, $D_y$, $v_F$, the overdispersion $\rho$ (section 6) and, when estimated, $r$ are shared by all cohorts. Cohorts are otherwise
   independent, including cohorts from the same study.
 
 Sites (names in code): $\bar v_O$ `extent_drift_open_mean`, $\sigma_O$
@@ -131,23 +157,22 @@ counted, and where the landscape cannot follow a cohort's exact curve), so that 
 not pin their curves down more tightly than the model can honour. This uses each death once,
 weights cohorts by their size, and handles reports of no deaths directly.
 
-**The O shares.** The cohort curves barely identify $D_y$ and $v_F$, which set how prevalence
-spreads along the focus axis: in a fit to the curves alone, $D_y$ went to the bottom of its prior,
-$v_F$ spread over most of its range, and the O share of pulmonary prevalence rose to about 80%. So
-the likelihood also has the three studies that report both O and C cohorts (Baart De La Faille,
-Furth, Magnusson; `CohortLikelihood.open_share_counts`). Study $s$'s $O_s$ O patients out of its
+**The O shares.** The cohort curves barely identify $D_y$ and $v_F$, which set how disease
+spreads along the focus axis: in a fit to the curves alone (before entry moved to the C end), $D_y$
+went to the bottom of its prior, $v_F$ spread over most of its range, and the O share of pulmonary
+prevalence rose to about 80%. So the likelihood also has the studies that report both O and C
+cohorts (Furth and Magnusson; Baart De La Faille's are all O, section 1;
+`CohortLikelihood.open_share_counts`). Study $s$'s $O_s$ O patients out of its
 $N_s$ O and C patients (summed cohort sizes) are
 
 $$O_s \sim \text{BetaBinomial}\big(N_s,\ q,\ \rho_S\big)$$
 
-(`CohortLikelihood.open_share_loglik`), where $q$ is the O share of pulmonary prevalence (the
-steady state of section 3 at or above $y_O$, over all pulmonary prevalence;
+(`CohortLikelihood.open_share_loglik`), where $q$ is the O share of pulmonary patients at diagnosis
+(the distribution of section 3 at or above $y_O$, over all pulmonary patients;
 `CohortModel.open_share`) of a typical cohort: both drifts at their between-cohort means
-($z = 0$) and the mean background death rate. The studies differ (47%, 68% and 48% O) far
+($z = 0$) and the mean background death rate. The studies differ (68% and 48% O) far
 more than a binomial allows, so they have their own overdispersion $\rho_S$
-(`open_share_overdispersion`, flat prior on $[0, 1]$). The shares describe patients diagnosed in
-those studies, not true prevalence (section 11), and Baart De La Faille's split may be by smear
-status at discharge rather than admission (TASKS C7).
+(`open_share_overdispersion`, flat prior on $[0, 1]$).
 
 ## 7. Background mortality
 
@@ -162,7 +187,7 @@ $$\mu_i = \psi_i - \pi_i.$$
   life-table death rate (ONS) for its sex (from the cohort's name: women, men, or the mean of the
   two) in calendar year $\lfloor (t^\text{start}_i + t^\text{end}_i)/2 \rfloor$, averaged over
   single years of age, each age band's weight spread evenly over its years. For a cohort without
-  one (40 of 60), `UNKNOWN_AGE_RATE`. Ragonnet et al. estimated $\psi_i$ with a gamma prior centred
+  one (36 of 56), `UNKNOWN_AGE_RATE`. Ragonnet et al. estimated $\psi_i$ with a gamma prior centred
   there; here it is fixed at that centre.
 - **Population TB mortality $\pi_i$.** $\pi(t) = a e^{-b(t - 1900)}$ in calendar year $t$, with $a$
   and $b$ fitted to TB mortality in Sweden (1901-1935) and Denmark (1925-1934), each point Normal
@@ -191,6 +216,9 @@ of magnitude, except:
   waning of extent is expected, without picking a value the data can see. What the cohorts
   identify is the total extent diffusion, $D_x$ plus the grid's; a finer grid would make the
   prior matter more.
+- **`focus_drift`** is flat on $[0, 5]$ per year. A bound at 2 cut into the hierarchical posterior (in a
+  50/50 timing run, median 1.40, 97.5% point 1.97, 15% of draws above 1.8), although the pooled fits
+  were at 0.85-1.30.
 
 ## 9. Sampling
 
@@ -199,13 +227,15 @@ NUTS (numpyro; `run_nuts_chunked`):
 - the $z_i$ sampled directly (the non-centred parameterisation) with the shared sites;
 - a dense mass matrix over the shared sites, which are correlated, and a diagonal one for the
   $z_i$; maximum tree depth `NUTS_SETTINGS` (at most 255 gradient steps per draw);
-- 4 chains in parallel, started near an earlier fit's posterior (`INIT_VALUES`, each $z_i = 0$);
+- 4 chains in parallel, started at the best pooled fit (`INIT_VALUES`, each $z_i = 0$), found by
+  L-BFGS-B from several starts; some starts went to a poor local optimum with almost no O share;
 - draws and the sampler state saved after warm-up and after every chunk of draws, so a run can be
   inspected while it runs and extended (`--extend`) without repeating warm-up.
 
 Most of the run time is early warm-up, before the step size and mass matrix adapt: with trees at
-the 255-step cap each iteration takes one to two minutes (warm-up was 3.2 of the development
-fit's 4.2 hours). After adaptation a draw takes about 36 gradient steps.
+the 255-step cap each iteration takes one to two minutes. In a timing run of the present model
+(50 warm-up and 50 draws, 4 chains, on an Apple-silicon laptop) warm-up took about 2 hours of the
+2.2, and after adaptation a draw took about 35 gradient steps and 14 seconds.
 
 **Convergence targets** (AGENTS.md): R-hat below 1.05 (below 1.2 for quick development runs)
 while developing; at most 1.01, with enough effective samples, for reported results.
@@ -220,12 +250,15 @@ a summary prior, or a joint fit) is still open (TASKS D7).
 
 ## 11. Known limitations
 
-- **Focus threshold and O shares.** $y_O$ is fixed, and the three studies' O shares anchor the
-  focus axis through it, although they describe diagnosed patients rather than true prevalence,
-  and only three studies inform $\rho_S$.
+- **Focus threshold and O shares.** $y_O$ is a convention (section 3); two studies' O shares anchor
+  the focus axis through it, and only two inform $\rho_S$.
+- **Diagnosis.** The hazard is linear in extent and the same in every row; smear status and
+  symptoms, which would make it depend on focus as well, are not modelled.
+- **Baart De La Faille.** Whether follow-up started at admission or discharge is not known (section 1).
 - **Extrapulmonary disease** is fixed in the cohort stage, which has no extrapulmonary data: its
-  extent drift was set so that it was a plausible share of passive detections in the simulation
-  stage's demo settings (`tb_acf.parameters`).
+  extent drift is a placeholder (-0.45 per year), set so that it is 20% of prevalence (its share of
+  entry) and 16% of patients at diagnosis, about its share of notifications (`tb_acf.parameters`).
+  It matters to the cohorts only through focus diffusion with the first pulmonary row, which is small.
 - **Background mortality** is fixed and constant over follow-up (section 7), although each
   cohort ages and population TB mortality falls during it.
 - **Grid resolution.** $D_x$ is identified only together with the grid's numerical diffusion, so

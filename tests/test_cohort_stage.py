@@ -6,9 +6,11 @@ import numpy as np
 import pytest
 from numpyro.infer.util import log_density
 
-from tb_acf.active_course import axis_traits, focus_band_weights, grid, steady_state_prevalence
-from tb_acf.cohort_stage.data import load_cohorts
-from tb_acf.cohort_stage.fit import INIT_VALUES, PRIORS, hierarchical_model, load_fit, run_nuts_chunked
+from tb_acf.active_course import DIAGNOSIS_RATE, axis_traits, diagnosed_distribution, focus_band_weights, grid
+from tb_acf.cohort_stage.data import BAART, load_cohorts
+from tb_acf.cohort_stage.fit import (
+    DIAGNOSIS_RATE_INIT, INIT_VALUES, PRIORS, hierarchical_model, load_fit, run_nuts_chunked, shared_sites,
+)
 from tb_acf.cohort_stage.model import BACKGROUND_MORTALITY_RATE, FOCUS_BANDS, OPEN_FOCUS_MIN, CohortLikelihood, build_cohort_model
 
 NH = {"extent_diffusion": 0.04, "focus_diffusion": 0.01, "focus_drift": 0.03}
@@ -22,10 +24,22 @@ def likelihood():
 def test_data_has_both_statuses_and_finite_logs(likelihood):
     data = likelihood.data
     assert likelihood.cohort_types == ("O", "C")
-    assert {s: int((data.cohort_type == s).sum()) for s in likelihood.cohort_types} == {"O": 41, "C": 19}
+    assert {s: int((data.cohort_type == s).sum()) for s in likelihood.cohort_types} == {"O": 41, "C": 15}
     # Interval deaths and numbers at risk, reconstructed from the cumulative percentages
-    assert int(data.deaths.sum()) == 20480 and ((data.deaths == 0) & data.observed_mask).sum() == 72
+    assert int(data.deaths.sum()) == 20481 and ((data.deaths == 0) & data.observed_mask).sum() == 72
     assert (data.deaths <= data.at_risk).all() and (data.previous_year < data.years[None]).all()
+
+
+def test_baart_cohorts_are_pooled_by_period():
+    """Each period's smear-positive and smear-negative-at-discharge Baart De La Faille cohorts are one O
+    cohort, of their summed size, dying at their size-weighted percentages (TASKS C7)."""
+    data = load_cohorts()
+    baart = data.cohorts[data.cohorts["author"] == BAART]
+    assert list(baart.index) == [1, 2, 3, 4] and (baart["cohort_type"] == "O").all()
+    assert list(baart["cohort_size"]) == [177 + 103, 149 + 110, 125 + 220, 83 + 164]
+    first = data.observations[data.observations["cohort_id"] == 1].set_index("time_years")["perc_death"]
+    assert first[2] == pytest.approx((43 * 177 + 13 * 103) / 280)
+    assert first[10] == pytest.approx((71 * 177 + 34 * 103) / 280)
 
 
 @pytest.mark.parametrize("status", ["O", "C"])
@@ -111,17 +125,16 @@ def test_beta_binomial_likelihood(likelihood):
 
 
 def test_open_share_likelihood(likelihood):
-    """The studies with both cohort types; the O share of pulmonary prevalence; its beta-binomial."""
+    """The studies with both cohort types; the O share of pulmonary patients at diagnosis; its beta-binomial."""
     from scipy.stats import betabinom
 
     counts = likelihood.open_share_counts
-    assert counts.to_dict("index") == {"Baart De La Faille": {"O": 534, "C": 597}, "Furth": {"O": 996, "C": 469},
-                                       "Magnusson": {"O": 379, "C": 413}}
+    assert counts.to_dict("index") == {"Furth": {"O": 996, "C": 469}, "Magnusson": {"O": 379, "C": 413}}
     m = likelihood.model
     p = m.params(0.7, {**NH, "extent_drift_closed": -1.3, BACKGROUND_MORTALITY_RATE: likelihood.typical_background_mortality})
     q = float(m.open_share(p))
-    # Direct from steady-state prevalence: pulmonary rows weighted by their share above the threshold
-    prev = np.asarray(steady_state_prevalence(m.compiled, p, m.state, m.focus, m.extent))
+    # Direct from the distribution at diagnosis: pulmonary rows weighted by their share above the threshold
+    prev = np.asarray(diagnosed_distribution(m.compiled, p, m.state, m.focus, m.extent))
     rows = {f: prev[m.compiled.pmap.select(m.state["active"] & m.focus[f])].sum() for f in m.focus.traits}
     above = sum(rows[f] * w for f, w in focus_band_weights(m.focus, OPEN_FOCUS_MIN, 1.0).items())
     assert q == pytest.approx(above / sum(rows[f] for f in axis_traits(m.focus)), rel=1e-10)
@@ -144,3 +157,16 @@ def test_chunked_run_saves_and_extends(likelihood, tmp_path):
     assert more["focus_drift"].shape == (1, 3)
     np.testing.assert_array_equal(more["focus_drift"][:, :2], draws["focus_drift"])
     assert load_fit(tmp_path)["posterior"]["extent_drift_open"].shape == (1, 3, likelihood.data.cohort_ids.size)
+
+
+def test_estimated_diagnosis_rate_is_a_shared_site(likelihood):
+    """The second main analysis samples diagnosis_rate, which moves where the cohorts start."""
+    assert shared_sites(True) == (*PRIORS, DIAGNOSIS_RATE) and shared_sites(False) == tuple(PRIORS)
+    params = {**{k: jnp.asarray(v) for k, v in INIT_VALUES.items()}, "z": jnp.zeros(likelihood.data.cohort_ids.size)}
+    fixed = hierarchical_model(likelihood)
+    estimated = hierarchical_model(likelihood, estimate_diagnosis_rate=True)
+    at = lambda r: float(log_density(estimated, (), {}, {**params, DIAGNOSIS_RATE: jnp.asarray(r)})[0])
+    assert np.isfinite(at(DIAGNOSIS_RATE_INIT))
+    # Flat prior on [0, 2] (log density -log 2), so at r = 0 the two analyses differ only by it
+    assert at(0.0) == pytest.approx(float(log_density(fixed, (), {}, params)[0]) - np.log(2.0), rel=1e-9)
+    assert at(1.0) != pytest.approx(at(0.0))

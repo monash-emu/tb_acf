@@ -87,16 +87,29 @@ PARAMETERS: dict[str, ParameterInfo] = {
     ),
     "extent_drift_extrapulmonary": ParameterInfo(
         r"$v_E$", "drift towards greater extent (severity) in the extrapulmonary row",
-        "per year", -0.12,
-        "chosen so that extrapulmonary disease is about 17% of passive detections in demo setting B (6 x 6 grid, "
-        "with the placeholder detection parameters; 12% at -0.2, 19% at -0.1), as in most settings' notifications. "
-        "No cohort is extrapulmonary, so the cohort stage cannot estimate it; to be refined with programme data",
+        "per year", -0.45,
+        "placeholder, set at the cohort stage's 50/50 timing run (posterior medians, typical cohort, 6 x 6 grid) so "
+        "that extrapulmonary disease is 20% of prevalence (its share of entry) and 16% of patients at diagnosis "
+        "(15-20% of notified TB in most settings), and an extrapulmonary entrant stays as long as a pulmonary one "
+        "(0.57 years); between the C end's drift (-0.66) and no drift. The earlier -0.12, set on placeholder "
+        "detection parameters, made it half of prevalence. No cohort is extrapulmonary, so the cohort stage cannot "
+        "estimate it; to be revisited in the progression stage",
     ),
     "extrapulmonary_share": ParameterInfo(
-        "", "share of new active TB that starts extrapulmonary (the rest is spread evenly over the pulmonary rows)",
+        "", "share of new active TB that starts extrapulmonary (the rest starts in the first pulmonary row, at "
+        "the C end of the focus axis)",
         "proportion", 0.2,
         "the share in the earlier landscape (extrapulmonary disease was the band y < 0.2, with even entry over "
         "focus); extrapulmonary TB is about 15-20% of notified TB in most settings",
+    ),
+    "diagnosis_rate": ParameterInfo(
+        "$r$", "rate of diagnosis at full extent before the cohorts were diagnosed (hazard r * x on the landscape); "
+        "it depletes the undiagnosed population, so it shapes only where the historical cohorts start "
+        "(tb_acf.active_course.diagnosed_distribution), and is not a flow of any model",
+        "per year", 0.0,
+        "0 (no depletion: patients are diagnosed in proportion to time spent in a cell times its extent) in the "
+        "main analysis; estimated in the other main analysis (Uniform(0, 2), tb_acf.cohort_stage.fit; "
+        "docs/cohort-stage.md)",
     ),
     # --- Background mortality ----------------------------------------------------------------
     "background_mortality_rate": ParameterInfo(

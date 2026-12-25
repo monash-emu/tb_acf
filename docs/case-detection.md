@@ -71,7 +71,7 @@ enough to justify the extra parameters.
 ## 3. The form along each axis
 
 Extent and focus have no natural scale: the dynamics define them (constant diffusion and drift on
-extent; uniform entry on focus, landscape note section 8), so there is no reason in advance for
+extent; on focus, entry at the C end, focus drift and the O/C threshold, landscape note section 8), so there is no reason in advance for
 detection to be linear in either. Each axis gets the simplest form its clinical meaning allows,
 with a parameter only where the shape matters for the results and data could inform it. The two
 axes have different reasons, so they have different forms; there is no shared family.
@@ -139,7 +139,8 @@ to give competing rates:
 - *death* on treatment: `prop_unsuccessful_death` of the unsuccessful share, less the background
   deaths expected during the course ($1 - e^{-\delta\mu}$, which leave through background death);
 - *relapse*, the rest of the unsuccessful share, back to the minimal-extent column of the active
-  grid, spread evenly over the focus rows like new disease (tb_macroeconomics sent it to
+  grid, entering like new disease (written when that was spread evenly over the focus rows; now the
+  first pulmonary row, to be revisited in the simulation stage) (tb_macroeconomics sent it to
   subclinical, low-infectious TB).
 
 Treatment success and the deaths' share are constant placeholders (Vietnam, WHO outcomes

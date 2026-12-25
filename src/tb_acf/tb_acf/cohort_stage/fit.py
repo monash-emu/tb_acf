@@ -17,6 +17,11 @@ the O shares of the studies that report both O and C cohorts anchor the focus ax
 (``CohortLikelihood.open_share_loglik``, at the typical cohort, with its own overdispersion);
 each cohort's background death rate is fixed (``tb_acf.cohort_stage.background_mortality``), and
 so are the extrapulmonary row's parameters (no cohort was extrapulmonary).
+
+There are two main analyses (docs/cohort-stage.md): the rate of diagnosis before the cohorts were
+diagnosed (``diagnosis_rate``, which depletes the undiagnosed population and so moves where the
+cohorts start) fixed at 0, and estimated (``DIAGNOSIS_RATE_PRIOR``, shared by every cohort;
+``hierarchical_model(..., estimate_diagnosis_rate=True)``).
 """
 
 from __future__ import annotations
@@ -39,6 +44,7 @@ import pandas as pd
 from numpyro.diagnostics import split_gelman_rubin
 from numpyro.infer import MCMC, NUTS, init_to_value
 
+from tb_acf.active_course import DIAGNOSIS_RATE
 from tb_acf.cohort_stage.model import OPEN_FOCUS_MIN, CohortLikelihood
 from tb_acf.io import save_idata
 
@@ -79,19 +85,33 @@ PRIORS: dict[str, Prior] = {
                                   "log of extent_diffusion (D_x), the waxing and waning of extent; lognormal, median 0.05"),
     "log_focus_diffusion": Prior(lambda: dist.Uniform(np.log(1e-4), np.log(0.1)), "Uniform(log 1e-4, log 0.1)", "log per year",
                                  "log of focus_diffusion (D_y), leakage between focus rows"),
-    "focus_drift": Prior(lambda: dist.Uniform(0.0, 1.0), "Uniform(0, 1)", "per year",
+    "focus_drift": Prior(lambda: dist.Uniform(0.0, 5.0), "Uniform(0, 5)", "per year",
                          "v_F: focus drift towards the O end at maximal extent (focus drift v_F * x)"),
 }
+# The prior of diagnosis_rate (r) in the analysis that estimates it: flat, from no depletion to a mean
+# time to diagnosis of half a year at full extent
+DIAGNOSIS_RATE_PRIOR = Prior(lambda: dist.Uniform(0.0, 2.0), "Uniform(0, 2)", "per year",
+                             "r: rate of diagnosis at full extent before the cohorts were diagnosed (hazard r * x), "
+                             "which depletes the undiagnosed population; shared by every cohort")
 SHARED_SITES = tuple(PRIORS)
+
+
+def shared_sites(estimate_diagnosis_rate: bool = False) -> tuple[str, ...]:
+    """The sampled shared (non-cohort) sites: ``SHARED_SITES``, and ``diagnosis_rate`` if estimated."""
+    return SHARED_SITES + ((DIAGNOSIS_RATE,) if estimate_diagnosis_rate else ())
+
+
 # Deterministic sites: the natural-scale diffusions and each cohort's two drifts
 COHORT_DRIFTS = ("extent_drift_open", "extent_drift_closed")
 
-# Where the chains start: near an earlier fit's posterior (each z_i at 0)
-# (results/cohort_stage/nuts_200x200, re-expressed on the pulmonary axis: tb_acf.parameters)
-INIT_VALUES = {"extent_drift_open_mean": 0.71, "extent_drift_open_sd": 0.16, "extent_drift_closed_mean": -1.3,
-               "extent_drift_closed_sd": 0.2, "overdispersion": 0.04, "open_share_overdispersion": 0.05,
-               "log_extent_diffusion": np.log(0.038),
-               "log_focus_diffusion": np.log(0.016), "focus_drift": 0.038}
+# Where the chains start (each z_i at 0): the best fit with every cohort at the same drifts (no
+# between-cohort SD), found by L-BFGS-B from several starts on the 6 x 6 grid, with diagnosis_rate 0
+# (docs/cohort-stage.md); the SDs are guesses. Starting here keeps the chains away from a poor local
+# optimum with almost no O share. diagnosis_rate, when estimated, starts just above 0.
+INIT_VALUES = {"extent_drift_open_mean": 0.06, "extent_drift_open_sd": 0.1, "extent_drift_closed_mean": -0.49,
+               "extent_drift_closed_sd": 0.2, "overdispersion": 0.034, "open_share_overdispersion": 0.04,
+               "log_extent_diffusion": -2.73, "log_focus_diffusion": -6.76, "focus_drift": 0.87}
+DIAGNOSIS_RATE_INIT = 0.05
 
 # NUTS settings: a dense mass matrix over the shared sites (they are correlated) and at most
 # 2^8 - 1 = 255 gradient steps per draw
@@ -104,19 +124,24 @@ def prior_table() -> pd.DataFrame:
     return pd.DataFrame({k: {"prior": p.text, "units": p.units, "meaning": p.meaning} for k, p in PRIORS.items()}).T
 
 
-def hierarchical_model(likelihood: CohortLikelihood):
-    """The cohort stage numpyro model (module docstring), with the priors in ``PRIORS``."""
+def hierarchical_model(likelihood: CohortLikelihood, estimate_diagnosis_rate: bool = False):
+    """The cohort stage numpyro model (module docstring), with the priors in ``PRIORS`` (and
+    ``DIAGNOSIS_RATE_PRIOR`` if ``estimate_diagnosis_rate``; otherwise ``diagnosis_rate`` is fixed,
+    ``tb_acf.parameters``)."""
     n = likelihood.data.cohort_ids.size
 
     def model():
         s = {k: numpyro.sample(k, p.make()) for k, p in PRIORS.items()}
+        if estimate_diagnosis_rate:
+            s[DIAGNOSIS_RATE] = numpyro.sample(DIAGNOSIS_RATE, DIAGNOSIS_RATE_PRIOR.make())
         dx = numpyro.deterministic("extent_diffusion", jnp.exp(s["log_extent_diffusion"]))
         dy = numpyro.deterministic("focus_diffusion", jnp.exp(s["log_focus_diffusion"]))
         with numpyro.plate("cohort", n):
             z = numpyro.sample("z", dist.Normal(0.0, 1.0))
         v_o = numpyro.deterministic("extent_drift_open", s["extent_drift_open_mean"] + s["extent_drift_open_sd"] * z)
         v_c = numpyro.deterministic("extent_drift_closed", s["extent_drift_closed_mean"] + s["extent_drift_closed_sd"] * z)
-        nh = {"extent_diffusion": dx, "focus_diffusion": dy, "focus_drift": s["focus_drift"]}
+        nh = {"extent_diffusion": dx, "focus_diffusion": dy, "focus_drift": s["focus_drift"],
+              **({DIAGNOSIS_RATE: s[DIAGNOSIS_RATE]} if estimate_diagnosis_rate else {})}
         numpyro.factor("cohorts", likelihood.loglik(v_o, v_c, s["overdispersion"], nh))
         # The studies' O shares, at the typical cohort (z = 0)
         numpyro.factor("open_share", likelihood.open_share_loglik(
@@ -127,8 +152,9 @@ def hierarchical_model(likelihood: CohortLikelihood):
 
 def run_nuts_chunked(likelihood: CohortLikelihood, out: Path, *, warmup: int, samples: int, chunk: int = 50,
                      chains: int = 4, seed: int = 0, extend: bool = False, nuts_settings: dict = NUTS_SETTINGS,
-                     log: Callable[[str], None] = print) -> dict:
-    """Run NUTS on ``hierarchical_model``, saving as it goes; return the draws (site -> chain x draw x ...).
+                     estimate_diagnosis_rate: bool = False, log: Callable[[str], None] = print) -> dict:
+    """Run NUTS on ``hierarchical_model`` (with ``diagnosis_rate`` estimated if
+    ``estimate_diagnosis_rate``), saving as it goes; return the draws (site -> chain x draw x ...).
 
     Saves ``out/draws.npz`` (every draw so far, with the sampler's ``extra_*`` fields and the
     elapsed ``runtime`` in seconds) and ``out/state.pkl`` (the sampler state) after warm-up and
@@ -138,24 +164,36 @@ def run_nuts_chunked(likelihood: CohortLikelihood, out: Path, *, warmup: int, sa
     before JAX started.
     """
     out.mkdir(parents=True, exist_ok=True)
-    init = {**INIT_VALUES, "z": jnp.zeros(likelihood.data.cohort_ids.size)}
-    kernel = NUTS(hierarchical_model(likelihood), init_strategy=init_to_value(values=init),
-                  dense_mass=[SHARED_SITES], **nuts_settings)
+    sites = shared_sites(estimate_diagnosis_rate)
+    init = {**INIT_VALUES, **({DIAGNOSIS_RATE: DIAGNOSIS_RATE_INIT} if estimate_diagnosis_rate else {}),
+            "z": jnp.zeros(likelihood.data.cohort_ids.size)}
+    kernel = NUTS(hierarchical_model(likelihood, estimate_diagnosis_rate), init_strategy=init_to_value(values=init),
+                  dense_mass=[sites], **nuts_settings)
     mcmc = MCMC(kernel, num_warmup=max(warmup, 1), num_samples=chunk, num_chains=chains,
                 chain_method="parallel", progress_bar=True)
     draws: dict[str, list] = {}
     t0 = time.time()
 
+    # Each file is written to a temporary name and then renamed, so a job killed mid-write (a
+    # Slurm timeout) leaves the last complete one. The state is saved before the draws: a job
+    # killed between them loses that chunk's draws when resumed, rather than repeating them.
     def save_state():
-        with open(out / "state.pkl", "wb") as f:
+        with open(out / "state.pkl.tmp", "wb") as f:
             pickle.dump(jax.device_get(mcmc.last_state), f)  # blocks until the computation is done
+        (out / "state.pkl.tmp").replace(out / "state.pkl")
+
+    def save_draws(merged):
+        with open(out / "draws.npz.tmp", "wb") as f:
+            np.savez(f, runtime=time.time() - t0, **merged)
+        (out / "draws.npz.tmp").replace(out / "draws.npz")
 
     if extend:
         with open(out / "state.pkl", "rb") as f:
             mcmc.post_warmup_state = pickle.load(f)
-        old = np.load(out / "draws.npz")
-        draws = {k: [old[k]] for k in old.files if k != "runtime"}
-        t0 -= float(old["runtime"])
+        if (out / "draws.npz").exists():  # absent if a run stopped after warm-up, before its first chunk
+            old = np.load(out / "draws.npz")
+            draws = {k: [old[k]] for k in old.files if k != "runtime"}
+            t0 -= float(old["runtime"])
     else:
         mcmc.warmup(jax.random.PRNGKey(seed), extra_fields=EXTRA_FIELDS, collect_warmup=False)
         save_state()
@@ -174,14 +212,14 @@ def run_nuts_chunked(likelihood: CohortLikelihood, out: Path, *, warmup: int, sa
         done += chunk
         merged = {k: np.concatenate(v, axis=1) for k, v in draws.items()}
         save_state()
-        np.savez(out / "draws.npz", runtime=time.time() - t0, **merged)
+        save_draws(merged)
         n_draws = merged["focus_drift"].shape[1]
-        rhat = {k: float(split_gelman_rubin(merged[k])) for k in SHARED_SITES} if n_draws >= 4 else {}
+        rhat = {k: float(split_gelman_rubin(merged[k])) for k in sites} if n_draws >= 4 else {}
         worst = max(rhat, key=rhat.get) if rhat else None
         log(f"[{(time.time() - t0) / 60:.0f} min] {n_draws} draws per chain; divergences "
             f"{int(merged['extra_diverging'].sum())}, steps per draw {merged['extra_num_steps'].mean():.0f}"
             + (f"; max R-hat {rhat[worst]:.2f} ({worst})" if worst else ""))
-    return merged
+    return {**merged, "runtime": np.asarray(time.time() - t0)}
 
 
 def draws_to_idata(draws: dict) -> az.InferenceData:
@@ -211,9 +249,42 @@ def new_cohort_drifts(post: dict, seed: int = 0) -> tuple[np.ndarray, np.ndarray
             post["extent_drift_closed_mean"] + post["extent_drift_closed_sd"] * z)
 
 
+def natural_history_sites(post: dict) -> tuple[str, ...]:
+    """The shared natural-history parameters in a posterior: the diffusions, focus drift, and
+    ``diagnosis_rate`` if it was estimated."""
+    return ("extent_diffusion", "focus_diffusion", "focus_drift") + ((DIAGNOSIS_RATE,) if DIAGNOSIS_RATE in post else ())
+
+
 def shared_natural_history(post: dict, i) -> dict:
     """The shared natural-history parameters of posterior draw(s) ``i`` (``flat_posterior``)."""
-    return {k: post[k][i] for k in ("extent_diffusion", "focus_diffusion", "focus_drift")}
+    return {k: post[k][i] for k in natural_history_sites(post)}
+
+
+def typical_cohort_derived(likelihood: CohortLikelihood, post: dict) -> dict[str, np.ndarray]:
+    """Derived outputs of every posterior draw (``flat_posterior``) for the typical cohort (both drifts
+    at their between-cohort means, the mean background death rate): ``open_share`` (the O share of
+    pulmonary patients at diagnosis), and ``prevalence`` and ``at_diagnosis``, each the share of
+    every active cell (draw x focus row x extent column, the rows in ``focus`` trait order, from
+    the extrapulmonary row; each draw sums to 1)."""
+    from tb_acf.active_course import diagnosed_distribution, steady_state_prevalence
+    from tb_acf.cohort_stage.model import BACKGROUND_MORTALITY_RATE
+
+    m = likelihood.model
+    pmap = m.compiled.pmap
+    cells = np.array([[pmap.select(m.state["active"] & m.focus[f] & m.extent[e])[0] for e in m.extent.traits]
+                      for f in m.focus.traits])
+    nh_sites = natural_history_sites(post)
+
+    @jax.jit
+    def one(v_o, v_c, nh):
+        p = m.params(v_o, {**nh, "extent_drift_closed": v_c, BACKGROUND_MORTALITY_RATE: likelihood.typical_background_mortality})
+        prev = steady_state_prevalence(m.compiled, p, m.state, m.focus, m.extent)[cells]
+        diag = diagnosed_distribution(m.compiled, p, m.state, m.focus, m.extent)[cells]
+        return m.open_share(p), prev / prev.sum(), diag / diag.sum()
+
+    results = [one(post["extent_drift_open_mean"][i], post["extent_drift_closed_mean"][i],
+                   {k: post[k][i] for k in nh_sites}) for i in range(post["extent_drift_open_mean"].size)]
+    return {k: np.stack([np.asarray(r[j]) for r in results]) for j, k in enumerate(("open_share", "prevalence", "at_diagnosis"))}
 
 
 def save_fit(draws: dict, likelihood: CohortLikelihood, out: Path, *, settings: dict, fixed_params: dict,
@@ -223,19 +294,23 @@ def save_fit(draws: dict, likelihood: CohortLikelihood, out: Path, *, settings: 
     Files: ``posterior.nc`` and ``sample_stats.nc`` (NetCDF3, the InferenceData groups),
     ``summary.csv`` (the shared sites and the natural-scale diffusions), ``cohort_fit.csv`` (per
     cohort: its two drifts, background death rate, and RMS difference between its reported and
-    modelled cumulative proportion dead at the posterior-mean drifts) and ``meta.json``.
+    modelled cumulative proportion dead at the posterior-mean drifts), ``derived.npz`` (the typical
+    cohort's O share and landscape for every draw, ``typical_cohort_derived``), ``landscape.html``
+    (its mean landscape, in the Coussens orientation) and ``meta.json``.
     """
     out.mkdir(parents=True, exist_ok=True)
     idata = draws_to_idata(draws)
     group_attrs = save_idata(idata, out)
-    summary = az.summary(idata, var_names=[*SHARED_SITES, "extent_diffusion", "focus_diffusion"])
+    estimated = DIAGNOSIS_RATE in draws
+    summary = az.summary(idata, var_names=[*shared_sites(estimated), "extent_diffusion", "focus_diffusion"])
     summary.to_csv(out / "summary.csv")
 
     post = flat_posterior(idata)
     data = likelihood.data
-    mean = {k: post[k].mean(0) for k in ("extent_drift_open", "extent_drift_closed", "extent_diffusion", "focus_diffusion", "focus_drift")}
+    nh_sites = natural_history_sites(post)
+    mean = {k: post[k].mean(0) for k in ("extent_drift_open", "extent_drift_closed", *nh_sites)}
     curves = np.asarray(likelihood.cohort_curves(mean["extent_drift_open"], mean["extent_drift_closed"],
-                                                 {k: mean[k] for k in ("extent_diffusion", "focus_diffusion", "focus_drift")}))
+                                                 {k: mean[k] for k in nh_sites}))
     resid = np.where(data.observed_mask, curves[:, 1:] - np.nan_to_num(data.proportion_dead), 0.0)
     n_obs = data.observed_mask.sum(-1)
     q = lambda k, p: np.quantile(post[k], p, axis=0)
@@ -250,6 +325,17 @@ def save_fit(draws: dict, likelihood: CohortLikelihood, out: Path, *, settings: 
     )
     cohort_fit.to_csv(out / "cohort_fit.csv")
 
+    from tb_acf.plotting import plot_landscape
+
+    derived = typical_cohort_derived(likelihood, post)
+    np.savez(out / "derived.npz", focus=np.array(likelihood.model.focus.traits),
+             extent=np.array(likelihood.model.extent.traits), **derived)
+    index = pd.Index(likelihood.model.focus.traits, name="focus")
+    columns = pd.Index(likelihood.model.extent.traits, name="extent")
+    frames = {name: pd.DataFrame(100 * derived[key].mean(0), index=index, columns=columns)
+              for name, key in (("prevalence", "prevalence"), ("at diagnosis", "at_diagnosis"))}
+    plot_landscape(frames).write_html(out / "landscape.html", include_plotlyjs="cdn")
+
     rhat_cohort = az.rhat(idata, var_names=list(COHORT_DRIFTS))
     model = likelihood.model
     git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, cwd=root)
@@ -257,7 +343,9 @@ def save_fit(draws: dict, likelihood: CohortLikelihood, out: Path, *, settings: 
         "git_commit": git("rev-parse", "HEAD").stdout.strip(),
         "git_dirty": bool(git("diff", "--quiet", "--", "src").returncode),
         "settings": settings,
-        "priors": {k: p.text for k, p in PRIORS.items()},
+        "priors": {**{k: p.text for k, p in PRIORS.items()},
+                   **({DIAGNOSIS_RATE: DIAGNOSIS_RATE_PRIOR.text} if estimated else {})},
+        "diagnosis_rate": "estimated" if estimated else fixed_params.get(DIAGNOSIS_RATE, 0.0),
         "idata_group_attrs": group_attrs,
         "runtime_seconds": float(draws.get("runtime", np.nan)),
         "fixed_params": fixed_params,
@@ -275,6 +363,9 @@ def save_fit(draws: dict, likelihood: CohortLikelihood, out: Path, *, settings: 
         "max_rhat_shared": float(summary["r_hat"].max()),
         "min_ess_bulk_shared": float(summary["ess_bulk"].min()),
         "max_rhat_cohort_drifts": float(max(float(rhat_cohort[k].max()) for k in COHORT_DRIFTS)),
+        "open_share_typical_cohort": {"mean": float(derived["open_share"].mean()),
+                                      "2.5%": float(np.quantile(derived["open_share"], 0.025)),
+                                      "97.5%": float(np.quantile(derived["open_share"], 0.975))},
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=2, default=str))
     return meta

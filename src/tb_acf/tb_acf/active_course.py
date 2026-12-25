@@ -62,10 +62,14 @@ cell centres, ``(w + 1/m) / 2`` apart, so the rates converge as ``m`` grows and 
 row means the same at any grid size.
 
 Entry from the incipient state is into column 1: a share ``extrapulmonary_share`` into the
-extrapulmonary row, and the rest spread evenly over the pulmonary rows (``entry_focus_split``).
+extrapulmonary row, and the rest into the first pulmonary row, at the C end of the focus axis
+(``entry_focus_split``). New disease is minimal and far from the airways, and focus drift carries
+it towards the O end as it extends.
 
-Historical cohorts start from steady-state prevalence restricted to a band of focus
-(``occupancy_start``).
+Historical cohorts start as patients at diagnosis (``diagnosed_start``): diagnosis is a hazard
+``r x`` on the landscape (``r`` = ``diagnosis_rate``, per year at full extent), so patients are
+diagnosed in proportion to the time they spend in each cell times its extent. The cohort's
+distribution is that, restricted to a band of focus (docs/active-tb-landscape.md, section 8).
 """
 
 from __future__ import annotations
@@ -93,6 +97,10 @@ EXTENT_DIFFUSION = "extent_diffusion"
 FOCUS_DIFFUSION = "focus_diffusion"
 FOCUS_DRIFT = "focus_drift"
 EXTRAPULMONARY_SHARE = "extrapulmonary_share"
+# The rate of diagnosis at full extent (per year), which depletes the undiagnosed population before
+# the cohorts are diagnosed (diagnosed_distribution); 0 (no depletion) unless given. Not a flow of
+# any model: it only shapes where the cohorts start.
+DIAGNOSIS_RATE = "diagnosis_rate"
 
 # The landscape parameters, in the order of docs/active-tb-landscape.md. Their symbols, meanings
 # and units are in tb_acf.parameters.PARAMETERS. Axis lengths are 1, so drifts are per year and
@@ -116,10 +124,12 @@ def extrapulmonary_width(extrapulmonary_share):
     """Notional width ``w`` of the extrapulmonary row on the focus axis, in pulmonary axis lengths
     (docs/active-tb-landscape.md, section 3.1).
 
-    Uniform entry makes pulmonary focus the quantile of new pulmonary cases (section 8). Extending
-    that scale to the extrapulmonary row, whose share of entry is ``p_E``, gives it the width
     ``w = p_E / (1 - p_E)`` (0.25 at ``p_E = 0.2``, the exchange of the earlier landscape, in which
-    extrapulmonary disease was the band y < 0.2 of the focus axis). ``p_E`` must lie in (0, 1).
+    extrapulmonary disease was the band y < 0.2 of the focus axis). It was derived when entry was
+    spread evenly over the pulmonary rows, which made pulmonary focus the quantile of new pulmonary
+    cases, and this extended that scale to the extrapulmonary row (whose share of entry is ``p_E``).
+    Entry is now into the first pulmonary row (section 8), so that reading no longer holds; the
+    width is kept as it was (TASKS). ``p_E`` must lie in (0, 1).
     """
     return extrapulmonary_share / (1.0 - extrapulmonary_share)
 
@@ -359,15 +369,14 @@ def add_active_course(
 
 def entry_focus_shares(focus: Property, extrapulmonary_share) -> dict[str, object]:
     """Share of entrants into each focus row: ``extrapulmonary_share`` into the extrapulmonary
-    row (if there is one), the rest spread evenly over the pulmonary rows. Works with numbers,
-    JAX values or rate expressions."""
+    row (if there is one), the rest into the first pulmonary row (the C end of the focus axis;
+    docs/active-tb-landscape.md, section 8), none into the other rows. Works with numbers, JAX
+    values or rate expressions."""
     pulmonary = axis_traits(focus)
-    if EXTRAPULMONARY_TRAIT not in focus.traits:
-        return {f: 1.0 / len(pulmonary) for f in pulmonary}
-    return {
-        EXTRAPULMONARY_TRAIT: extrapulmonary_share,
-        **{f: (1.0 - extrapulmonary_share) / len(pulmonary) for f in pulmonary},
-    }
+    has_extrapulmonary = EXTRAPULMONARY_TRAIT in focus.traits
+    pulmonary_share = 1.0 - extrapulmonary_share if has_extrapulmonary else 1.0
+    pulmonary_shares = {f: (pulmonary_share if k == 0 else 0.0) for k, f in enumerate(pulmonary)}
+    return {**({EXTRAPULMONARY_TRAIT: extrapulmonary_share} if has_extrapulmonary else {}), **pulmonary_shares}
 
 
 def entry_focus_split(focus: Property) -> dict[str, dict[str, object]]:
@@ -428,40 +437,70 @@ def focus_band_weights(focus: Property, lower: float, upper: float) -> dict[str,
     return {**extrapul_weight, **weights}
 
 
-def steady_state_prevalence(
-    compiled, params: dict, state_prop: Property, focus: Property, extent: Property
+def diagnosis_weights(compiled, state_prop: Property, extent: Property) -> np.ndarray:
+    """The relative diagnosis hazard ``w = x`` of each compartment (the cell average of ``x``
+    over its extent column, which is the column's centre), 0 outside the active cells
+    (docs/active-tb-landscape.md, section 8)."""
+    pmap = compiled.pmap
+    weights = np.zeros(pmap.size)
+    for e, x in cell_centres(extent).items():
+        weights[pmap.select(state_prop["active"] & extent[e])] = x
+    return weights
+
+
+def undiagnosed_occupancy(
+    compiled, params: dict, state_prop: Property, focus: Property, extent: Property, diagnosis_rate=0.0
 ):
-    """Steady-state prevalence of untreated active TB, up to a constant: one value per
+    """Expected time one entrant spends undiagnosed in each cell (years), one value per
     compartment in ``compiled.pmap`` order (zero outside the active cells).
 
-    With constant entry into column 1 (split over the rows as in the population model,
-    ``entry_focus_shares``), steady-state prevalence in each active cell is proportional to the
-    expected time one entrant spends there, ``tau = (-Q)^-1 e``. Here ``Q`` is the generator of
-    the active cells (moves, healing, TB death and any other exits in ``compiled``) and ``e`` the
-    entry distribution. The model is linear, so ``Q`` is the Jacobian of its vector field.
-    Prevalence does not depend on how much incidence there is, only on the parameters of the
-    active course, so this is computed for each parameter set. JAX-traceable in ``params``.
+    With constant entry ``e`` into column 1 (split over the rows as in the population model,
+    ``entry_focus_shares``), and diagnosis as an extra exit at rate ``r w`` (``r`` =
+    ``diagnosis_rate``, ``w`` = ``diagnosis_weights``), the time in each active cell is
+    ``tau = (-(Q - diag(r w)))^-1 e``. ``Q`` is the generator of the active cells (moves, healing,
+    TB death and any other exits in ``compiled``), the Jacobian of its (linear) vector field. It
+    is proportional to the steady-state prevalence of undiagnosed TB, which does not depend on how
+    much incidence there is. JAX-traceable in ``params`` and ``diagnosis_rate``.
     """
     pmap = compiled.pmap
     active = pmap.select(state_prop["active"])
     entry = jnp.zeros(pmap.size)
-    for f, share in entry_focus_shares(
-        focus, params.get(EXTRAPULMONARY_SHARE, 0.0)
-    ).items():
-        entry = entry.at[
-            pmap.select(state_prop["active"] & focus[f] & extent[extent.traits[0]])
-        ].set(share)
+    for f, share in entry_focus_shares(focus, params.get(EXTRAPULMONARY_SHARE, 0.0)).items():
+        entry = entry.at[pmap.select(state_prop["active"] & focus[f] & extent[extent.traits[0]])].set(share)
 
     def field(y):
         return jnp.asarray(compiled.vector_field(0.0, y, params))
 
     generator = jax.jacfwd(field)(jnp.zeros(pmap.size))[np.ix_(active, active)]
-    return (
-        jnp.zeros(pmap.size).at[active].set(jnp.linalg.solve(-generator, entry[active]))
-    )
+    diagnosis = diagnosis_rate * jnp.asarray(diagnosis_weights(compiled, state_prop, extent)[active])
+    tau = jnp.linalg.solve(-(generator - jnp.diag(diagnosis)), entry[active])
+    return jnp.zeros(pmap.size).at[active].set(tau)
 
 
-def occupancy_start(
+def steady_state_prevalence(
+    compiled, params: dict, state_prop: Property, focus: Property, extent: Property
+):
+    """Steady-state prevalence of untreated active TB, up to a constant: the time one entrant
+    spends in each cell with no diagnosis (``undiagnosed_occupancy`` at ``r = 0``), one value per
+    compartment in ``compiled.pmap`` order. JAX-traceable in ``params``."""
+    return undiagnosed_occupancy(compiled, params, state_prop, focus, extent)
+
+
+def diagnosed_distribution(
+    compiled, params: dict, state_prop: Property, focus: Property, extent: Property
+):
+    """Where people are on the landscape when they are diagnosed, up to a constant: the flux of
+    diagnoses out of each cell, ``r w tau``, divided by ``r`` (docs/active-tb-landscape.md,
+    section 8). ``tau`` is ``undiagnosed_occupancy`` at ``r = params[DIAGNOSIS_RATE]`` (0 if
+    absent) and ``w = x`` (``diagnosis_weights``). At ``r = 0`` (no depletion, the limit of rare
+    diagnosis) it is prevalence times extent: a person is diagnosed in proportion to the time spent
+    in a cell and its extent. One value per compartment in ``compiled.pmap`` order; JAX-traceable
+    in ``params``."""
+    tau = undiagnosed_occupancy(compiled, params, state_prop, focus, extent, params.get(DIAGNOSIS_RATE, 0.0))
+    return tau * jnp.asarray(diagnosis_weights(compiled, state_prop, extent))
+
+
+def diagnosed_start(
     compiled,
     params: dict,
     state_prop: Property,
@@ -470,9 +509,9 @@ def occupancy_start(
     y_lower: float,
     y_upper: float,
 ):
-    """Initial state for a cohort drawn from prevalent untreated TB in a focus band.
+    """Initial state for a cohort of patients at diagnosis in a focus band.
 
-    Steady-state prevalence (``steady_state_prevalence``) restricted to the band
+    The distribution at diagnosis (``diagnosed_distribution``) restricted to the band
     ``y_lower <= y < y_upper`` of the pulmonary axis (with partial rows, as in
     :func:`focus_band_weights`; never the extrapulmonary row) and normalised to one person.
     Returns a ``y0`` array for ``compiled.run``, in ``compiled.pmap`` order. JAX-traceable in
@@ -482,9 +521,7 @@ def occupancy_start(
     band = np.zeros(pmap.size)
     for f, share in focus_band_weights(focus, y_lower, y_upper).items():
         band[pmap.select(state_prop["active"] & focus[f])] = share
-    weighted = (
-        steady_state_prevalence(compiled, params, state_prop, focus, extent) * band
-    )
+    weighted = diagnosed_distribution(compiled, params, state_prop, focus, extent) * band
     return weighted / weighted.sum()
 
 

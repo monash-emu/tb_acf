@@ -13,6 +13,39 @@ from tb_acf.cohort_stage.background_mortality import background_mortality_table
 DATA_DIR = Path(__file__).resolve().parents[4] / "data"
 # Cohort type (O or C, the two ends of the pulmonary focus axis) from Ragonnet et al.'s smear status
 COHORT_TYPES = {"positive": "O", "negative": "C"}
+# Baart De La Faille's patients were all smear-positive at admission. Ragonnet et al. split each
+# period's patients by smear status before discharge: positive ("positive") or negative
+# ("negative", cohort names ending in BAART_NEGATIVE_SUFFIX). The split is by their later course, so
+# each period's two cohorts are pooled into one O cohort (pool_baart; TASKS C7).
+BAART = "Baart De La Faille"
+BAART_NEGATIVE_SUFFIX = "_smear_unsure"
+
+
+def pool_baart(cohorts: pd.DataFrame, obs: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Pool each period's two Baart De La Faille cohorts (smear-positive at admission, split by smear
+    status before discharge) into one smear-positive cohort.
+
+    The pooled cohort keeps the smear-positive cohort's ID and row, with the two sizes summed. Its
+    cumulative percentage dead at each report is the two cohorts' percentages weighted by their
+    sizes (both report at the same times). ``cohorts`` is indexed by ``cohort_id``; returns the
+    cohorts and observations with the smear-negative cohorts gone.
+    """
+    cohorts, obs = cohorts.copy(), obs.copy()
+    baart = cohorts[cohorts["author"] == BAART]
+    negative = baart[baart["cohort_name"].str.endswith(BAART_NEGATIVE_SUFFIX)]
+    positive_id = {name: i for i, name in baart["cohort_name"].items()}
+    for neg_id, name in negative["cohort_name"].items():
+        pos_id = positive_id[name.removesuffix(BAART_NEGATIVE_SUFFIX)]
+        sizes = cohorts.loc[[pos_id, neg_id], "cohort_size"].astype(float)
+        pos = obs[obs["cohort_id"] == pos_id].set_index("time_years")["perc_death"]
+        neg = obs[obs["cohort_id"] == neg_id].set_index("time_years")["perc_death"]
+        if not pos.index.equals(neg.index):
+            raise ValueError(f"Baart cohorts {pos_id} and {neg_id} report at different times")
+        pooled = (pos * sizes[pos_id] + neg * sizes[neg_id]) / sizes.sum()
+        obs.loc[obs["cohort_id"] == pos_id, "perc_death"] = pooled.loc[obs.loc[obs["cohort_id"] == pos_id, "time_years"]].to_numpy()
+        cohorts.loc[pos_id, "cohort_size"] = int(sizes.sum())
+    cohorts = cohorts.drop(index=negative.index)
+    return cohorts, obs[~obs["cohort_id"].isin(negative.index)]
 
 
 @dataclass(frozen=True)
@@ -20,7 +53,7 @@ class CohortData:
     """One set of cohorts (O, C or both) and their observations.
 
     Attributes:
-        cohorts: one row per cohort in the source file (all smear statuses), indexed by
+        cohorts: one row per cohort in the source file (all smear statuses; Baart De La Faille's pooled, ``pool_baart``), indexed by
             ``cohort_id``, with ``author``, ``smear_status`` (Ragonnet et al.'s label), ``cohort_type``
             (``COHORT_TYPES``), ``cohort_size`` and so on.
         observations: the long-format observations of the selected cohorts after time 0:
@@ -64,8 +97,9 @@ class CohortData:
 
 def load_cohorts(cohort_types: str | tuple[str, ...] = ("O", "C"), data_dir: Path = DATA_DIR) -> CohortData:
     """Read the cohort CSVs in ``data/`` and keep the cohorts of these types (``"O"``, ``"C"`` or
-    both, the default). Ragonnet et al.'s smear status is used as is (``COHORT_TYPES``), so the four
-    Baart De La Faille "smear_unsure" cohorts are C (TASKS C7).
+    both, the default). Ragonnet et al.'s smear status sets each cohort's type (``COHORT_TYPES``),
+    after Baart De La Faille's two cohorts of each period are pooled into one O cohort
+    (``pool_baart``; TASKS C7).
 
     The CSVs are written by ``tools/extract_ragonnet_cohorts.py``; the newest-named pair is
     not chosen deliberately, so keep one pair in ``data/``.
@@ -73,6 +107,7 @@ def load_cohorts(cohort_types: str | tuple[str, ...] = ("O", "C"), data_dir: Pat
     cohorts = pd.read_csv(next(Path(data_dir).glob("ragonnet_cohorts_*.csv")), index_col="cohort_id")
     cohorts["cohort_type"] = cohorts["smear_status"].map(COHORT_TYPES)
     obs = pd.read_csv(next(Path(data_dir).glob("ragonnet_observations_*.csv")))
+    cohorts, obs = pool_baart(cohorts, obs)
     types = (cohort_types,) if isinstance(cohort_types, str) else tuple(cohort_types)
     selected = cohorts.index[cohorts["cohort_type"].isin(types)]
     at_zero = obs[obs["time_years"] == 0]

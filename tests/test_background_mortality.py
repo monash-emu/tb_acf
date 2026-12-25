@@ -34,7 +34,8 @@ def test_quirks_kept(data, table):
     assert age_bands("0-14:4.9;65-100:7") == [(0, 14, 4.9), (65, 75, 7.0)]  # an open band counts as ten years
     assert [cohort_sex(n) for n in ("Women", "men_20_21", "women_1930", "22_25", np.nan)] == ["female", "male", "female", "all", "all"]
     unknown = data.cohorts["age_distribution"].isna()
-    assert (table.loc[unknown, "all_cause_mortality_rate"] == UNKNOWN_AGE_RATE).all() and unknown.sum() == 40
+    assert (table.loc[unknown, "all_cause_mortality_rate"] == UNKNOWN_AGE_RATE).all()
+    assert unknown.sum() == 36  # 40 in the source file, less four Baart De La Faille cohorts pooled into the others
     assert table.loc[57, "life_table_year"] == 1925  # floor of the mean of 1916 and 1935
 
 
