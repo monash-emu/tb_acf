@@ -9,9 +9,12 @@ from numpyro.infer.util import log_density
 from tb_acf.active_course import DIAGNOSIS_RATE, axis_traits, diagnosed_distribution, focus_band_weights, grid
 from tb_acf.cohort_stage.data import BAART, load_cohorts
 from tb_acf.cohort_stage.fit import (
-    DIAGNOSIS_RATE_INIT, INIT_VALUES, PRIORS, hierarchical_model, load_fit, run_nuts_chunked, shared_sites,
+    DIAGNOSIS_RATE_INIT, INIT_VALUES, PRIORS, cohort_end_drifts, hierarchical_model, load_fit, run_nuts_chunked, shared_sites,
 )
-from tb_acf.cohort_stage.model import BACKGROUND_MORTALITY_RATE, FOCUS_BANDS, OPEN_FOCUS_MIN, CohortLikelihood, build_cohort_model
+from tb_acf.cohort_stage.model import (
+    BACKGROUND_MORTALITY_RATE, FIT_DT, FOCUS_BANDS, OPEN_FOCUS_MIN, CohortLikelihood, build_cohort_model, end_drifts,
+)
+from tb_acf.parameters import FIXED_PARAMS
 
 NH = {"extent_diffusion": 0.04, "focus_diffusion": 0.01, "focus_drift": 0.03}
 
@@ -87,15 +90,18 @@ def test_hierarchical_model_density_and_drifts(likelihood):
     value, trace = log_density(model, (), {}, params)
     grad = jax.grad(lambda p: log_density(model, (), {}, p)[0])(params)
     assert np.isfinite(float(value)) and all(np.isfinite(np.asarray(g)).all() for g in grad.values())
-    # Each cohort's effect moves the drift at its own end only
+    # Each cohort's effect moves the drift at the middle of its own half only (y = 0.75 or 0.25 on the line between its ends)
     is_open = likelihood.data.cohort_type == "O"
-    assert np.allclose(trace["extent_drift_open"]["value"], INIT_VALUES["extent_drift_open_mean"] + INIT_VALUES["extent_drift_open_sd"] * z * is_open)
-    assert np.allclose(trace["extent_drift_closed"]["value"], INIT_VALUES["extent_drift_closed_mean"] + INIT_VALUES["extent_drift_closed_sd"] * z * ~is_open)
+    v_o, v_c = (np.asarray(trace[k]["value"]) for k in ("extent_drift_open", "extent_drift_closed"))
+    assert np.allclose(0.75 * v_o + 0.25 * v_c, INIT_VALUES["extent_drift_open_mid_mean"] + INIT_VALUES["extent_drift_open_mid_sd"] * z * is_open)
+    assert np.allclose(0.25 * v_o + 0.75 * v_c, INIT_VALUES["extent_drift_closed_mid_mean"] + INIT_VALUES["extent_drift_closed_mid_sd"] * z * ~is_open)
+    typical = [float(trace[k]["value"]) for k in ("extent_drift_open_mean", "extent_drift_closed_mean")]
+    assert typical == pytest.approx([0.06, -0.49]) and cohort_end_drifts(INIT_VALUES, "O") == pytest.approx(typical)
     # The density is the priors plus the likelihood at those drifts
     nh = {"extent_diffusion": np.exp(INIT_VALUES["log_extent_diffusion"]), "focus_diffusion": np.exp(INIT_VALUES["log_focus_diffusion"]),
           "focus_drift": INIT_VALUES["focus_drift"]}
     loglik = likelihood.loglik(trace["extent_drift_open"]["value"], trace["extent_drift_closed"]["value"], INIT_VALUES["overdispersion"], nh)
-    loglik += likelihood.open_share_loglik(INIT_VALUES["extent_drift_open_mean"], INIT_VALUES["extent_drift_closed_mean"],
+    loglik += likelihood.open_share_loglik(*typical,
                                            INIT_VALUES["open_share_overdispersion"], nh)
     log_prior = sum(float(p.make().log_prob(INIT_VALUES[k])) for k, p in PRIORS.items()) + float(
         jax.scipy.stats.norm.logpdf(z).sum())
@@ -172,3 +178,36 @@ def test_estimated_diagnosis_rate_is_a_shared_site(likelihood):
     # Flat prior on [0, 2] (log density -log 2), so at r = 0 the two analyses differ only by it
     assert at(0.0) == pytest.approx(float(log_density(fixed, (), {}, params)[0]) - np.log(2.0), rel=1e-9)
     assert at(1.0) != pytest.approx(at(0.0))
+
+
+def test_whole_year_steps_give_the_same_likelihood():
+    """The fit saves curves at whole years (FIT_DT): the same likelihood and gradient as every 0.1 years
+    (on a 2 x 2 grid, for speed)."""
+    likelihood = CohortLikelihood(build_cohort_model(*grid(2, 2)), load_cohorts())
+    n = likelihood.data.cohort_ids.size
+    yearly = CohortLikelihood(likelihood.model, likelihood.data, dt=FIT_DT)
+    f = lambda lik: jax.value_and_grad(lambda v: lik.loglik(jnp.full(n, v[0]), jnp.full(n, v[1]), 0.03, NH))(jnp.array([0.1, -0.6]))
+    (value, grad), (value_yearly, grad_yearly) = f(likelihood), f(yearly)
+    assert float(value_yearly) == pytest.approx(float(value), rel=1e-9)
+    np.testing.assert_allclose(grad_yearly, grad, rtol=1e-7)
+
+
+def test_leaving_out_the_extrapulmonary_row_is_the_same_as_leaving_it_empty():
+    data, fixed = load_cohorts(), {**FIXED_PARAMS, "extrapulmonary_share": 0.0}
+    n = data.cohort_ids.size
+    empty, absent = (CohortLikelihood(build_cohort_model(*grid(2, 2, extrapulmonary=ep), fixed), data, dt=FIT_DT) for ep in (True, False))
+    a, b = (float(lik.loglik(np.full(n, 0.2), np.full(n, -0.6), 0.03, NH) + lik.open_share_loglik(0.2, -0.6, 0.1, NH)) for lik in (empty, absent))
+    assert a == pytest.approx(b, rel=1e-9)
+
+
+def test_2x2_rows_have_the_estimated_drifts():
+    """On the 2 x 2 grid the C and O rows are at y = 0.25 and 0.75, so their extent drifts (right rate minus
+    left rate, over the number of columns) are the two the cohort stage estimates."""
+    m = build_cohort_model(*grid(2, 2, extrapulmonary=False), {**FIXED_PARAMS, "extrapulmonary_share": 0.0})
+    v_o, v_c = end_drifts(0.04, -0.41)
+    p = m.params(v_o, {**NH, "extent_drift_closed": v_c, BACKGROUND_MORTALITY_RATE: 0.0})
+    q = np.asarray(jax.jacfwd(lambda y: jnp.asarray(m.compiled.vector_field(0.0, y, p)))(jnp.zeros(m.compiled.pmap.size)))
+    cell = lambda f, e: int(m.compiled.pmap.select(m.state["active"] & m.focus[f] & m.extent[e])[0])
+    for row, drift in (("1", -0.41), ("2", 0.04)):
+        low, high = cell(row, "1"), cell(row, "2")
+        assert (q[high, low] - q[low, high]) / 2 == pytest.approx(drift)

@@ -8,7 +8,8 @@ from upwind to Scharfetter-Gummel rates; and the cohort stage became a hierarchi
 each cohort at its own two drifts, fitted to the O and C cohorts; each cohort got its own background death rate, as Ragonnet et al. set it;
 extrapulmonary disease became its own focus row, outside a purely pulmonary focus axis; and the
 cohort likelihood became beta-binomial on the deaths between reports. Then entry moved to the first pulmonary row, the cohorts started as
-patients at diagnosis, the O/C threshold moved to 0.5, and Baart De La Faille's cohorts were pooled. The simulation stage's
+patients at diagnosis, the O/C threshold moved to 0.5, and Baart De La Faille's cohorts were pooled. Then the drifts estimated
+became those at the middles of the O and C halves of the focus axis (the likelihood given each cohort's drifts did not change). The simulation stage's
 reference values were removed with it on this branch (they are on ``main``). Refactoring must leave the values unchanged. If a
 deliberate model change moves them, re-run that script and say so in the commit message.
 

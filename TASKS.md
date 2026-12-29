@@ -101,6 +101,13 @@ Method: `docs/cohort-stage.md`.
   (8 x 8 checked). Remaining: the intermediate run (R-hat < 1.05), then the long run (F6), with the
   landscape figure (Coussens orientation: low focus at the top) at each. Still open (`docs/cohort-stage.md` section 11): correlated
   drifts, grid resolution (the progression stage must use the cohort stage's grid; B1).
+- [ ] **C9. Coarser grids, for simpler models** (`docs/cohort-stage.md` section 11): the same model on 2 x 2
+  and 4 x 4 pulmonary grids, reported as compartment rates. The drifts estimated are now at the middles of the C and O
+  halves, on every grid. Done (2026-12-29): 2 x 2 with and
+  without extrapulmonary disease, 4 x 4 without. Planned: 4 x 4 with extrapulmonary disease; both 6 x 6 runs
+  again, with the new drifts. To decide: which grid to offer as the simple version (4 x 4 is close to 6 x 6;
+  on 2 x 2 the C row's rates are barely identified and the O share is too high).
+  Then the progression stage on at least 2 x 2, for its entry rates.
 - [x] **C4. Cohort starting state.** Cohorts start as patients at diagnosis (`diagnosed_start`;
   `docs/active-tb-landscape.md` section 8.2): the flux of diagnoses at hazard r x out of the
   undiagnosed steady state, restricted to the cohort's focus band (O: y >= 0.5). Replaced the

@@ -44,7 +44,8 @@ A fixed group of people with untreated active TB and no transmission
 (`tb_acf.cohort_stage.model.build_cohort_model`):
 
 - **Active TB** is the focus x extent landscape of `active-tb-landscape.md`: one extrapulmonary
-  row and 6 pulmonary focus rows (from the C end, $y = 0$, to the O end, $y = 1$) by 6 extent columns. Drift and diffusion
+  row and 6 pulmonary focus rows (from the C end, $y = 0$, to the O end, $y = 1$) by 6 extent columns in
+  the main analysis (coarser grids: section 11). Drift and diffusion
   move people between adjacent cells with Scharfetter-Gummel rates; they heal out of the first
   extent column to `recovered` and die of TB out of the last. On the pulmonary axis the extent
   drift is $v_x(y) = v_C(1 - y) + v_O\,y$, from $v_C$
@@ -65,8 +66,9 @@ A fixed group of people with untreated active TB and no transmission
 - **Background death** leaves every compartment (active and recovered) at the cohort's own
   fixed rate (section 7).
 
-The pulmonary grid is a numerical resolution of a continuous landscape, not part of the model; 3 x 3
-visibly distorts the timing of deaths.
+The pulmonary grid is a numerical resolution of a continuous landscape, not part of the model. At the
+same parameters, 3 x 3 visibly distorts the timing of deaths; fitted on a coarse grid, the parameters
+absorb some of that (section 11).
 
 ## 3. Where each cohort starts
 
@@ -114,16 +116,31 @@ $$y(t + \Delta t) = e^{Q \Delta t}\, y(t), \qquad \Delta t = \texttt{COHORT\_DT}
 
 one matrix exponential and then repeated products. The cumulative proportion dead is
 $F(t) = 1 - \sum y(t)$ (one person at the start). This matches the ODE solver to its tolerance,
-and its gradient compiles in seconds.
+and its gradient compiles in seconds. The data are at whole years, so the fit steps a year at a time
+(`FIT_DT`), which gives the same likelihood; `COHORT_DT` is for drawing curves.
 
-## 5. Between cohorts
+## 5. The estimated drifts, and how cohorts vary
 
-Each cohort $i$ has one standardised effect $z_i \sim \text{Normal}(0, 1)$ that moves the drift at
-its own end of the focus axis; its other drift stays at the mean
+**The drifts estimated are at the middles of the two halves.** The landscape's extent drift is a
+straight line along the pulmonary focus axis, and two points fix a line. The cohort stage estimates its
+values at the middle of the O half, $v_O^\text{mid} = v_x(0.75)$, and of the C half,
+$v_C^\text{mid} = v_x(0.25)$ (the middles of `FOCUS_BANDS`). The landscape itself is written in the
+drifts at the ends of the axis (`end_drifts`):
+
+$$v_O = \tfrac{3}{2} v_O^\text{mid} - \tfrac{1}{2} v_C^\text{mid}, \qquad
+v_C = \tfrac{3}{2} v_C^\text{mid} - \tfrac{1}{2} v_O^\text{mid}.$$
+
+The drifts at the middles describe typical O and C disease, and are defined the same way on every grid (their
+estimates still differ between grids, section 11); on a 2 x 2 grid they are the drifts of its two rows. The drifts at the ends, estimated until December 2026,
+are extrapolations beyond the outermost rows, most of all on coarse grids: in a trial 2 x 2 fit their
+means were correlated at -0.999 and the chains had not converged after 200 draws (R-hat 1.055).
+
+**Between cohorts.** Each cohort $i$ has one standardised effect $z_i \sim \text{Normal}(0, 1)$ that
+moves the drift at the middle of its own half; the other stays at the mean
 (`tb_acf.cohort_stage.fit.hierarchical_model`):
 
-$$\text{O cohort: } v_{O,i} = \bar v_O + \sigma_O\, z_i,\; v_{C,i} = \bar v_C; \qquad
-\text{C cohort: } v_{C,i} = \bar v_C + \sigma_C\, z_i,\; v_{O,i} = \bar v_O.$$
+$$\text{O cohort: } v^\text{mid}_{O,i} = \bar v^\text{mid}_O + \sigma_O\, z_i,\; v^\text{mid}_{C,i} = \bar v^\text{mid}_C; \qquad
+\text{C cohort: } v^\text{mid}_{C,i} = \bar v^\text{mid}_C + \sigma_C\, z_i,\; v^\text{mid}_{O,i} = \bar v^\text{mid}_O.$$
 
 - A cohort's own kind of disease varies in how fast it advances: $\sigma_O$ is informed by the 41
   O cohorts, $\sigma_C$ by the 15 C cohorts.
@@ -136,10 +153,11 @@ $$\text{O cohort: } v_{O,i} = \bar v_O + \sigma_O\, z_i,\; v_{C,i} = \bar v_C; \
 - $D_x$, $D_y$, $v_F$, the overdispersion $\rho$ (section 6) and, when estimated, $r$ are shared by all cohorts. Cohorts are otherwise
   independent, including cohorts from the same study.
 
-Sites (names in code): $\bar v_O$ `extent_drift_open_mean`, $\sigma_O$
-`extent_drift_open_sd`, $\bar v_C$ `extent_drift_closed_mean`, $\sigma_C$
-`extent_drift_closed_sd`, $z_i$ `z`; the cohort drifts are the deterministic sites
-`extent_drift_open` and `extent_drift_closed`.
+Sites (names in code): $\bar v^\text{mid}_O$ `extent_drift_open_mid_mean`, $\sigma_O$
+`extent_drift_open_mid_sd`, $\bar v^\text{mid}_C$ `extent_drift_closed_mid_mean`, $\sigma_C$
+`extent_drift_closed_mid_sd`, $z_i$ `z`. Deterministic sites give the drifts at the ends: of each cohort,
+`extent_drift_open` and `extent_drift_closed`; and of the typical cohort ($z = 0$), $\bar v_O$ and
+$\bar v_C$, `extent_drift_open_mean` and `extent_drift_closed_mean`.
 
 ## 6. Likelihood
 
@@ -256,7 +274,72 @@ posterior mean of $\bar v_O$ (`tb_acf.progression_stage.model`): the landscape o
 cohort. How the cohort stage's uncertainty is carried into the progression stage (posterior draws,
 a summary prior, or a joint fit) is still open (TASKS D7).
 
-## 11. Known limitations
+## 11. Coarser grids: 2 x 2 and 4 x 4
+
+So that others can use the natural history in simpler models, the same model is also fitted on 2 x 2
+and 4 x 4 pulmonary grids (`tools/run_cohort_stage.py --grid-size`). Nothing else changes: the same
+parameters, priors, data and formulas for the rates, on fewer cells.
+
+**The 2 x 2 grid** has four pulmonary compartments: a C and an O row, each with low and high extent
+(cell centres at 0.25 and 0.75 on both axes). Pulmonary disease starts at C, low extent; heals from low extent; and
+dies of TB from high extent. With $n = m = 2$ the rates of `active-tb-landscape.md` section 9.1 are, in a
+row with extent drift $v$ ($v_C^\text{mid}$ or $v_O^\text{mid}$):
+
+| Move | Rate per year |
+|---|---|
+| Low to high extent | $4 D_x\,B(-v / 2D_x)$ |
+| High to low extent | $4 D_x\,B(v / 2D_x)$ |
+| Healing, from low extent | $2 D_x\,B(v / D_x)$ |
+| TB death, from high extent | the same as low to high extent |
+| C to O, at extent $x$ | $4 D_y\,B(-v_F x / 2D_y)$ |
+| O to C, at extent $x$ | $4 D_y\,B(v_F x / 2D_y)$ |
+
+TB death equals progression within a row because death is one more step to the right.
+
+**Each grid needs its own fit.** Averaging the 6 x 6 posterior's flows over blocks of cells (the flow
+between blocks at steady state over the number in the block) does not reproduce its curves: it gave 54%
+of O patients dead at 10 years against 71%. Results for a coarse grid are its compartments' rates, from
+joint posterior draws (the rates are correlated), not its drifts and diffusions.
+
+**Structures left out.** One focus row (extent only, C cohorts starting at low extent and O cohorts at
+high) would need its own explanation and fitted no better: with the landscape's rates the typical C cohort had
+38% dead at 10 years, against 22% on 6 x 6. The 12 rates of the 2 x 2 grid cannot each be estimated freely: in a
+pooled fit two ran to their upper bound.
+
+**Runs.**
+
+| Pulmonary grid | Without extrapulmonary disease | With extrapulmonary disease |
+|---|---|---|
+| 2 x 2 | `20261229T021202Z-6292ea4-2x2_without_ep` | `20261229T021202Z-6292ea4-2x2_with_ep` |
+| 4 x 4 | `20261229T022836Z-6292ea4-4x4_without_ep` | planned |
+| 6 x 6 | to repeat with the drifts of section 5 (now: `20261228T181330Z-25e34e0-without_ep`) | to repeat (now: `20261228T151405Z-25e34e0-with_ep`) |
+
+**Results without extrapulmonary disease** (29 December 2026; development runs, R-hat at most 1.016;
+the 6 x 6 run is the earlier one, with its drifts re-expressed at the middles of the halves). The typical
+cohort, posterior medians, with 95% intervals in brackets; the O shares are means:
+
+| | 2 x 2 | 4 x 4 | 6 x 6 |
+|---|---|---|---|
+| O dead at 1 / 10 / 20 years (%) | 22 / 72 / 77 | 24 / 71 / 77 | 24 / 71 / 77 |
+| C dead at 1 / 10 / 20 years (%) | 2 / 20 / 27 | 2 / 22 / 29 | 2 / 21 / 28 |
+| Log likelihood of deaths (posterior mean) | -935 | -920 | -915 |
+| O share at diagnosis (%; studies: 68, 48) | 84 (56 to 94) | 71 (49 to 89) | 66 (44 to 85) |
+| Drift, middle of the O half (per year) | 0.04 (0.01 to 0.06) | -0.10 (-0.16 to -0.06) | -0.12 (-0.18 to -0.07) |
+| Drift, middle of the C half (per year) | -1.9 (-4.6 to -0.5) | -0.52 (-0.82 to -0.35) | -0.48 (-0.75 to -0.33) |
+| $D_x$ (per year) | 0.100 (0.089 to 0.111) | 0.079 (0.071 to 0.088) | 0.073 (0.066 to 0.082) |
+
+- **Mortality is much the same on every grid**; the 2 x 2 grid has slightly too few early O deaths.
+- **4 x 4 is close to 6 x 6 in every row.**
+- **2 x 2 has two weaknesses.** Its O share at diagnosis is above both studies'. And its C row is barely
+  identified: C disease either heals or moves to O, but the data do not say how fast (healing 3.4 per
+  year, 95% interval 0.9 to 9.0), so those rates depend on the priors. Its O row is well estimated: per
+  year, 0.43 (0.39 to 0.47) for progression and TB death, 0.36 (0.31 to 0.42) for regression and 0.17
+  (0.13 to 0.20) for healing.
+- **Extrapulmonary disease makes almost no difference** to the 2 x 2 fit. Its fixed parameters were set on the
+  6 x 6 grid; on 2 x 2 an extrapulmonary entrant has a 14% chance of becoming pulmonary, not 10%, and an
+  18% chance of TB death on both.
+
+## 12. Known limitations
 
 - **Focus threshold and O shares.** $y_O$ is a convention (section 3); two studies' O shares anchor
   the focus axis through it, and only two inform $\rho_S$.
@@ -271,6 +354,6 @@ a summary prior, or a joint fit) is still open (TASKS D7).
   cohort ages and population TB mortality falls during it.
 - **Grid resolution.** $D_x$ is identified only together with the grid's numerical diffusion, so
   the progression stage (and later the simulation stage) must use the same grid for the estimates
-  to carry over.
+  to carry over, and each grid size needs its own fit (section 11).
 - **Correlated drifts** are an assumption the data cannot test (section 5); it would matter if a
   later stage let $v_C$ vary between settings.

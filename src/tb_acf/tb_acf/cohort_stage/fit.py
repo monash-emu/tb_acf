@@ -1,18 +1,22 @@
 """Fitting the cohort stage: priors, the hierarchical numpyro model, chunked NUTS, and summaries.
 
-The model (``hierarchical_model``). Each cohort ``i`` has a standardised effect ``z_i ~ Normal(0, 1)``
-that moves the extent drift at its own end of the focus axis, the other drift staying at its mean:
+The model (``hierarchical_model``). The extent drifts estimated are those at the middles of the O and
+C halves of the pulmonary focus axis (``y = 0.75`` and ``0.25``), on any grid. Each cohort ``i`` has a
+standardised effect ``z_i ~ Normal(0, 1)`` that moves the drift at the middle of its own half, the
+other staying at its mean:
 
-    O cohort:  extent_drift_open_i   = extent_drift_open_mean   + extent_drift_open_sd   * z_i  (v_O),
-               extent_drift_closed_i = extent_drift_closed_mean
-    C cohort:  extent_drift_closed_i = extent_drift_closed_mean + extent_drift_closed_sd * z_i  (v_C),
-               extent_drift_open_i   = extent_drift_open_mean
+    O cohort:  open_mid_i   = extent_drift_open_mid_mean   + extent_drift_open_mid_sd   * z_i,
+               closed_mid_i = extent_drift_closed_mid_mean
+    C cohort:  closed_mid_i = extent_drift_closed_mid_mean + extent_drift_closed_mid_sd * z_i,
+               open_mid_i   = extent_drift_open_mid_mean
 
-So ``extent_drift_open_sd`` is informed by the O cohorts and ``extent_drift_closed_sd`` by the C
-cohorts. (An earlier version moved both drifts by the same ``z_i``: the two SDs could then stand in
-for each other, a ridge that ended in a funnel at ``extent_drift_open_sd`` near 0, with divergences
-and poor mixing; docs/cohort-stage.md section 5.) The ``z_i`` are sampled directly (the
-non-centred parameterisation) and the drifts computed from them. ``extent_diffusion``,
+The straight line through the two gives the cohort's drifts at the ends of the axis, v_O and v_C
+(``end_drifts``), which the landscape uses. So ``extent_drift_open_mid_sd`` is informed by the O cohorts
+and ``extent_drift_closed_mid_sd`` by the C cohorts. (Earlier versions estimated the drifts at the ends:
+on a 2 x 2 grid, whose rows are at 0.25 and 0.75, those are extrapolations, and their means were
+correlated at -0.999. One moved both drifts by the same ``z_i``: the two SDs could then stand in for
+each other, with divergences and poor mixing; docs/cohort-stage.md section 5.) The ``z_i`` are sampled
+directly (the non-centred parameterisation) and the drifts computed from them. ``extent_diffusion``,
 ``focus_diffusion``, ``focus_drift`` and the overdispersion of deaths are shared by every cohort;
 the O shares of the studies that report both O and C cohorts anchor the focus axis
 (``CohortLikelihood.open_share_loglik``, at the typical cohort, with its own overdispersion);
@@ -46,7 +50,7 @@ from numpyro.diagnostics import split_gelman_rubin
 from numpyro.infer import MCMC, NUTS, init_to_value
 
 from tb_acf.active_course import DIAGNOSIS_RATE
-from tb_acf.cohort_stage.model import OPEN_FOCUS_MIN, CohortLikelihood
+from tb_acf.cohort_stage.model import OPEN_FOCUS_MIN, CohortLikelihood, end_drifts
 from tb_acf.io import save_idata
 
 
@@ -67,15 +71,16 @@ class Prior:
 # prior says some waxing and waning of extent is expected, without favouring a value the data
 # can see (95% interval about 0.01-0.25; the posterior is much narrower).
 PRIORS: dict[str, Prior] = {
-    "extent_drift_open_mean": Prior(lambda: dist.Uniform(-1.0, 2.0), "Uniform(-1, 2)", "per year",
-                               "mean across cohorts of extent_drift_open (v_O), the extent drift at the O end of the pulmonary axis"),
-    "extent_drift_open_sd": Prior(lambda: dist.Uniform(0.0, 2.0), "Uniform(0, 2)", "per year",
-                                     "SD of extent_drift_open between cohorts"),
-    "extent_drift_closed_mean": Prior(lambda: dist.Uniform(-6.0, 1.0), "Uniform(-6, 1)", "per year",
-                                   "mean across cohorts of extent_drift_closed (v_C), the extent drift at the "
-                                   "C end of the pulmonary axis"),
-    "extent_drift_closed_sd": Prior(lambda: dist.Uniform(0.0, 3.0), "Uniform(0, 3)", "per year",
-                                         "SD of extent_drift_closed between cohorts"),
+    "extent_drift_open_mid_mean": Prior(lambda: dist.Uniform(-1.0, 2.0), "Uniform(-1, 2)", "per year",
+                                        "mean across cohorts of the extent drift at the middle of the O half of the "
+                                        "pulmonary focus axis (y = 0.75)"),
+    "extent_drift_open_mid_sd": Prior(lambda: dist.Uniform(0.0, 2.0), "Uniform(0, 2)", "per year",
+                                      "SD between O cohorts of the extent drift at the middle of the O half"),
+    "extent_drift_closed_mid_mean": Prior(lambda: dist.Uniform(-6.0, 1.0), "Uniform(-6, 1)", "per year",
+                                          "mean across cohorts of the extent drift at the middle of the C half of the "
+                                          "pulmonary focus axis (y = 0.25)"),
+    "extent_drift_closed_mid_sd": Prior(lambda: dist.Uniform(0.0, 3.0), "Uniform(0, 3)", "per year",
+                                        "SD between C cohorts of the extent drift at the middle of the C half"),
     "overdispersion": Prior(lambda: dist.Uniform(0.0, 1.0), "Uniform(0, 1)", "proportion",
                                    "rho: overdispersion of the deaths in a cohort's interval (beta-binomial), the "
                                    "correlation between two people's deaths; 0 is the binomial"),
@@ -102,15 +107,17 @@ def shared_sites(estimate_diagnosis_rate: bool = False) -> tuple[str, ...]:
     return SHARED_SITES + ((DIAGNOSIS_RATE,) if estimate_diagnosis_rate else ())
 
 
-# Deterministic sites: the natural-scale diffusions and each cohort's two drifts
+# Deterministic sites: the natural-scale diffusions; the typical cohort's drifts at the ends of the
+# axis (TYPICAL_DRIFTS); and each cohort's own (COHORT_DRIFTS)
+TYPICAL_DRIFTS = ("extent_drift_open_mean", "extent_drift_closed_mean")
 COHORT_DRIFTS = ("extent_drift_open", "extent_drift_closed")
 
 # Where the chains start (each z_i at 0): the best fit with every cohort at the same drifts (no
 # between-cohort SD), found by L-BFGS-B from several starts on the 6 x 6 grid, with diagnosis_rate 0
-# (docs/cohort-stage.md); the SDs are guesses. Starting here keeps the chains away from a poor local
+# (docs/cohort-stage.md), its drifts (0.06 and -0.49 at the ends) read at the middles of the halves; the SDs are guesses. Starting here keeps the chains away from a poor local
 # optimum with almost no O share. diagnosis_rate, when estimated, starts just above 0.
-INIT_VALUES = {"extent_drift_open_mean": 0.06, "extent_drift_open_sd": 0.1, "extent_drift_closed_mean": -0.49,
-               "extent_drift_closed_sd": 0.2, "overdispersion": 0.034, "open_share_overdispersion": 0.04,
+INIT_VALUES = {"extent_drift_open_mid_mean": -0.0775, "extent_drift_open_mid_sd": 0.1, "extent_drift_closed_mid_mean": -0.3525,
+               "extent_drift_closed_mid_sd": 0.2, "overdispersion": 0.034, "open_share_overdispersion": 0.04,
                "log_extent_diffusion": -2.73, "log_focus_diffusion": -6.76, "focus_drift": 0.87}
 DIAGNOSIS_RATE_INIT = 0.05
 
@@ -141,15 +148,19 @@ def hierarchical_model(likelihood: CohortLikelihood, estimate_diagnosis_rate: bo
         dy = numpyro.deterministic("focus_diffusion", jnp.exp(s["log_focus_diffusion"]))
         with numpyro.plate("cohort", n):
             z = numpyro.sample("z", dist.Normal(0.0, 1.0))
-        # Each cohort's effect moves the drift at its own end only
-        v_o = numpyro.deterministic("extent_drift_open", s["extent_drift_open_mean"] + s["extent_drift_open_sd"] * z * is_open)
-        v_c = numpyro.deterministic("extent_drift_closed", s["extent_drift_closed_mean"] + s["extent_drift_closed_sd"] * z * is_closed)
+        # Each cohort's effect moves the drift at the middle of its own half only
+        open_mid = s["extent_drift_open_mid_mean"] + s["extent_drift_open_mid_sd"] * z * is_open
+        closed_mid = s["extent_drift_closed_mid_mean"] + s["extent_drift_closed_mid_sd"] * z * is_closed
+        # The same lines' drifts at the ends of the axis, for each cohort and the typical one (z = 0)
+        v_o, v_c = (numpyro.deterministic(k, v) for k, v in zip(COHORT_DRIFTS, end_drifts(open_mid, closed_mid)))
+        typical_v_o, typical_v_c = (numpyro.deterministic(k, v) for k, v in zip(
+            TYPICAL_DRIFTS, end_drifts(s["extent_drift_open_mid_mean"], s["extent_drift_closed_mid_mean"])))
         nh = {"extent_diffusion": dx, "focus_diffusion": dy, "focus_drift": s["focus_drift"],
               **({DIAGNOSIS_RATE: s[DIAGNOSIS_RATE]} if estimate_diagnosis_rate else {})}
         numpyro.factor("cohorts", likelihood.loglik(v_o, v_c, s["overdispersion"], nh))
         # The studies' O shares, at the typical cohort (z = 0)
         numpyro.factor("open_share", likelihood.open_share_loglik(
-            s["extent_drift_open_mean"], s["extent_drift_closed_mean"], s["open_share_overdispersion"], nh))
+            typical_v_o, typical_v_c, s["open_share_overdispersion"], nh))
 
     return model
 
@@ -246,12 +257,24 @@ def flat_posterior(idata) -> dict[str, np.ndarray]:
     return {k: post[k].values.reshape(-1, *post[k].shape[2:]) for k in post.data_vars}
 
 
+def cohort_end_drifts(values: dict, cohort_type: str, z=0.0):
+    """The two drifts at the ends of the focus axis (v_O, v_C) of a cohort of ``cohort_type`` (``"O"`` or
+    ``"C"``) whose standardised effect is ``z`` (0: the typical cohort), from ``values``, the shared sites
+    (draws of ``flat_posterior``, or one value of each). Also reads fits made before the drifts were
+    estimated at the middles of the halves, whose effect moved the drift at an end."""
+    z_open, z_closed = z * (cohort_type == "O"), z * (cohort_type == "C")
+    if "extent_drift_open_mid_mean" in values:
+        return end_drifts(values["extent_drift_open_mid_mean"] + values["extent_drift_open_mid_sd"] * z_open,
+                          values["extent_drift_closed_mid_mean"] + values["extent_drift_closed_mid_sd"] * z_closed)
+    return (values["extent_drift_open_mean"] + values["extent_drift_open_sd"] * z_open,
+            values["extent_drift_closed_mean"] + values["extent_drift_closed_sd"] * z_closed)
+
+
 def new_cohort_drifts(post: dict, cohort_type: str, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    """A new cohort's two drifts (open, closed) for each posterior draw, from ``flat_posterior``: one new
-    z per draw moves the drift at the end of ``cohort_type`` (``"O"`` or ``"C"``), the other at its mean."""
+    """A new cohort's two drifts at the ends of the axis (v_O, v_C) for each posterior draw, from
+    ``flat_posterior``: one new z per draw, moving its own half's drift (``cohort_end_drifts``)."""
     z = np.random.default_rng(seed).standard_normal(post["extent_drift_open_mean"].size)
-    return (post["extent_drift_open_mean"] + post["extent_drift_open_sd"] * z * (cohort_type == "O"),
-            post["extent_drift_closed_mean"] + post["extent_drift_closed_sd"] * z * (cohort_type == "C"))
+    return cohort_end_drifts(post, cohort_type, z)
 
 
 def natural_history_sites(post: dict) -> tuple[str, ...]:
@@ -297,7 +320,7 @@ def save_fit(draws: dict, likelihood: CohortLikelihood, out: Path, *, settings: 
     """Write summaries of a cohort-stage fit (the draws already in ``out/draws.npz``); return the meta dict.
 
     Files: ``posterior.nc`` and ``sample_stats.nc`` (NetCDF3, the InferenceData groups),
-    ``summary.csv`` (the shared sites and the natural-scale diffusions), ``cohort_fit.csv`` (per
+    ``summary.csv`` (the shared sites, the typical cohort's drifts at the ends of the axis and the natural-scale diffusions), ``cohort_fit.csv`` (per
     cohort: its two drifts, background death rate, and RMS difference between its reported and
     modelled cumulative proportion dead at the posterior-mean drifts), ``derived.npz`` (the typical
     cohort's O share and landscape for every draw, ``typical_cohort_derived``), ``landscape.html``
@@ -307,7 +330,8 @@ def save_fit(draws: dict, likelihood: CohortLikelihood, out: Path, *, settings: 
     idata = draws_to_idata(draws)
     group_attrs = save_idata(idata, out)
     estimated = DIAGNOSIS_RATE in draws
-    summary = az.summary(idata, var_names=[*shared_sites(estimated), "extent_diffusion", "focus_diffusion"])
+    sites = [k for k in shared_sites(estimated) if k in draws]  # an earlier fit has no mid-half drifts
+    summary = az.summary(idata, var_names=[*sites, *TYPICAL_DRIFTS, "extent_diffusion", "focus_diffusion"])
     summary.to_csv(out / "summary.csv")
 
     post = flat_posterior(idata)

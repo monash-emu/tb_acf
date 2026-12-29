@@ -53,7 +53,7 @@ COHORT_NH = {"extent_diffusion": 0.04, "focus_diffusion": 0.016, "focus_drift": 
 DRIFTS = [-0.5, 0.0, 0.5, 0.7, 1.0, 1.5]
 POINTS = [
     {**INIT_VALUES, "z": np.linspace(-1.5, 1.5, n)},
-    {"extent_drift_open_mean": 0.71, "extent_drift_open_sd": 0.16, "extent_drift_closed_mean": -1.3, "extent_drift_closed_sd": 0.2,
+    {"extent_drift_open_mid_mean": 0.2075, "extent_drift_open_mid_sd": 0.16, "extent_drift_closed_mid_mean": -0.7975, "extent_drift_closed_mid_sd": 0.2,
      "overdispersion": 0.005, "open_share_overdispersion": 0.1, "log_extent_diffusion": np.log(0.038), "log_focus_diffusion": np.log(0.016), "focus_drift": 0.038,
      "z": np.cos(np.arange(n))},
 ]

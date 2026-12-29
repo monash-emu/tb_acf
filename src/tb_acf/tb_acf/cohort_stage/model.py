@@ -53,6 +53,20 @@ PROBABILITY_FLOOR = 1e-12
 BACKGROUND_MORTALITY_RATE = "background_mortality_rate"
 
 COHORT_DT = 0.1  # save spacing of the cohort runs (years)
+# Save spacing for fitting (years): the data are at whole years and the solution is exact at any
+# spacing (CohortLikelihood.curve), so nothing finer is needed for the likelihood
+FIT_DT = 1.0
+
+
+def end_drifts(open_mid, closed_mid):
+    """The extent drifts at the ends of the pulmonary focus axis, ``(v_O, v_C)`` at ``y = 1`` and
+    ``y = 0``, of the straight line with drift ``open_mid`` (``v_O^mid``) at the middle of the O band
+    and ``closed_mid`` (``v_C^mid``) at the middle of the C band (``FOCUS_BANDS``: ``y = 0.75`` and
+    ``0.25``). The cohort stage estimates the drifts at the middles, which every even grid has rows at
+    or evenly around; the landscape (``tb_acf.active_course``) is written in the drifts at the ends."""
+    y_open, y_closed = (sum(FOCUS_BANDS[s]) / 2.0 for s in ("O", "C"))
+    slope = (open_mid - closed_mid) / (y_open - y_closed)
+    return open_mid + slope * (1.0 - y_open), closed_mid - slope * y_closed
 
 
 @dataclass(frozen=True)

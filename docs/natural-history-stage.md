@@ -32,6 +32,10 @@ the reflecting floor and healing. The progression stage is fitted through the la
 detection in the contact cohorts. So progression is overlaid on an empirically driven model of
 active TB, and the two stages belong together.
 
+The landscape is also meant to outlast this analysis: a general framework, fitted here to mortality,
+to which data on tests and symptoms can later be mapped through observation models
+(`docs/active-tb-landscape.md`, section 2).
+
 ## 2. The two parts
 
 | | Natural history stage | Simulation stage |
@@ -42,9 +46,11 @@ active TB, and the two stages belong together.
 | Settings | None (cohorts only) | One: Ca Mau |
 | Code | This branch | `main`'s `tb_acf.sim_stage`, to be reduced to one setting |
 
-The landscape is kept as designed, including the extrapulmonary row. It is not simplified here (for
-example to a binary focus axis): it is the structure intended for later TB models, and simplifying
-it now would mean explaining later why the general form replaced it.
+The landscape is kept as designed, including the extrapulmonary row: it is the structure intended for
+later TB models, and the main analysis is on a 6 x 6 pulmonary grid. The same landscape is also fitted
+on 2 x 2 and 4 x 4 grids (decided 29 December 2026; `docs/cohort-stage.md` section 11), so that people
+building simpler models can take compartment rates directly. These are coarser versions of one model,
+not different structures.
 
 The natural history stage makes no claims about ACF. Whether natural history alone can say
 anything useful about screening, without empirical data on screening, is doubtful, so ACF is left

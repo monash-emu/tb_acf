@@ -51,6 +51,12 @@ distinct natural history trajectories that have been observed among cohorts of u
    severity categories, such as pulmonary, smear-positive, etc.
    The mapping from disease states to these data sources will be achieved
    through an observation model overlaid upon the latent disease states.
+
+   This is a central purpose of having two dimensions. Tests and symptoms (smear, culture, radiology,
+   symptom screening) are treated as observations of a person's state, not as further states, so data
+   on a new one call for a new observation model, not a new dimension. The landscape is
+   fitted first to the hardest outcome, death, and is intended as a framework to which other data,
+   from historical cohorts with bacteriological or radiological follow-up to ACF trials, can later be mapped.
 2. **Parsimony.** Some individual parameters may not be identifiable.
    This is acceptable as long as the model is able to capture the calibration data,
    some parameter combinations are identifiable and the estimated effect of interventions 
@@ -487,7 +493,8 @@ $$v_x(y) = v_C\,(1 - y) + v_O\,y, \qquad v_y(x) = v_F\,x.$$
   This difference is what allows prevalence to concentrate down the diagonal of the grid.
 
 $v_C$ and $v_O$ are deliberately named generically. They are the values of the
-line at the ends of the axis, not the drift of a clinical group. A clinical category such as C
+line at the ends of the axis, not the drift of a clinical group. The cohort stage estimates the line by
+its values at $y = 0.25$ and $0.75$, the middles of the C and O halves (`docs/cohort-stage.md` section 5). A clinical category such as C
 disease is a band of rows, and its average drift lies partway along the line.
 
 ### 6.2 Ensuring maximum parsimony
@@ -711,7 +718,7 @@ because the cohorts were recruited at diagnosis, further right on the grid (Sect
 
 ### 10.3 The picture in words
 
-People enter at the left edge from which they spread out and are carried by a current whose direction depends on their row.
+People enter at the upper-left corner from which they spread out and are carried by a current whose direction depends on their row.
 In the extrapulmonary rows it runs left, back towards healing. In the airway rows it runs strongly
 right, towards death. If extent is substantial, another, gentle current pulls people down
 towards the airways. All the while, everyone is jostled at random: more strongly left and right, so
@@ -744,7 +751,9 @@ and 0.35 on 3 x 3, 6 x 6 and 12 x 12 grids (`01-ActiveLandscape.ipynb`), because
 entrants start further along the focus axis. Fitted parameters absorb some of this: the cohort
 stage's pooled fits on 6 x 6 and 8 x 8 grids gave similar drifts and fits.
 
-- **There is a minimum useful grid.** Expect to need $n$ of roughly 12-24 for accurate timing.
+- **There is a minimum useful grid.** Expect to need $n$ of roughly 12-24 for accurate timing at given
+  parameters. Fitted on a coarse grid, the parameters absorb much of the error: the cohort stage is also
+  fitted on 2 x 2 and 4 x 4 grids, for simpler models (`docs/cohort-stage.md` section 11).
 - **A coarse-grid fit is a warm start, not an exact match.**
 
 ## 12. Identifiability and calibration

@@ -3,6 +3,7 @@
     pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200            # a new run, new run ID
     pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 --label dev
     pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 --estimate-diagnosis-rate
+    pixi run python tools/run_cohort_stage.py --warmup 200 --samples 200 --grid-size 2   # 2 x 2 pulmonary grid
     pixi run python tools/run_cohort_stage.py --run RUN_ID --resume       # finish an interrupted run
     pixi run python tools/run_cohort_stage.py --run RUN_ID --extend 200   # 200 more draws
     pixi run python tools/run_cohort_stage.py --run RUN_ID --summarise    # summaries only
@@ -67,6 +68,8 @@ def parse_args() -> argparse.Namespace:
                     help="estimate diagnosis_rate (the second main analysis); otherwise it is fixed at 0")
     ap.add_argument("--without-extrapulmonary", action="store_true",
                     help="no extrapulmonary disease (extrapulmonary_share 0): the cohorts' pulmonary landscape alone")
+    ap.add_argument("--grid-size", type=int, default=6, choices=(2, 4, 6),
+                    help="pulmonary focus rows and extent columns (default 6, the main analysis)")
     where = ap.add_mutually_exclusive_group()
     where.add_argument("--run", help="run ID (or hand-named folder) under results/cohort_stage; "
                                      "omit to start a new run with a new ID")
@@ -101,7 +104,7 @@ def main():
     settings = json.loads(settings_path.read_text()) if continuing else {
         "warmup": args.warmup, "samples": args.samples, "chunk": min(args.chunk, args.samples), "chains": args.chains,
         "seed": args.seed, "estimate_diagnosis_rate": args.estimate_diagnosis_rate,
-        "without_extrapulmonary": args.without_extrapulmonary}
+        "without_extrapulmonary": args.without_extrapulmonary, "grid_size": args.grid_size}
 
     # One CPU device per chain, before JAX starts (on M3, Slurm gives the job one CPU per chain)
     import numpyro
@@ -113,7 +116,7 @@ def main():
     from tb_acf.active_course import grid
     from tb_acf.cohort_stage.data import load_cohorts
     from tb_acf.cohort_stage.fit import NUTS_SETTINGS, run_nuts_chunked, save_fit
-    from tb_acf.cohort_stage.model import CohortLikelihood, build_cohort_model
+    from tb_acf.cohort_stage.model import FIT_DT, CohortLikelihood, build_cohort_model
     from tb_acf.io import log
     from tb_acf.parameters import FIXED_PARAMS
 
@@ -135,11 +138,13 @@ def main():
         f"{settings['chains']} chains, folder {out}")
 
     data = load_cohorts()  # O and C cohorts
-    # Without extrapulmonary disease, nobody enters the extrapulmonary row (it stays empty)
-    fixed_params = {**FIXED_PARAMS, **({"extrapulmonary_share": 0.0} if settings.get("without_extrapulmonary") else {})}
-    likelihood = CohortLikelihood(build_cohort_model(*grid(6, 6), fixed_params), data)
+    # Without extrapulmonary disease, nobody would enter the extrapulmonary row, so it is left out
+    without_ep = settings.get("without_extrapulmonary", False)
+    fixed_params = {**FIXED_PARAMS, **({"extrapulmonary_share": 0.0} if without_ep else {})}
+    size = settings.get("grid_size", 6)  # runs from before the option were all 6 x 6
+    likelihood = CohortLikelihood(build_cohort_model(*grid(size, size, extrapulmonary=not without_ep), fixed_params), data, dt=FIT_DT)
     counts = {s: int((data.cohort_type == s).sum()) for s in likelihood.cohort_types}
-    log(f"{data.cohort_ids.size} cohorts {counts}, {data.n_observations} observations, to year {data.t_end:.0f}")
+    log(f"{size} x {size} pulmonary grid, {'without' if without_ep else 'with'} extrapulmonary disease; {data.cohort_ids.size} cohorts {counts}, {data.n_observations} observations, to year {data.t_end:.0f}")
 
     run = lambda **kw: run_nuts_chunked(likelihood, out, chunk=settings["chunk"], chains=settings["chains"],
                                         nuts_settings=settings["nuts"],

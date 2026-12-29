@@ -32,7 +32,7 @@ M3, in the same form. Folders named by hand before run IDs (such as `dev_100x100
 wherever a run is named, but they are never picked as `latest`.
 
 **Which cohort-stage run the rest of the code reads.** Notebook 03 reads `COHORT_STAGE_RESULTS` (`tb_acf.cohort_stage.summary`): the newest run in
-`results/cohort_stage/` whose `run.json` says it finished, or the run named in the environment
+`results/cohort_stage/` on the main analysis's 6 x 6 grid whose `run.json` says it finished, or the run named in the environment
 variable `TB_ACF_COHORT_RUN`:
 
 ```bash
