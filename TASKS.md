@@ -50,21 +50,23 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
   Remaining: what "diagnosed" corresponds to in the grid, and where people go after healing
   (recovered stage or back to incipient).
 - [x] **B5. Extrapulmonary disease as its own focus row** (`docs/active-tb-landscape.md` section
-  3.1): the focus axis is pulmonary only; the extrapulmonary row has its own extent drift
-  (`extent_drift_extrapulmonary`, a placeholder, -0.45, set so that it is 20% of prevalence, its share of entry,
-  and 16% of patients at diagnosis; the earlier -0.12 made it half of prevalence) and share of incidence, and exchanges with the first pulmonary row by focus
-  diffusion. Kept as it is in the natural history stage (drift and share fixed, not estimated); untreated
-  extrapulmonary case fatality and duration have no data behind them.
-  The row's width, w = p_E / (1 - p_E), was derived from uniform entry over the pulmonary rows;
-  with pulmonary entry now into the first row it is a convention, to revisit with the simulation
-  stage.
+  3.1): the focus axis is pulmonary only; the extrapulmonary row has its own extent drift and
+  diffusion, its share of incidence, and becomes pulmonary at a constant rate (2026-12-29; it used
+  to exchange with the first pulmonary row by focus diffusion, which the cohorts put near zero).
+  All four fixed in the natural history stage, as placeholders: an extrapulmonary entrant has a
+  20% chance of TB death (as smear-negative pulmonary TB), a 10% chance of becoming pulmonary,
+  and it is 20% of prevalence, its share of entry (v_E -0.38, D_E 0.30, k_E 0.16 per year). There
+  are no cohort data on untreated extrapulmonary TB; to revisit in the progression and simulation
+  stages. Pulmonary TB after resolved pleurisy (Roper and Waring 1955) is relapse after recovery,
+  for the simulation stage.
 
 ## C. Natural history from closed cohorts (untreated TB)
 
 Method: `docs/cohort-stage.md`.
 
 - [x] C1. Hierarchical fit to the Ragonnet cohorts, replacing the earlier cohort-level
-  `mu_tb`. Now: each cohort at its own two extent drifts, moved by one shared cohort effect,
+  `mu_tb`. Now: each cohort at its own two extent drifts, its cohort effect moving the drift at its own
+  end (2026-12-27; moving both by one effect left a ridge between the two SDs),
   sampled by NUTS (the earlier grid integration over `extent_drift_open` is gone). Current
   fit: `results/cohort_stage/nuts_200x200` (development quality, R-hat <= 1.09).
 - [x] **C2. C cohorts** (19). They differ from O cohorts only in
@@ -199,7 +201,7 @@ Method: `docs/progression-stage.md`; structure: `docs/progression-from-infection
   | pull towards the airways | $c$, `airway_pull` | $v_F$ ($v_y = v_F x$) | `focus_drift` |
   | diffusions | $D_x$, $D_y$ | unchanged | unchanged |
   | extrapulmonary share of incidence | `extrapulmonary_share` | $s_E$ | unchanged |
-  | extrapulmonary row trait and width | `ep`, `EP_TRAIT`, `EP_WIDTH` | $w_E$ | `extrapulmonary`, `EXTRAPULMONARY_TRAIT`, `extrapulmonary_width()` (from the share) |
+  | extrapulmonary row trait (width removed 2026-12-29) | `ep`, `EP_TRAIT`, `EP_WIDTH` | $w_E$ | `extrapulmonary`, `EXTRAPULMONARY_TRAIT` (from the share) |
   | "extrapulmonary" generally | extrapul, EP, ep | $E$ | `extrapulmonary` |
   | between-cohort means | $\mu_\text{high}$, `airway_drift_mean`; `parenchyma_drift_mean` | $\bar v_O$, $\bar v_C$ | `extent_drift_open_mean`, `extent_drift_closed_mean` |
   | between-cohort SDs | $\sigma_\text{high}$, `airway_drift_between_sd`; `parenchyma_drift_between_sd` | $\sigma_O$, $\sigma_C$ | `extent_drift_open_sd`, `extent_drift_closed_sd` |

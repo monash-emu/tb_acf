@@ -1,16 +1,17 @@
 """Fitting the cohort stage: priors, the hierarchical numpyro model, chunked NUTS, and summaries.
 
 The model (``hierarchical_model``). Each cohort ``i`` has a standardised effect ``z_i ~ Normal(0, 1)``
-that moves both of its extent drifts, each with its own between-cohort SD:
+that moves the extent drift at its own end of the focus axis, the other drift staying at its mean:
 
-    extent_drift_open_i   = extent_drift_open_mean   + extent_drift_open_sd   * z_i     (v_O)
-    extent_drift_closed_i = extent_drift_closed_mean + extent_drift_closed_sd * z_i     (v_C)
+    O cohort:  extent_drift_open_i   = extent_drift_open_mean   + extent_drift_open_sd   * z_i  (v_O),
+               extent_drift_closed_i = extent_drift_closed_mean
+    C cohort:  extent_drift_closed_i = extent_drift_closed_mean + extent_drift_closed_sd * z_i  (v_C),
+               extent_drift_open_i   = extent_drift_open_mean
 
-Both SDs are non-negative, so a cohort whose disease advances fast at the O end also does at
-the C end (the two drifts are perfectly positively correlated across cohorts). Each cohort's data
-mostly inform one of its drifts (O cohorts start near the O end, C cohorts lower down), so the
-data cannot tell this from independent drifts; one effect
-per cohort halves the number of cohort-level parameters. The ``z_i`` are sampled directly (the
+So ``extent_drift_open_sd`` is informed by the O cohorts and ``extent_drift_closed_sd`` by the C
+cohorts. (An earlier version moved both drifts by the same ``z_i``: the two SDs could then stand in
+for each other, a ridge that ended in a funnel at ``extent_drift_open_sd`` near 0, with divergences
+and poor mixing; docs/cohort-stage.md section 5.) The ``z_i`` are sampled directly (the
 non-centred parameterisation) and the drifts computed from them. ``extent_diffusion``,
 ``focus_diffusion``, ``focus_drift`` and the overdispersion of deaths are shared by every cohort;
 the O shares of the studies that report both O and C cohorts anchor the focus axis
@@ -129,6 +130,8 @@ def hierarchical_model(likelihood: CohortLikelihood, estimate_diagnosis_rate: bo
     ``DIAGNOSIS_RATE_PRIOR`` if ``estimate_diagnosis_rate``; otherwise ``diagnosis_rate`` is fixed,
     ``tb_acf.parameters``)."""
     n = likelihood.data.cohort_ids.size
+    is_open = jnp.asarray(likelihood.data.cohort_type == "O", dtype=float)
+    is_closed = 1.0 - is_open
 
     def model():
         s = {k: numpyro.sample(k, p.make()) for k, p in PRIORS.items()}
@@ -138,8 +141,9 @@ def hierarchical_model(likelihood: CohortLikelihood, estimate_diagnosis_rate: bo
         dy = numpyro.deterministic("focus_diffusion", jnp.exp(s["log_focus_diffusion"]))
         with numpyro.plate("cohort", n):
             z = numpyro.sample("z", dist.Normal(0.0, 1.0))
-        v_o = numpyro.deterministic("extent_drift_open", s["extent_drift_open_mean"] + s["extent_drift_open_sd"] * z)
-        v_c = numpyro.deterministic("extent_drift_closed", s["extent_drift_closed_mean"] + s["extent_drift_closed_sd"] * z)
+        # Each cohort's effect moves the drift at its own end only
+        v_o = numpyro.deterministic("extent_drift_open", s["extent_drift_open_mean"] + s["extent_drift_open_sd"] * z * is_open)
+        v_c = numpyro.deterministic("extent_drift_closed", s["extent_drift_closed_mean"] + s["extent_drift_closed_sd"] * z * is_closed)
         nh = {"extent_diffusion": dx, "focus_diffusion": dy, "focus_drift": s["focus_drift"],
               **({DIAGNOSIS_RATE: s[DIAGNOSIS_RATE]} if estimate_diagnosis_rate else {})}
         numpyro.factor("cohorts", likelihood.loglik(v_o, v_c, s["overdispersion"], nh))
@@ -242,11 +246,12 @@ def flat_posterior(idata) -> dict[str, np.ndarray]:
     return {k: post[k].values.reshape(-1, *post[k].shape[2:]) for k in post.data_vars}
 
 
-def new_cohort_drifts(post: dict, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    """A new cohort's two drifts for each posterior draw (one new z per draw), from ``flat_posterior``."""
+def new_cohort_drifts(post: dict, cohort_type: str, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """A new cohort's two drifts (open, closed) for each posterior draw, from ``flat_posterior``: one new
+    z per draw moves the drift at the end of ``cohort_type`` (``"O"`` or ``"C"``), the other at its mean."""
     z = np.random.default_rng(seed).standard_normal(post["extent_drift_open_mean"].size)
-    return (post["extent_drift_open_mean"] + post["extent_drift_open_sd"] * z,
-            post["extent_drift_closed_mean"] + post["extent_drift_closed_sd"] * z)
+    return (post["extent_drift_open_mean"] + post["extent_drift_open_sd"] * z * (cohort_type == "O"),
+            post["extent_drift_closed_mean"] + post["extent_drift_closed_sd"] * z * (cohort_type == "C"))
 
 
 def natural_history_sites(post: dict) -> tuple[str, ...]:

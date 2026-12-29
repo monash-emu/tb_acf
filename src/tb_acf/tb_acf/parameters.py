@@ -57,7 +57,7 @@ PARAMETERS: dict[str, ParameterInfo] = {
         "extent_drift_open",
         "per year", -1.30,
         "estimated in the cohort stage, where it varies between cohorts (mean extent_drift_closed_mean, SD "
-        "extent_drift_closed_sd, moved by the same cohort effect as extent_drift_open); it sets how much more "
+        "extent_drift_closed_sd, moved by the cohort effect of the C cohorts only); it sets how much more "
         "slowly C cohorts die than O ones. Fixed in the progression stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) "
         "(the earlier drift at y = 0.2, -1.8 * 0.8 + 0.71 * 0.2)",
     ),
@@ -65,7 +65,7 @@ PARAMETERS: dict[str, ParameterInfo] = {
         r"$v_O$", "drift towards greater extent at the O end of the pulmonary focus axis (y = 1)",
         "per year", None,
         "estimated: in the cohort stage it varies between cohorts (mean extent_drift_open_mean, SD "
-        "extent_drift_open_sd); the progression stage fixes it at its posterior mean (tb_acf.progression_stage.model)",
+        "extent_drift_open_sd, moved by the cohort effect of the O cohorts only); the progression stage fixes it at its posterior mean (tb_acf.progression_stage.model)",
     ),
     "extent_diffusion": ParameterInfo(
         r"$D_x$", "waxing and waning of extent (diffusion along the extent axis, which has length 1)",
@@ -74,8 +74,7 @@ PARAMETERS: dict[str, ParameterInfo] = {
         f"diffusion swamps it). Fixed in the progression stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (unchanged, extent is not rescaled)",
     ),
     "focus_diffusion": ParameterInfo(
-        r"$D_y$", "leakage between focus rows (diffusion along the pulmonary focus axis, which has length 1, and "
-        "between the extrapulmonary row and the first pulmonary row)",
+        r"$D_y$", "leakage between focus rows (diffusion along the pulmonary focus axis, which has length 1)",
         "per year", 0.016,
         f"estimated in the cohort stage. Fixed in the progression stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (0.010 / 0.8^2)",
     ),
@@ -87,13 +86,23 @@ PARAMETERS: dict[str, ParameterInfo] = {
     ),
     "extent_drift_extrapulmonary": ParameterInfo(
         r"$v_E$", "drift towards greater extent (severity) in the extrapulmonary row",
-        "per year", -0.45,
-        "placeholder, set at the cohort stage's 50/50 timing run (posterior medians, typical cohort, 6 x 6 grid) so "
-        "that extrapulmonary disease is 20% of prevalence (its share of entry) and 16% of patients at diagnosis "
-        "(15-20% of notified TB in most settings), and an extrapulmonary entrant stays as long as a pulmonary one "
-        "(0.57 years); between the C end's drift (-0.66) and no drift. The earlier -0.12, set on placeholder "
-        "detection parameters, made it half of prevalence. No cohort is extrapulmonary, so the cohort stage cannot "
-        "estimate it; to be revisited in the progression stage",
+        "per year", -0.38,
+        "placeholder, set with extent_diffusion_extrapulmonary and extrapulmonary_to_pulmonary (the three solved together at the cohort stage's posterior medians, typical cohort, 6 x 6 grid; docs/active-tb-landscape.md section 3.1) so that an extrapulmonary entrant has a 20% chance of TB death (as for untreated smear-negative pulmonary TB, Tiemersma et al. 2011; no cohort data exist for untreated extrapulmonary TB, Ragonnet et al. 2021), a 10% chance of becoming pulmonary, and extrapulmonary disease is 20% of prevalence, its share of entry (so it lasts about as long as pulmonary disease from entry, 0.63 years against 0.60). No cohort is extrapulmonary, so the cohort stage cannot estimate them; to be revisited in the progression stage",
+    ),
+    "extent_diffusion_extrapulmonary": ParameterInfo(
+        r"$D_E$", "waxing and waning of extent (severity) in the extrapulmonary row",
+        "per year", 0.30,
+        "placeholder, set with extent_drift_extrapulmonary (see there); about four times the pulmonary D_x: "
+        "extrapulmonary courses vary more, from quickly fatal (meningitis) to self-limiting (most pleural and lymph "
+        "node disease)",
+    ),
+    "extrapulmonary_to_pulmonary": ParameterInfo(
+        r"$k_E$", "rate at which extrapulmonary disease becomes pulmonary (into the first pulmonary row, at the "
+        "same extent)",
+        "per year", 0.16,
+        "placeholder, set with extent_drift_extrapulmonary (see there). Pulmonary TB that follows resolved "
+        "pleurisy (Roper and Waring 1955: 92 of 141 untreated within about 5 years) is relapse after recovery, "
+        "not this rate",
     ),
     "extrapulmonary_share": ParameterInfo(
         "", "share of new active TB that starts extrapulmonary (the rest starts in the first pulmonary row, at "

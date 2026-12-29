@@ -45,7 +45,8 @@ FOCUS_BANDS = {"O": (OPEN_FOCUS_MIN, 1.0), "C": (0.0, OPEN_FOCUS_MIN)}
 # Natural-history parameters of the cohort runs, fixed unless given (extent_drift_open is always
 # given); see tb_acf.parameters. The extrapulmonary row's parameters stay fixed in the cohort stage.
 NATURAL_HISTORY_KEYS = ("extent_drift_closed", "extent_diffusion", "focus_diffusion", "focus_drift",
-                        "extent_drift_extrapulmonary", "extrapulmonary_share", "diagnosis_rate")
+                        "extent_drift_extrapulmonary", "extent_diffusion_extrapulmonary",
+                        "extrapulmonary_to_pulmonary", "extrapulmonary_share", "diagnosis_rate")
 # Smallest and largest interval death probability allowed in the likelihood (keeps the beta-binomial finite)
 PROBABILITY_FLOOR = 1e-12
 # The background death rate of a cohort run (per year): each cohort's own, from CohortData.background_mortality

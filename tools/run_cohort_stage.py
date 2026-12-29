@@ -65,6 +65,8 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--estimate-diagnosis-rate", action="store_true",
                     help="estimate diagnosis_rate (the second main analysis); otherwise it is fixed at 0")
+    ap.add_argument("--without-extrapulmonary", action="store_true",
+                    help="no extrapulmonary disease (extrapulmonary_share 0): the cohorts' pulmonary landscape alone")
     where = ap.add_mutually_exclusive_group()
     where.add_argument("--run", help="run ID (or hand-named folder) under results/cohort_stage; "
                                      "omit to start a new run with a new ID")
@@ -98,7 +100,8 @@ def main():
         return
     settings = json.loads(settings_path.read_text()) if continuing else {
         "warmup": args.warmup, "samples": args.samples, "chunk": min(args.chunk, args.samples), "chains": args.chains,
-        "seed": args.seed, "estimate_diagnosis_rate": args.estimate_diagnosis_rate}
+        "seed": args.seed, "estimate_diagnosis_rate": args.estimate_diagnosis_rate,
+        "without_extrapulmonary": args.without_extrapulmonary}
 
     # One CPU device per chain, before JAX starts (on M3, Slurm gives the job one CPU per chain)
     import numpyro
@@ -132,7 +135,9 @@ def main():
         f"{settings['chains']} chains, folder {out}")
 
     data = load_cohorts()  # O and C cohorts
-    likelihood = CohortLikelihood(build_cohort_model(*grid(6, 6)), data)
+    # Without extrapulmonary disease, nobody enters the extrapulmonary row (it stays empty)
+    fixed_params = {**FIXED_PARAMS, **({"extrapulmonary_share": 0.0} if settings.get("without_extrapulmonary") else {})}
+    likelihood = CohortLikelihood(build_cohort_model(*grid(6, 6), fixed_params), data)
     counts = {s: int((data.cohort_type == s).sum()) for s in likelihood.cohort_types}
     log(f"{data.cohort_ids.size} cohorts {counts}, {data.n_observations} observations, to year {data.t_end:.0f}")
 
@@ -157,7 +162,7 @@ def main():
             draws = run(warmup=0, samples=settings["samples"] - n_done(), extend=True)
         else:
             draws = dict(np.load(out / "draws.npz"))
-        meta = save_fit(draws, likelihood, out, settings=settings, fixed_params=FIXED_PARAMS, root=ROOT)
+        meta = save_fit(draws, likelihood, out, settings=settings, fixed_params=fixed_params, root=ROOT)
     except BaseException as e:  # a Slurm timeout kills the job without an exception: status stays "running"
         update_manifest(out, status="interrupted" if isinstance(e, KeyboardInterrupt) else "failed",
                         error=f"{type(e).__name__}: {e}"[:500])

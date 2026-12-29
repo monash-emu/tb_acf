@@ -51,12 +51,17 @@ A fixed group of people with untreated active TB and no transmission
   (`extent_drift_closed`, $y = 0$) to $v_O$ (`extent_drift_open`, $y = 1$); the extent
   and focus diffusions are $D_x$ (`extent_diffusion`) and $D_y$ (`focus_diffusion`); and the focus
   drift between pulmonary rows is $v_y = v_F\,x$ (`focus_drift`).
-- **Extrapulmonary disease** is its own row, with its own extent drift $v_E$
-  (`extent_drift_extrapulmonary`). It exchanges people with the first pulmonary row by focus diffusion
-  only. A share `extrapulmonary_share` of new active TB starts there; the rest starts in the first
-  pulmonary row, at the C end. No cohort was extrapulmonary, so both are fixed here
-  (`tb_acf.parameters`); the extrapulmonary row matters to the cohorts only through the starting
-  state and the small exchange with the first pulmonary row.
+- **Extrapulmonary disease** is its own row, with its own extent drift and diffusion, and people
+  move from it into the first pulmonary row at a constant rate (never back). A share
+  `extrapulmonary_share` of new active TB starts there; the rest starts in the first pulmonary row,
+  at the C end. No cohort was extrapulmonary, so all four are fixed here (`tb_acf.parameters`;
+  `active-tb-landscape.md` section 3.1); the row matters to the cohorts only through the people it
+  passes into the first pulmonary row, which add to the C end and so lower the O share. At 100
+  draws of a fit without the change, the O-share log likelihood moved by a median of -0.4 (5-95%
+  -4.6 to +1.4) and the deaths' by +0.1 (-0.8 to +1.5). So the fit is also run without
+  extrapulmonary disease (`--without-extrapulmonary`, `extrapulmonary_share` 0), the cohorts'
+  pulmonary landscape alone: closer to the data, while the analysis with it carries on to the
+  progression stage.
 - **Background death** leaves every compartment (active and recovered) at the cohort's own
   fixed rate (section 7).
 
@@ -113,18 +118,21 @@ and its gradient compiles in seconds.
 
 ## 5. Between cohorts
 
-Each cohort $i$ has one standardised effect $z_i \sim \text{Normal}(0, 1)$ that moves both of its
-drifts, each with its own between-cohort SD (`tb_acf.cohort_stage.fit.hierarchical_model`):
+Each cohort $i$ has one standardised effect $z_i \sim \text{Normal}(0, 1)$ that moves the drift at
+its own end of the focus axis; its other drift stays at the mean
+(`tb_acf.cohort_stage.fit.hierarchical_model`):
 
-$$v_{O,i} = \bar v_O + \sigma_O\, z_i, \qquad
-v_{C,i} = \bar v_C + \sigma_C\, z_i, \qquad \sigma_O, \sigma_C \ge 0.$$
+$$\text{O cohort: } v_{O,i} = \bar v_O + \sigma_O\, z_i,\; v_{C,i} = \bar v_C; \qquad
+\text{C cohort: } v_{C,i} = \bar v_C + \sigma_C\, z_i,\; v_{O,i} = \bar v_O.$$
 
-- The two drifts are perfectly positively correlated across cohorts: a cohort whose disease
-  advances fast at the O end also does so at the C end. Each cohort's data mostly inform one of
-  its drifts (O cohorts start near the O end, C cohorts lower down), so the data cannot
-  distinguish this from independent drifts.
-  One effect per cohort halves the cohort-level parameters, and constraining both SDs to be
-  non-negative removes the sign ambiguity a free loading would have.
+- A cohort's own kind of disease varies in how fast it advances: $\sigma_O$ is informed by the 41
+  O cohorts, $\sigma_C$ by the 15 C cohorts.
+- An earlier version moved both drifts by the same $z_i$. Faster progression at either end raises
+  a cohort's mortality, so the two SDs could stand in for each other: a ridge in the posterior
+  that ended in a funnel at $\sigma_O \to 0$. In a 4-chain run with 400 draws per chain, one chain
+  went along it (for about 100 draws $\sigma_O$ about 0.003 and $\sigma_C$ about 0.5, against
+  0.045 and 0.1 in the others), with all 12 of the run's divergences, and the SDs did not converge
+  (R-hat 1.11).
 - $D_x$, $D_y$, $v_F$, the overdispersion $\rho$ (section 6) and, when estimated, $r$ are shared by all cohorts. Cohorts are otherwise
   independent, including cohorts from the same study.
 
@@ -255,10 +263,10 @@ a summary prior, or a joint fit) is still open (TASKS D7).
 - **Diagnosis.** The hazard is linear in extent and the same in every row; smear status and
   symptoms, which would make it depend on focus as well, are not modelled.
 - **Baart De La Faille.** Whether follow-up started at admission or discharge is not known (section 1).
-- **Extrapulmonary disease** is fixed in the cohort stage, which has no extrapulmonary data: its
-  extent drift is a placeholder (-0.45 per year), set so that it is 20% of prevalence (its share of
-  entry) and 16% of patients at diagnosis, about its share of notifications (`tb_acf.parameters`).
-  It matters to the cohorts only through focus diffusion with the first pulmonary row, which is small.
+- **Extrapulmonary disease** is fixed in the cohort stage, which has no extrapulmonary data, and
+  there are no cohort data on untreated extrapulmonary TB anywhere. Its parameters are
+  placeholders: 20% TB death (as smear-negative pulmonary TB), 10% becoming pulmonary, 20% of
+  prevalence (`active-tb-landscape.md` section 3.1).
 - **Background mortality** is fixed and constant over follow-up (section 7), although each
   cohort ages and population TB mortality falls during it.
 - **Grid resolution.** $D_x$ is identified only together with the grid's numerical diffusion, so

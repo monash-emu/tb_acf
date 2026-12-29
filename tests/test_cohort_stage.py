@@ -87,8 +87,10 @@ def test_hierarchical_model_density_and_drifts(likelihood):
     value, trace = log_density(model, (), {}, params)
     grad = jax.grad(lambda p: log_density(model, (), {}, p)[0])(params)
     assert np.isfinite(float(value)) and all(np.isfinite(np.asarray(g)).all() for g in grad.values())
-    assert np.allclose(trace["extent_drift_open"]["value"], INIT_VALUES["extent_drift_open_mean"] + INIT_VALUES["extent_drift_open_sd"] * z)
-    assert np.allclose(trace["extent_drift_closed"]["value"], INIT_VALUES["extent_drift_closed_mean"] + INIT_VALUES["extent_drift_closed_sd"] * z)
+    # Each cohort's effect moves the drift at its own end only
+    is_open = likelihood.data.cohort_type == "O"
+    assert np.allclose(trace["extent_drift_open"]["value"], INIT_VALUES["extent_drift_open_mean"] + INIT_VALUES["extent_drift_open_sd"] * z * is_open)
+    assert np.allclose(trace["extent_drift_closed"]["value"], INIT_VALUES["extent_drift_closed_mean"] + INIT_VALUES["extent_drift_closed_sd"] * z * ~is_open)
     # The density is the priors plus the likelihood at those drifts
     nh = {"extent_diffusion": np.exp(INIT_VALUES["log_extent_diffusion"]), "focus_diffusion": np.exp(INIT_VALUES["log_focus_diffusion"]),
           "focus_drift": INIT_VALUES["focus_drift"]}

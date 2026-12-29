@@ -15,8 +15,10 @@ Two conceptual coordinates (which later map to compartments/strata), each on [0,
   of cohort (historically "open" and "closed" TB) that start at each end.
 
 Extrapulmonary disease is one extra focus row, the first (trait ``EXTRAPULMONARY_TRAIT``), outside the
-pulmonary focus axis: it has an extent course of its own and exchanges people with the first
-pulmonary row by focus diffusion.
+pulmonary focus axis: it has an extent course of its own (its own drift and diffusion, so its
+duration and fatality can be set apart from pulmonary disease), and people move from it into the
+first pulmonary row, at the same extent, at a constant rate (extrapulmonary disease becoming
+pulmonary). Nothing moves the other way.
 
 The grid has one extrapulmonary row and ``m`` pulmonary focus rows by ``n`` extent columns (the
 traits of the ``focus`` and ``extent`` properties, in declaration order). Pulmonary cell centres
@@ -33,8 +35,8 @@ to vertically or horizontally adjacent compartments
   (``extent_drift_extrapulmonary``) in the extrapulmonary row;
 - focus drift ``v_y(x) = v_F * x`` (``v_F`` = ``focus_drift``) between pulmonary rows (varies by
   column, towards the O end);
-  none between the extrapulmonary row and the pulmonary rows;
-- constant diffusions ``D_x`` and ``D_y``.
+- constant diffusions ``D_x`` (extent, pulmonary rows), ``D_E`` (``extent_diffusion_extrapulmonary``,
+  extent in the extrapulmonary row) and ``D_y`` (focus, between pulmonary rows).
 
 Moves on both axes use the Scharfetter-Gummel scheme, with the Bernoulli function
 ``B(z) = z / (exp(z) - 1)`` and the grid Peclet numbers ``Pe = v_x / (D_x n)`` (extent) and
@@ -51,15 +53,11 @@ left (less extent)    ``D_x n^2 B(Pe)``             not from column 1
 healing               ``D_x n B(v_x / D_x)``        column 1 only, to recovered
 down a row (to O)     ``D_y m^2 B(-Pe_y)``          pulmonary rows, not from row m
 up a row              ``D_y m^2 B(Pe_y)``           pulmonary rows, not from row 1
-E to row 1            ``2 D_y / (w (w + 1/m))``     extrapulmonary row, same column
-row 1 to E            ``2 D_y m / (w + 1/m)``       first pulmonary row, same column
+E to row 1            ``k_E``                       extrapulmonary row, same column
 ====================  ============================  ===============================
 
-The extrapulmonary row is treated as one cell of notional width ``w = p_E / (1 - p_E)`` on the focus
-axis (``p_E`` = ``extrapulmonary_share``: the width the row would have on the pulmonary axis's
-quantile-of-onset scale), next to the first pulmonary row (width ``1/m``): the exchange is diffusion between the two
-cell centres, ``(w + 1/m) / 2`` apart, so the rates converge as ``m`` grows and the extrapulmonary
-row means the same at any grid size.
+In the extrapulmonary row the extent moves use ``v_E`` and ``D_E`` in place of ``v_x`` and ``D_x``.
+``k_E`` (``extrapulmonary_to_pulmonary``, per year) does not depend on the grid.
 
 Entry from the incipient state is into column 1: a share ``extrapulmonary_share`` into the
 extrapulmonary row, and the rest into the first pulmonary row, at the C end of the focus axis
@@ -94,6 +92,8 @@ EXTENT_DRIFT_CLOSED = "extent_drift_closed"
 EXTENT_DRIFT_OPEN = "extent_drift_open"
 EXTENT_DRIFT_EXTRAPULMONARY = "extent_drift_extrapulmonary"
 EXTENT_DIFFUSION = "extent_diffusion"
+EXTENT_DIFFUSION_EXTRAPULMONARY = "extent_diffusion_extrapulmonary"
+EXTRAPULMONARY_TO_PULMONARY = "extrapulmonary_to_pulmonary"
 FOCUS_DIFFUSION = "focus_diffusion"
 FOCUS_DRIFT = "focus_drift"
 EXTRAPULMONARY_SHARE = "extrapulmonary_share"
@@ -112,26 +112,13 @@ LANDSCAPE_PARAMS = (
     FOCUS_DIFFUSION,
     FOCUS_DRIFT,
     EXTENT_DRIFT_EXTRAPULMONARY,
+    EXTENT_DIFFUSION_EXTRAPULMONARY,
+    EXTRAPULMONARY_TO_PULMONARY,
     EXTRAPULMONARY_SHARE,
 )
 
-# The extrapulmonary row's trait in the focus property (the first). Its notional width on the focus
-# axis is not a separate constant: it follows from extrapulmonary_share (extrapulmonary_width).
+# The extrapulmonary row's trait in the focus property (the first)
 EXTRAPULMONARY_TRAIT = "extrapulmonary"
-
-
-def extrapulmonary_width(extrapulmonary_share):
-    """Notional width ``w`` of the extrapulmonary row on the focus axis, in pulmonary axis lengths
-    (docs/active-tb-landscape.md, section 3.1).
-
-    ``w = p_E / (1 - p_E)`` (0.25 at ``p_E = 0.2``, the exchange of the earlier landscape, in which
-    extrapulmonary disease was the band y < 0.2 of the focus axis). It was derived when entry was
-    spread evenly over the pulmonary rows, which made pulmonary focus the quantile of new pulmonary
-    cases, and this extended that scale to the extrapulmonary row (whose share of entry is ``p_E``).
-    Entry is now into the first pulmonary row (section 8), so that reading no longer holds; the
-    width is kept as it was (TASKS). ``p_E`` must lie in (0, 1).
-    """
-    return extrapulmonary_share / (1.0 - extrapulmonary_share)
 
 
 def consecutive(prop: Property) -> tuple[tuple[str, str], ...]:
@@ -189,17 +176,11 @@ def row_extent_drifts(focus: Property) -> dict[str, object]:
     return drifts
 
 
-def extrapulmonary_exchange_rates(
-    n_pulmonary: int, focus_diffusion, extrapulmonary_share
-):
-    """Diffusion rates (per year) between the extrapulmonary row (width ``w``, from
-    ``extrapulmonary_width``) and the
-    first pulmonary row (width ``1 / n_pulmonary``), centres ``(w + h) / 2`` apart: the flux
-    ``D_y`` times the difference in density divided by that distance, so (out of the
-    extrapulmonary row and into it)
-    ``= (2 D_y / (w (w + h)), 2 D_y / (h (w + h)))``."""
-    w, h = extrapulmonary_width(extrapulmonary_share), 1.0 / n_pulmonary
-    return 2.0 * focus_diffusion / (w * (w + h)), 2.0 * focus_diffusion / (h * (w + h))
+def row_extent_diffusions(focus: Property) -> dict[str, object]:
+    """Extent diffusion (rate expression) of each focus row: ``extent_diffusion`` in the pulmonary
+    rows, ``extent_diffusion_extrapulmonary`` in the extrapulmonary row."""
+    return {f: Param(EXTENT_DIFFUSION_EXTRAPULMONARY if f == EXTRAPULMONARY_TRAIT else EXTENT_DIFFUSION)
+            for f in focus.traits}
 
 
 # Keeps r / sinh(r) away from 0 / 0 at zero drift; B is then off by about BERNOULLI_EPS**2 / 6.
@@ -251,8 +232,8 @@ def add_active_course(
     """Add the untreated active-course flows on ``state_prop['active']``.
 
     Adds ``extent_right``, ``extent_left``, ``focus_down``, ``focus_up`` (moves between
-    adjacent cells; focus moves between pulmonary rows), ``focus_from_extrapulmonary`` and ``focus_to_extrapulmonary``
-    (between the extrapulmonary row and the first pulmonary row, if there is an extrapulmonary
+    adjacent cells; focus moves between pulmonary rows), ``extrapulmonary_to_pulmonary`` (from the
+    extrapulmonary row into the first pulmonary row, same column, if there is an extrapulmonary
     row), ``healing`` (column 1 to ``state_prop[recovered]``) and ``tb_death`` (out of column n).
     Each flow names its moving property through a ``TraitChain`` and
     leaves the other grid property free on both sides, so nobody changes row on an extent
@@ -262,23 +243,23 @@ def add_active_course(
     pulmonary = axis_traits(focus)
     rows, cols = len(pulmonary), len(extent.traits)
     x_centre = cell_centres(extent)
-    drifts = row_extent_drifts(focus)
+    drifts, diffusions = row_extent_drifts(focus), row_extent_diffusions(focus)
     active = state_prop["active"]
-    d_x, d_y, pull = Param(EXTENT_DIFFUSION), Param(FOCUS_DIFFUSION), Param(FOCUS_DRIFT)
+    d_y, pull = Param(FOCUS_DIFFUSION), Param(FOCUS_DRIFT)
 
     def by_row(rate_of_drift):
-        """One Overwrite per focus row, with the rate a function of that row's extent drift."""
-        return [Overwrite(rate_of_drift(v), where=focus[f]) for f, v in drifts.items()]
+        """One Overwrite per focus row, with the rate a function of that row's extent drift and diffusion."""
+        return [Overwrite(rate_of_drift(v, diffusions[f]), where=focus[f]) for f, v in drifts.items()]
 
     # Scharfetter-Gummel: the exact flux for constant drift and diffusion across one cell
     # (width 1/n), and for healing across a unit length (so its rate scales with n).
-    def right_rate(v):
+    def right_rate(v, d_x):
         return d_x * cols**2 * bernoulli(-v / (d_x * cols))
 
-    def left_rate(v):
+    def left_rate(v, d_x):
         return d_x * cols**2 * bernoulli(v / (d_x * cols))
 
-    def healing_rate(v):
+    def healing_rate(v, d_x):
         return d_x * cols * bernoulli(v / d_x)
 
     # A single column or a single pulmonary row is a valid landscape
@@ -327,27 +308,13 @@ def add_active_course(
                 )
             )
     if EXTRAPULMONARY_TRAIT in focus.traits:
-        # Diffusion only between the extrapulmonary row and the first pulmonary row (no focus drift)
-        from_extrapulmonary, to_extrapulmonary = extrapulmonary_exchange_rates(
-            rows, d_y, Param(EXTRAPULMONARY_SHARE)
-        )
-        for name, pair, rate in (
-            (
-                "focus_from_extrapulmonary",
-                (EXTRAPULMONARY_TRAIT, pulmonary[0]),
-                from_extrapulmonary,
-            ),
-            (
-                "focus_to_extrapulmonary",
-                (pulmonary[0], EXTRAPULMONARY_TRAIT),
-                to_extrapulmonary,
-            ),
-        ):
-            m.add_flow(
-                TransitionFlow(
-                    name, active, active, rate, pairing=TraitChain(focus, (pair,))
-                )
+        # Extrapulmonary disease becoming pulmonary: into the first pulmonary row, at the same extent
+        m.add_flow(
+            TransitionFlow(
+                "extrapulmonary_to_pulmonary", active, active, Param(EXTRAPULMONARY_TO_PULMONARY),
+                pairing=TraitChain(focus, ((EXTRAPULMONARY_TRAIT, pulmonary[0]),)),
             )
+        )
     m.add_flow(
         TransitionFlow(
             "healing",

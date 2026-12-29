@@ -1,6 +1,8 @@
 """The active-TB landscape (docs/active-tb-landscape.md) and its shared grid."""
 
 import diffrax
+import jax
+import jax.numpy as jnp
 import numpy as np
 import pytest
 from summer4 import Compartments, ExitFlow, FlowMass, FlowModel, OutputSet, Param, Property
@@ -26,8 +28,6 @@ from tb_acf.active_course import (
     DIAGNOSIS_RATE,
     diagnosed_distribution,
     diagnosis_weights,
-    extrapulmonary_exchange_rates,
-    extrapulmonary_width,
     steady_state_prevalence,
 )
 from tb_acf.active_course import grid as project_grid
@@ -273,7 +273,8 @@ def test_diagnosed_start_excludes_rows_outside_the_band_and_is_grid_stable():
 
 # --- the extrapulmonary row ------------------------------------------------------------------
 
-EP_PARAMS = {**PARAMS, EXTENT_DRIFT_EXTRAPULMONARY: -0.1, EXTRAPULMONARY_SHARE: 0.2, "background_mortality_rate": 1.0 / 70.0}
+EP_PARAMS = {**PARAMS, EXTENT_DRIFT_EXTRAPULMONARY: -0.1, "extent_diffusion_extrapulmonary": 0.3,
+             "extrapulmonary_to_pulmonary": 0.16, EXTRAPULMONARY_SHARE: 0.2, "background_mortality_rate": 1.0 / 70.0}
 
 
 def extrapulmonary_cohort_model(m, n):
@@ -289,23 +290,23 @@ def extrapulmonary_cohort_model(m, n):
 def test_ep_row_edges_and_rates():
     compiled, state, focus, extent = extrapulmonary_cohort_model(4, 3)
     assert focus.traits == (EXTRAPULMONARY_TRAIT, "1", "2", "3", "4")
-    # Exchange only with the first pulmonary row, in the same column, both ways
-    for name, (src, dest) in (("focus_from_extrapulmonary", (EXTRAPULMONARY_TRAIT, "1")), ("focus_to_extrapulmonary", ("1", EXTRAPULMONARY_TRAIT))):
-        assert flow_edge_label_pairs(compiled, name) == [
-            (f"state=active_focus={src}_extent={e}", f"state=active_focus={dest}_extent={e}") for e in extent.traits]
+    # One way only: from the extrapulmonary row into the first pulmonary row, in the same column
+    assert flow_edge_label_pairs(compiled, "extrapulmonary_to_pulmonary") == [
+        (f"state=active_focus={EXTRAPULMONARY_TRAIT}_extent={e}", f"state=active_focus=1_extent={e}") for e in extent.traits]
     # No focus drift or diffusion between pulmonary rows reaches the extrapulmonary row
     for name in ("focus_down", "focus_up"):
         assert all(EXTRAPULMONARY_TRAIT not in a + b for a, b in flow_edge_label_pairs(compiled, name))
     # Extent moves, healing and TB death happen in the extrapulmonary row too
     assert any(f"focus={EXTRAPULMONARY_TRAIT}_" in a for a, _ in flow_edge_label_pairs(compiled, "healing"))
     assert any(f"focus={EXTRAPULMONARY_TRAIT}_" in a for a, _ in flow_edge_label_pairs(compiled, "tb_death"))
-    # The exchange rates: diffusion across (w + h) / 2, converging as the pulmonary rows get finer
-    # The width follows from the share: 0.25 at a share of 0.2 (the earlier landscape's exchange)
-    assert extrapulmonary_width(0.2) == pytest.approx(0.25)
-    out, into = extrapulmonary_exchange_rates(4, 0.02, 0.2)
-    w, h = 0.25, 0.25
-    assert out == pytest.approx(2 * 0.02 / (w * (w + h))) and into == pytest.approx(2 * 0.02 / (h * (w + h)))
-    assert extrapulmonary_exchange_rates(1000, 0.02, 0.2)[0] == pytest.approx(2 * 0.02 / w**2, rel=5e-3)  # h / (w + h) off
+    # The extrapulmonary row's extent moves use its own drift and diffusion: changing them changes that
+    # row's rates and nothing else
+    def generator(params):
+        return np.asarray(jax.jacfwd(lambda y: jnp.asarray(compiled.vector_field(0.0, y, params)))(jnp.zeros(compiled.pmap.size)))
+
+    ep = compiled.pmap.select(state["active"] & focus[EXTRAPULMONARY_TRAIT])
+    changed = generator({**EP_PARAMS, "extent_diffusion_extrapulmonary": 0.05, EXTENT_DRIFT_EXTRAPULMONARY: -0.5}) != generator(EP_PARAMS)
+    assert changed[np.ix_(ep, ep)].any() and not np.delete(np.delete(changed, ep, 0), ep, 1).any()
 
 
 def test_ep_first_step_flow_and_conservation():
@@ -314,15 +315,16 @@ def test_ep_first_step_flow_and_conservation():
     start = np.zeros(compiled.pmap.size)
     start[compiled.pmap.select(state["active"] & focus[EXTRAPULMONARY_TRAIT] & extent["2"])] = 1.0
     outputs = OutputSet()
-    outputs["from_extrapulmonary"] = FlowMass("focus_from_extrapulmonary").sum_by()
+    outputs["from_extrapulmonary"] = FlowMass("extrapulmonary_to_pulmonary").sum_by()
     outputs["alive"] = Compartments().sum_by()
     outputs["dead"] = FlowMass("tb_death").sum_by() + FlowMass("death").sum_by()
     res = outputs.evaluate(compiled.run(EP_PARAMS, start, save=outputs.plan(), t0=0.0, t1=5.0, dt=0.01), EP_PARAMS)
-    rate = extrapulmonary_exchange_rates(4, EP_PARAMS[FOCUS_DIFFUSION], EP_PARAMS[EXTRAPULMONARY_SHARE])[0]
+    rate = EP_PARAMS["extrapulmonary_to_pulmonary"]
     assert float(res["from_extrapulmonary"].values[0]) == pytest.approx(rate * 1.0, rel=1e-9)
     alive, dead_rate = np.asarray(res["alive"].values), np.asarray(res["dead"].values)
-    # d(alive)/dt = -(deaths per year)
-    np.testing.assert_allclose(np.gradient(alive, 0.01)[5:-5], -dead_rate[5:-5], rtol=1e-3, atol=1e-6)
+    # d(alive)/dt = -(deaths per year), up to the error of the finite-difference derivative (larger with
+    # the extrapulmonary row's faster extent moves)
+    np.testing.assert_allclose(np.gradient(alive, 0.01)[5:-5], -dead_rate[5:-5], rtol=5e-3, atol=1e-6)
 
 
 def test_ep_entry_infectiousness_bands_and_start():
