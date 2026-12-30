@@ -68,6 +68,9 @@ def parse_args() -> argparse.Namespace:
                     help="estimate diagnosis_rate (the second main analysis); otherwise it is fixed at 0")
     ap.add_argument("--without-extrapulmonary", action="store_true",
                     help="no extrapulmonary disease (extrapulmonary_share 0): the cohorts' pulmonary landscape alone")
+    ap.add_argument("--without-conversion", action="store_true",
+                    help="leave out the C to O conversion study: the deaths and O shares alone")
+    ap.add_argument("--without-reversion", action="store_true", help="leave out the O to C reversion study")
     ap.add_argument("--grid-size", type=int, default=6, choices=(2, 4, 6),
                     help="pulmonary focus rows and extent columns (default 6, the main analysis)")
     where = ap.add_mutually_exclusive_group()
@@ -104,7 +107,8 @@ def main():
     settings = json.loads(settings_path.read_text()) if continuing else {
         "warmup": args.warmup, "samples": args.samples, "chunk": min(args.chunk, args.samples), "chains": args.chains,
         "seed": args.seed, "estimate_diagnosis_rate": args.estimate_diagnosis_rate,
-        "without_extrapulmonary": args.without_extrapulmonary, "grid_size": args.grid_size}
+        "without_extrapulmonary": args.without_extrapulmonary, "grid_size": args.grid_size,
+        "conversion": not args.without_conversion, "reversion": not args.without_reversion}
 
     # One CPU device per chain, before JAX starts (on M3, Slurm gives the job one CPU per chain)
     import numpyro
@@ -114,6 +118,7 @@ def main():
     import numpy as np
 
     from tb_acf.active_course import grid
+    from tb_acf.cohort_stage.conversion import FRIMODT_MOLLER, RAJ_NARAIN
     from tb_acf.cohort_stage.data import load_cohorts
     from tb_acf.cohort_stage.fit import NUTS_SETTINGS, run_nuts_chunked, save_fit
     from tb_acf.cohort_stage.model import FIT_DT, CohortLikelihood, build_cohort_model
@@ -141,10 +146,13 @@ def main():
     # Without extrapulmonary disease, nobody would enter the extrapulmonary row, so it is left out
     without_ep = settings.get("without_extrapulmonary", False)
     fixed_params = {**FIXED_PARAMS, **({"extrapulmonary_share": 0.0} if without_ep else {})}
+    conversion = FRIMODT_MOLLER if settings.get("conversion", False) else None  # not in runs from before the option
+    reversion = RAJ_NARAIN if settings.get("reversion", False) else None  # likewise
     size = settings.get("grid_size", 6)  # runs from before the option were all 6 x 6
-    likelihood = CohortLikelihood(build_cohort_model(*grid(size, size, extrapulmonary=not without_ep), fixed_params), data, dt=FIT_DT)
+    likelihood = CohortLikelihood(build_cohort_model(*grid(size, size, extrapulmonary=not without_ep), fixed_params), data, dt=FIT_DT,
+                                  conversion=conversion, reversion=reversion)
     counts = {s: int((data.cohort_type == s).sum()) for s in likelihood.cohort_types}
-    log(f"{size} x {size} pulmonary grid, {'without' if without_ep else 'with'} extrapulmonary disease; {data.cohort_ids.size} cohorts {counts}, {data.n_observations} observations, to year {data.t_end:.0f}")
+    log(f"{size} x {size} pulmonary grid, {'without' if without_ep else 'with'} extrapulmonary disease; {data.cohort_ids.size} cohorts {counts}, {data.n_observations} observations, to year {data.t_end:.0f}; conversion: {conversion.name if conversion else 'none'}; reversion: {reversion.name if reversion else 'none'}")
 
     run = lambda **kw: run_nuts_chunked(likelihood, out, chunk=settings["chunk"], chains=settings["chains"],
                                         nuts_settings=settings["nuts"],

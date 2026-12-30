@@ -18,7 +18,8 @@ from tb_acf import (
 )
 from tb_acf.active_course import (
     EXTRAPULMONARY_TRAIT,
-    EXTENT_DIFFUSION,
+    EXTENT_DIFFUSION_CLOSED,
+    EXTENT_DIFFUSION_OPEN,
     EXTENT_DRIFT_OPEN,
     EXTENT_DRIFT_EXTRAPULMONARY,
     EXTENT_DRIFT_CLOSED,
@@ -36,7 +37,8 @@ from tb_acf.inspect import flow_edge_label_pairs
 PARAMS = {
     EXTENT_DRIFT_CLOSED: -0.15,
     EXTENT_DRIFT_OPEN: 0.45,
-    EXTENT_DIFFUSION: 0.05,
+    EXTENT_DIFFUSION_CLOSED: 0.05,
+    EXTENT_DIFFUSION_OPEN: 0.05,
     FOCUS_DIFFUSION: 0.003,
     FOCUS_DRIFT: 0.3,
 }
@@ -160,7 +162,7 @@ def test_single_row_fate_matches_peclet_formula(v, d):
     """
     model, state, focus, extent = active_model(1, 48)
     model.set_initial_population({state["active"] & extent["1"]: 1.0})
-    params = {**PARAMS, EXTENT_DRIFT_CLOSED: v, EXTENT_DRIFT_OPEN: v, EXTENT_DIFFUSION: d}
+    params = {**PARAMS, EXTENT_DRIFT_CLOSED: v, EXTENT_DRIFT_OPEN: v, EXTENT_DIFFUSION_CLOSED: d, EXTENT_DIFFUSION_OPEN: d}
     run = model.compile().run(
         params, t0=0.0, t1=80.0, dt=1.0, solver=diffrax.Kvaerno5(), rtol=1e-6, atol=1e-9
     )
@@ -343,3 +345,22 @@ def test_ep_entry_infectiousness_bands_and_start():
     y0 = np.asarray(diagnosed_start(compiled, EP_PARAMS, state, focus, extent, 0.0, 1.0))
     assert y0[compiled.pmap.select(state["active"] & focus[EXTRAPULMONARY_TRAIT])].sum() == 0.0  # cohorts start pulmonary
     assert y0.sum() == pytest.approx(1.0)
+
+
+def test_extent_diffusion_is_log_linear_between_the_c_and_o_halves():
+    """Each pulmonary row's extent diffusion lies on the log-scale line through D_C (y = 0.25) and D_O (y = 0.75);
+    in the rates, D_x = (right + left) / 2n^2 when there is no drift."""
+    d_c, d_o = 0.01, 0.08
+    for size in (2, 4, 6):
+        model, state, *_ = active_model(size, size)
+        model.set_initial_population({state["active"]: float(size**2)})  # one person per cell
+        params = {**PARAMS, EXTENT_DRIFT_CLOSED: 0.0, EXTENT_DRIFT_OPEN: 0.0,
+                  EXTENT_DIFFUSION_CLOSED: d_c, EXTENT_DIFFUSION_OPEN: d_o}
+        run = model.compile().run(params, t0=0.0, t1=0.01, dt=0.01)
+        death, healing = (np.asarray(run[k].values.data)[0] for k in ("tb_death", "healing"))
+        y = (np.arange(size) + 0.5) / size
+        expected = d_c * (d_o / d_c) ** ((y - 0.25) / 0.5)
+        np.testing.assert_allclose(death, expected * size**2, rtol=1e-6)
+        np.testing.assert_allclose(healing, expected * size, rtol=1e-6)
+        if size == 2:
+            np.testing.assert_allclose(expected, [d_c, d_o])

@@ -50,7 +50,9 @@ A fixed group of people with untreated active TB and no transmission
   extent column to `recovered` and die of TB out of the last. On the pulmonary axis the extent
   drift is $v_x(y) = v_C(1 - y) + v_O\,y$, from $v_C$
   (`extent_drift_closed`, $y = 0$) to $v_O$ (`extent_drift_open`, $y = 1$); the extent
-  and focus diffusions are $D_x$ (`extent_diffusion`) and $D_y$ (`focus_diffusion`); and the focus
+  and focus diffusions are $D_x(y)$ and $D_y$ (`focus_diffusion`), with $D_x(y)$ log-linear in focus through $D_C$
+  (`extent_diffusion_closed`) at $y = 0.25$ and $D_O$ (`extent_diffusion_open`) at $y = 0.75$
+  (`active-tb-landscape.md` section 7); and the focus
   drift between pulmonary rows is $v_y = v_F\,x$ (`focus_drift`).
 - **Extrapulmonary disease** is its own row, with its own extent drift and diffusion, and people
   move from it into the first pulmonary row at a constant rate (never back). A share
@@ -135,27 +137,35 @@ estimates still differ between grids, section 11); on a 2 x 2 grid they are the 
 are extrapolations beyond the outermost rows, most of all on coarse grids: in a trial 2 x 2 fit their
 means were correlated at -0.999 and the chains had not converged after 200 draws (R-hat 1.055).
 
+**Drift as Pe times diffusion.** Each of the two is sampled as a Peclet number, drift over diffusion:
+$v_O^\text{mid} = \text{Pe}_O D_O$ and $v_C^\text{mid} = \text{Pe}_C D_C$. Pe sets whether a course ends in healing or death and
+the diffusion how fast (`active-tb-landscape.md` section 10.1). This changes only what the priors are flat on (section 8).
+
 **Between cohorts.** Each cohort $i$ has one standardised effect $z_i \sim \text{Normal}(0, 1)$ that
-moves the drift at the middle of its own half; the other stays at the mean
+moves the Pe, and so the drift, at the middle of its own half; the other stays at the mean
 (`tb_acf.cohort_stage.fit.hierarchical_model`):
 
 $$\text{O cohort: } v^\text{mid}_{O,i} = \bar v^\text{mid}_O + \sigma_O\, z_i,\; v^\text{mid}_{C,i} = \bar v^\text{mid}_C; \qquad
-\text{C cohort: } v^\text{mid}_{C,i} = \bar v^\text{mid}_C + \sigma_C\, z_i,\; v^\text{mid}_{O,i} = \bar v^\text{mid}_O.$$
+\text{C cohort: } v^\text{mid}_{C,i} = \bar v^\text{mid}_C + \sigma_C\, z_i,\; v^\text{mid}_{O,i} = \bar v^\text{mid}_O,$$
 
-- A cohort's own kind of disease varies in how fast it advances: $\sigma_O$ is informed by the 41
-  O cohorts, $\sigma_C$ by the 15 C cohorts.
+with $\bar v^\text{mid}_O = \overline{\text{Pe}}_O D_O$ and $\sigma_O = \sigma_\text{Pe} D_O$, and the same for C, with the same $\sigma_\text{Pe}$.
+
+- A cohort's own kind of disease varies in how it ends: $\sigma_\text{Pe}$, one SD for the 41 O and 15 C cohorts. This assumes that
+  both kinds vary equally in Pe. With an SD each, the C cohorts' could grow until all 15 lay on one side of
+  $\overline{\text{Pe}}_C$, which then described only the C rows of the O cohorts (section 8).
 - An earlier version moved both drifts by the same $z_i$. Faster progression at either end raises
   a cohort's mortality, so the two SDs could stand in for each other: a ridge in the posterior
   that ended in a funnel at $\sigma_O \to 0$. In a 4-chain run with 400 draws per chain, one chain
   went along it (for about 100 draws $\sigma_O$ about 0.003 and $\sigma_C$ about 0.5, against
   0.045 and 0.1 in the others), with all 12 of the run's divergences, and the SDs did not converge
   (R-hat 1.11).
-- $D_x$, $D_y$, $v_F$, the overdispersion $\rho$ (section 6) and, when estimated, $r$ are shared by all cohorts. Cohorts are otherwise
+- $D_C$, $D_O$, $D_y$, $v_F$, the overdispersion $\rho$ (section 6) and, when estimated, $r$ are shared by all cohorts. Cohorts are otherwise
   independent, including cohorts from the same study.
 
-Sites (names in code): $\bar v^\text{mid}_O$ `extent_drift_open_mid_mean`, $\sigma_O$
+Sites (names in code): the means and SDs of Pe, `extent_peclet_open_mean`,
+`extent_peclet_closed_mean` and `extent_peclet_sd`, and $z_i$ `z`. Deterministic sites give the drifts: $\bar v^\text{mid}_O$ `extent_drift_open_mid_mean`, $\sigma_O$
 `extent_drift_open_mid_sd`, $\bar v^\text{mid}_C$ `extent_drift_closed_mid_mean`, $\sigma_C$
-`extent_drift_closed_mid_sd`, $z_i$ `z`. Deterministic sites give the drifts at the ends: of each cohort,
+`extent_drift_closed_mid_sd`; and at the ends, of each cohort,
 `extent_drift_open` and `extent_drift_closed`; and of the typical cohort ($z = 0$), $\bar v_O$ and
 $\bar v_C$, `extent_drift_open_mean` and `extent_drift_closed_mean`.
 
@@ -200,6 +210,38 @@ $$O_s \sim \text{BetaBinomial}\big(N_s,\ q,\ \rho_S\big)$$
 more than a binomial allows, so they have their own overdispersion $\rho_S$
 (`open_share_overdispersion`, flat prior on $[0, 1]$).
 
+**Conversion from C to O.** The deaths barely identify how long C disease lasts, so the likelihood also has a
+study of untreated people with active disease on X-ray and negative bacteriology, by when they first turned
+positive (`tb_acf.cohort_stage.conversion.FRIMODT_MOLLER`, which holds the counts and their source;
+`--without-conversion` leaves it out). With $G(t)$ the model's proportion ever positive by year $t$
+(`CohortLikelihood.conversion_curve`), the numbers first positive in each year, and never positive, are
+multinomial with probabilities $G(1)$, $G(2) - G(1)$, $G(3) - G(2)$ and $1 - G(3)$.
+
+- **Start.** They were found by an X-ray survey, not by diagnosis, so they start as steady-state prevalence
+  restricted to $y < y_O$, not weighted by extent.
+- **Event.** Conversion is the first time someone reaches $y \ge y_O$. They were retested every 3 months, so few
+  first conversions would be missed. People who heal or die first stay in the denominator, as in the study's.
+- **Between cohorts.** The study is one more C cohort, with its own effect (`z_conversion`) from the same
+  distribution as the others, so it informs the typical cohort only as far as C cohorts resemble one another.
+- **Main weakness.** The study's positive is smear *or* culture, and its people were negative by both. Here O means
+  smear-positive, and C cohorts include smear-negative, culture-positive patients. So this overstates how fast C becomes O.
+  Moving `positive_focus_min` below $y_O$ tests that.
+
+**Reversion from O.** Conversion does not show whether people move back, so the likelihood also has a study of untreated
+smear-positive people with suggestive X-rays, by their state 18 months later (`tb_acf.cohort_stage.conversion.RAJ_NARAIN`,
+which holds the counts and their source; `--without-reversion` leaves it out). The numbers dead, still positive and negative are
+multinomial, with the model's proportions dead, active at $y \ge y_O$, and healed or active below $y_O$ at that time
+(`CohortLikelihood.reversion_outcome`).
+
+- **Start.** They were found by a survey, so they start as steady-state prevalence restricted to $y \ge y_O$, not weighted by extent.
+- **Event.** Only their state at the second examination counts: someone who turned negative and then positive again is positive.
+- **Between cohorts.** The study is one more O cohort, with its own effect (`z_reversion`).
+- **Weaknesses.** Negative there is by culture, stricter than leaving O, so this understates reversion. Its people have the
+  mean background death rate of the other cohorts, not one for rural India in the 1960s. The numbers are from the institute's
+  published summary, not the original paper.
+- **Not used:** the pooled reversion rate of Sossen et al. 2023, or its other two prospective cohorts (Marshall 1948 selected acute
+  bilateral disease; Beeuwkes 1942 gives only a window of 6 to 60 months).
+
 ## 7. Background mortality
 
 The cohorts report deaths from all causes, so each cohort $i$ has a background (non-TB) death rate,
@@ -235,13 +277,56 @@ meaning; `prior_table()` renders them (notebook 03). The cohort effects $z_i$ ar
 All priors are flat on the natural scale, or on the log scale for positive rates of unknown order
 of magnitude, except:
 
-- **`extent_diffusion`** is lognormal. On the 6 x 6 grid, values of $D_x$ below about 0.01 per year
+- **`extent_diffusion_closed` and `extent_diffusion_open`** are lognormal, with the same prior, independently. On the 6 x 6 grid, values of $D_x$ below about 0.01 per year
   change the curves by less than 0.005, because the grid's own numerical diffusion (about
   $|v| h / 2$, $h = 1/6$) swamps them. The likelihood is flat there, and with a flat prior the
   sampler drifted to whatever floor the prior had. The lognormal prior says that some waxing and
   waning of extent is expected, without picking a value the data can see. What the cohorts
   identify is the total extent diffusion, $D_x$ plus the grid's; a finer grid would make the
   prior matter more.
+- **Pe, not the drift, has the flat prior** (since 30 December 2026). Pe is what the deaths mainly inform. A flat prior on the
+  drift, or on its SD between cohorts, favours large diffusions, because the range of drifts at a given Pe grows with the
+  diffusion: it moved the lognormal prior's median for $D_C$ from 0.05 to about 0.095, and shortened C disease.
+- **One between-cohort SD of Pe.** With an SD each for O and C cohorts (`20261230T012026Z-9fd3870-4x4_pe_conversion`), some chains
+  found a loophole. An O cohort's C rows use the mean $\overline{\text{Pe}}_C$, while C cohorts can move away from it. With the
+  C cohorts' SD at about 16, all 15 lay on the same side of the mean (mean $z$ -0.9, where 0 with SD 0.26 is expected), and the
+  typical C cohort had 43% TB deaths at 10 years. With one SD their mean $z$ is -0.1.
+- **Two solutions, until reversion was added (TASKS C10).** The 4 x 4 fits without extrapulmonary disease, with the conversion study
+  (`20261230T021802Z-9fd3870-4x4_pe_one_sd_conversion`) and without it (`20261230T023858Z-9fd3870-4x4_pe_one_sd`), have not converged
+  (R-hat 1.7). Each chain is in one of two solutions, and none in B left it. All their chains started at A, as every earlier fit's did.
+  Medians, with 95% intervals, for the typical cohort:
+
+  | | A, without the study | A, with it | B, with it |
+  |---|---|---|---|
+  | Chains | 3 of 4 | 1 of 4 | 3 of 4 (1 of 4 without the study) |
+  | $D_C$ | 0.075 (0.020 to 0.162) | 0.049 (0.027 to 0.089) | 0.005 (0.002 to 0.013) |
+  | $D_y$ | 0.0013 | 0.0011 | 0.030 |
+  | $v_F$ | 1.30 | 0.61 | 0.02 |
+  | Still C after 1 year (%) | 10 (1 to 29) | 36 (23 to 49) | 60 (49 to 68) |
+  | Ever O by 1 / 2 / 3 years (%; study: 13 / 21 / 29) | 18 / 22 / 23 | 13 / 20 / 22 | 15 / 24 / 30 |
+  | TB deaths by 10 years, C / O (%) | 14 / 66 | 17 / 66 | 20 / 63 |
+  | O share at diagnosis (%; studies: 68, 48) | 69 | 54 | 43 |
+  | Log likelihood of deaths | -923 | -922 | -909 |
+
+  - **What differs** is how people move between C and O. In A, disease is pulled towards O as it extends ($v_F$), with little
+    chance movement. In B there is almost no pull: people move both ways by chance, and C disease is slow and steady.
+  - **The deaths prefer B**, through the O cohorts' early deaths, which both underestimate (size-weighted, 35% dead at 1 year against
+    26% in A and 28% in B).
+  - **Conversion** fits both. In B it is predicted without the study (15 / 25 / 31%). In A the study lengthens C disease.
+  - **Reversion, not used in these fits, favours B in the one study with smear-positive people and deaths counted** (Raj Narain 1966,
+    section 6), by about 7 log-likelihood units. Observed at 18 months: 34% dead, 35% positive, 31% negative. A predicts
+    21 / 65 / 14 and B 21 / 52 / 26 (medians, typical cohort). Both predict too few deaths. At 5 years, in 126 people positive by
+    smear or culture in the same survey (National Tuberculosis Institute 1974), 49 / 18 / 33 were observed; A predicts 50 / 24 / 26, B 47 / 17 / 35.
+  - **The pooled reversion estimate leans towards A.** Sossen et al. put reversion from positive to negative at 33% (19 to 45%)
+    over 3 years, mostly in people with minimal disease. Starting from prevalent O disease in the lower half of extent,
+    29% (24 to 34%) have ever left O by then in A and 52% (45 to 60%) in B; 28% and 39% are alive and not O at 3 years.
+  - **With both studies the chains agree on B** (`20261230T103316Z-9fd3870-4x4_reversion`, 4 x 4 without extrapulmonary disease, a
+    development run: R-hat 1.04, 4 divergences, smallest effective sample size 91). Two chains started in each solution (section 9),
+    and both that started in A left it in warm-up. Medians: $D_C$ 0.004 (0.002 to 0.010), $D_O$ 0.068 (0.053 to 0.084),
+    $D_y$ 0.031 (0.023 to 0.042), $v_F$ 0.01 (0.00 to 0.08). The typical cohort: 60% still C after 1 year, 20% (C) and 62% (O) TB deaths
+    by 10 years, O share at diagnosis 43%. Reversion fitted (dead / positive / negative, %): 29 / 47 / 23, with its effect at about $z = 1$, against 34 / 35 / 31
+    observed. Not yet known: whether this holds on the 6 x 6 grid, without either study, or under other definitions of positive.
+  - In B, $D_C$ is below what this grid resolves, and $\text{Pe}_C$ approaches its lower bound of -40.
 - **`focus_drift`** is flat on $[0, 5]$ per year. A bound at 2 cut into the hierarchical posterior (in a
   50/50 timing run, median 1.40, 97.5% point 1.97, 15% of draws above 1.8), although the pooled fits
   were at 0.85-1.30.
@@ -253,8 +338,10 @@ NUTS (numpyro; `run_nuts_chunked`):
 - the $z_i$ sampled directly (the non-centred parameterisation) with the shared sites;
 - a dense mass matrix over the shared sites, which are correlated, and a diagonal one for the
   $z_i$; maximum tree depth `NUTS_SETTINGS` (at most 255 gradient steps per draw);
-- 4 chains in parallel, started at the best pooled fit (`INIT_VALUES`, each $z_i = 0$), found by
-  L-BFGS-B from several starts; some starts went to a poor local optimum with almost no O share;
+- 4 chains in parallel, started alternately at two places (`CHAIN_STARTS`, each $z_i = 0$), one in each solution of section 8, so
+  that they agree only if the data decide between them. The first is the best pooled fit (`INIT_VALUES`), found by
+  L-BFGS-B from several starts; some starts went to a poor local optimum with almost no O share. The second is
+  `CHANCE_INIT_VALUES`. Fits before 30 December 2026, 10:00 UTC, started every chain at the first;
 - draws and the sampler state saved after warm-up and after every chunk of draws, so a run can be
   inspected while it runs and extended (`--extend`) without repeating warm-up.
 
@@ -268,7 +355,7 @@ while developing; at most 1.01, with enough effective samples, for reported resu
 
 ## 10. What the progression stage takes
 
-For now, the posterior means of $v_C$, $D_x$, $D_y$ and $v_F$ are fixed values in
+For now, the posterior means of $v_C$, $D_x$ (for both $D_C$ and $D_O$), $D_y$ and $v_F$ are fixed values in
 `tb_acf.parameters`, and the progression stage runs the landscape at them, with $v_O$ at the
 posterior mean of $\bar v_O$ (`tb_acf.progression_stage.model`): the landscape of a typical
 cohort. How the cohort stage's uncertainty is carried into the progression stage (posterior draws,
@@ -283,7 +370,7 @@ parameters, priors, data and formulas for the rates, on fewer cells.
 **The 2 x 2 grid** has four pulmonary compartments: a C and an O row, each with low and high extent
 (cell centres at 0.25 and 0.75 on both axes). Pulmonary disease starts at C, low extent; heals from low extent; and
 dies of TB from high extent. With $n = m = 2$ the rates of `active-tb-landscape.md` section 9.1 are, in a
-row with extent drift $v$ ($v_C^\text{mid}$ or $v_O^\text{mid}$):
+row with extent drift $v$ ($v_C^\text{mid}$ or $v_O^\text{mid}$) and extent diffusion $D_x$ ($D_C$ or $D_O$):
 
 | Move | Rate per year |
 |---|---|
@@ -314,7 +401,7 @@ pooled fit two ran to their upper bound.
 | 4 x 4 | `20261229T022836Z-6292ea4-4x4_without_ep` | planned |
 | 6 x 6 | to repeat with the drifts of section 5 (now: `20261228T181330Z-25e34e0-without_ep`) | to repeat (now: `20261228T151405Z-25e34e0-with_ep`) |
 
-**Results without extrapulmonary disease** (29 December 2026; development runs, R-hat at most 1.016;
+**Results without extrapulmonary disease** (29 December 2026, before $D_C$ and $D_O$ were separate, so with one $D_x$; development runs, R-hat at most 1.016;
 the 6 x 6 run is the earlier one, with its drifts re-expressed at the middles of the halves). The typical
 cohort, posterior medians, with 95% intervals in brackets; the O shares are means:
 

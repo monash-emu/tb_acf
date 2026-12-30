@@ -67,11 +67,19 @@ PARAMETERS: dict[str, ParameterInfo] = {
         "estimated: in the cohort stage it varies between cohorts (mean extent_drift_open_mean, SD "
         "extent_drift_open_sd, moved by the cohort effect of the O cohorts only); the progression stage fixes it at its posterior mean (tb_acf.progression_stage.model)",
     ),
-    "extent_diffusion": ParameterInfo(
-        r"$D_x$", "waxing and waning of extent (diffusion along the extent axis, which has length 1)",
+    "extent_diffusion_closed": ParameterInfo(
+        r"$D_C$", "waxing and waning of extent (diffusion along the extent axis, which has length 1) at the middle of "
+        "the C half of the pulmonary focus axis (y = 0.25); diffusion in a pulmonary row interpolates linearly on the log "
+        "scale between this and extent_diffusion_open",
         "per year", 0.038,
-        "estimated in the cohort stage (lognormal prior, median 0.05: below about 0.01 the 6 x 6 grid's numerical "
-        f"diffusion swamps it). Fixed in the progression stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (unchanged, extent is not rescaled)",
+        "estimated in the cohort stage (tb_acf.cohort_stage.fit). Fixed in the progression stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (unchanged, extent is not rescaled); that fit had one extent "
+        "diffusion for every pulmonary row",
+    ),
+    "extent_diffusion_open": ParameterInfo(
+        r"$D_O$", "waxing and waning of extent (diffusion along the extent axis, which has length 1) at the middle of "
+        "the O half of the pulmonary focus axis (y = 0.75)",
+        "per year", 0.038,
+        "estimated in the cohort stage. Fixed in the progression stage; value: as extent_diffusion_closed",
     ),
     "focus_diffusion": ParameterInfo(
         r"$D_y$", "leakage between focus rows (diffusion along the pulmonary focus axis, which has length 1)",
@@ -92,7 +100,7 @@ PARAMETERS: dict[str, ParameterInfo] = {
     "extent_diffusion_extrapulmonary": ParameterInfo(
         r"$D_E$", "waxing and waning of extent (severity) in the extrapulmonary row",
         "per year", 0.30,
-        "placeholder, set with extent_drift_extrapulmonary (see there); about four times the pulmonary D_x: "
+        "placeholder, set with extent_drift_extrapulmonary (see there); about four times the pulmonary extent diffusion of the fit without the split: "
         "extrapulmonary courses vary more, from quickly fatal (meningitis) to self-limiting (most pleural and lymph "
         "node disease)",
     ),

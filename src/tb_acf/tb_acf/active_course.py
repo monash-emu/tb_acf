@@ -35,8 +35,12 @@ to vertically or horizontally adjacent compartments
   (``extent_drift_extrapulmonary``) in the extrapulmonary row;
 - focus drift ``v_y(x) = v_F * x`` (``v_F`` = ``focus_drift``) between pulmonary rows (varies by
   column, towards the O end);
-- constant diffusions ``D_x`` (extent, pulmonary rows), ``D_E`` (``extent_diffusion_extrapulmonary``,
-  extent in the extrapulmonary row) and ``D_y`` (focus, between pulmonary rows).
+- extent diffusion ``D_x(y)`` in pulmonary row ``y``, a straight line on the log scale through ``D_C``
+  (``extent_diffusion_closed``) at ``y = 0.25`` and ``D_O`` (``extent_diffusion_open``) at ``y = 0.75``,
+  the middles of the C and O halves: ``log D_x(y) = (1 - w) log D_C + w log D_O``,
+  ``w = (y - 0.25) / 0.5``. It is constant along a row (docs/active-tb-landscape.md, section 7);
+- constant diffusions ``D_E`` (``extent_diffusion_extrapulmonary``, extent in the extrapulmonary row)
+  and ``D_y`` (focus, between pulmonary rows).
 
 Moves on both axes use the Scharfetter-Gummel scheme, with the Bernoulli function
 ``B(z) = z / (exp(z) - 1)`` and the grid Peclet numbers ``Pe = v_x / (D_x n)`` (extent) and
@@ -56,7 +60,7 @@ up a row              ``D_y m^2 B(Pe_y)``           pulmonary rows, not from row
 E to row 1            ``k_E``                       extrapulmonary row, same column
 ====================  ============================  ===============================
 
-In the extrapulmonary row the extent moves use ``v_E`` and ``D_E`` in place of ``v_x`` and ``D_x``.
+``D_x`` is ``D_x(y)`` of the row. In the extrapulmonary row the extent moves use ``v_E`` and ``D_E`` in place of ``v_x`` and ``D_x``.
 ``k_E`` (``extrapulmonary_to_pulmonary``, per year) does not depend on the grid.
 
 Entry from the incipient state is into column 1: a share ``extrapulmonary_share`` into the
@@ -91,7 +95,8 @@ from summer4 import (
 EXTENT_DRIFT_CLOSED = "extent_drift_closed"
 EXTENT_DRIFT_OPEN = "extent_drift_open"
 EXTENT_DRIFT_EXTRAPULMONARY = "extent_drift_extrapulmonary"
-EXTENT_DIFFUSION = "extent_diffusion"
+EXTENT_DIFFUSION_CLOSED = "extent_diffusion_closed"
+EXTENT_DIFFUSION_OPEN = "extent_diffusion_open"
 EXTENT_DIFFUSION_EXTRAPULMONARY = "extent_diffusion_extrapulmonary"
 EXTRAPULMONARY_TO_PULMONARY = "extrapulmonary_to_pulmonary"
 FOCUS_DIFFUSION = "focus_diffusion"
@@ -108,7 +113,8 @@ DIAGNOSIS_RATE = "diagnosis_rate"
 LANDSCAPE_PARAMS = (
     EXTENT_DRIFT_CLOSED,
     EXTENT_DRIFT_OPEN,
-    EXTENT_DIFFUSION,
+    EXTENT_DIFFUSION_CLOSED,
+    EXTENT_DIFFUSION_OPEN,
     FOCUS_DIFFUSION,
     FOCUS_DRIFT,
     EXTENT_DRIFT_EXTRAPULMONARY,
@@ -116,6 +122,10 @@ LANDSCAPE_PARAMS = (
     EXTRAPULMONARY_TO_PULMONARY,
     EXTRAPULMONARY_SHARE,
 )
+
+# Where on the pulmonary focus axis extent_diffusion_closed (D_C) and extent_diffusion_open (D_O) are the
+# extent diffusion: the middles of the C and O halves
+DIFFUSION_FOCUS_CLOSED, DIFFUSION_FOCUS_OPEN = 0.25, 0.75
 
 # The extrapulmonary row's trait in the focus property (the first)
 EXTRAPULMONARY_TRAIT = "extrapulmonary"
@@ -176,11 +186,21 @@ def row_extent_drifts(focus: Property) -> dict[str, object]:
     return drifts
 
 
+def extent_diffusion(y: float):
+    """Extent diffusion ``D_x(y)`` (rate expression) in a pulmonary row at focus ``y``: a straight line on the
+    log scale through ``D_C`` and ``D_O`` at the middles of the C and O halves. On the natural scale the line
+    would go negative in the outermost C row once ``D_O`` was a few times ``D_C``."""
+    w = (y - DIFFUSION_FOCUS_CLOSED) / (DIFFUSION_FOCUS_OPEN - DIFFUSION_FOCUS_CLOSED)
+    return np.exp((1.0 - w) * np.log(Param(EXTENT_DIFFUSION_CLOSED)) + w * np.log(Param(EXTENT_DIFFUSION_OPEN)))
+
+
 def row_extent_diffusions(focus: Property) -> dict[str, object]:
-    """Extent diffusion (rate expression) of each focus row: ``extent_diffusion`` in the pulmonary
-    rows, ``extent_diffusion_extrapulmonary`` in the extrapulmonary row."""
-    return {f: Param(EXTENT_DIFFUSION_EXTRAPULMONARY if f == EXTRAPULMONARY_TRAIT else EXTENT_DIFFUSION)
-            for f in focus.traits}
+    """Extent diffusion (rate expression) of each focus row: ``extent_diffusion`` at the centre of each
+    pulmonary row, ``extent_diffusion_extrapulmonary`` in the extrapulmonary row."""
+    diffusions = {f: extent_diffusion(y) for f, y in cell_centres(focus).items()}
+    if EXTRAPULMONARY_TRAIT in focus.traits:
+        diffusions[EXTRAPULMONARY_TRAIT] = Param(EXTENT_DIFFUSION_EXTRAPULMONARY)
+    return diffusions
 
 
 # Keeps r / sinh(r) away from 0 / 0 at zero drift; B is then off by about BERNOULLI_EPS**2 / 6.

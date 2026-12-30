@@ -48,13 +48,13 @@ def describe():
 cohort = CohortLikelihood(build_cohort_model(*grid(6, 6)), load_cohorts())
 data = cohort.data
 n = data.cohort_ids.size
-COHORT_NH = {"extent_diffusion": 0.04, "focus_diffusion": 0.016, "focus_drift": 0.038, "extent_drift_closed": -1.3,
+COHORT_NH = {"extent_diffusion_closed": 0.04, "extent_diffusion_open": 0.04, "focus_diffusion": 0.016, "focus_drift": 0.038, "extent_drift_closed": -1.3,
              "background_mortality_rate": 0.0085}
 DRIFTS = [-0.5, 0.0, 0.5, 0.7, 1.0, 1.5]
 POINTS = [
     {**INIT_VALUES, "z": np.linspace(-1.5, 1.5, n)},
-    {"extent_drift_open_mid_mean": 0.2075, "extent_drift_open_mid_sd": 0.16, "extent_drift_closed_mid_mean": -0.7975, "extent_drift_closed_mid_sd": 0.2,
-     "overdispersion": 0.005, "open_share_overdispersion": 0.1, "log_extent_diffusion": np.log(0.038), "log_focus_diffusion": np.log(0.016), "focus_drift": 0.038,
+    {"extent_peclet_open_mean": 0.2075 / 0.038, "extent_peclet_closed_mean": -0.7975 / 0.02, "extent_peclet_sd": 0.16 / 0.038,
+     "overdispersion": 0.005, "open_share_overdispersion": 0.1, "log_extent_diffusion_open": np.log(0.038), "log_extent_diffusion_closed": np.log(0.02), "log_focus_diffusion": np.log(0.016), "focus_drift": 0.038,
      "z": np.cos(np.arange(n))},
 ]
 model = hierarchical_model(cohort)

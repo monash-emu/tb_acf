@@ -56,7 +56,7 @@ def test_background_rates(data, table):
 
 def test_each_cohort_dies_at_its_own_background_rate(data):
     likelihood = CohortLikelihood(build_cohort_model(*grid(6, 6)), data)
-    nh = {"extent_diffusion": 0.04, "focus_diffusion": 0.01, "focus_drift": 0.03}
+    nh = {"extent_diffusion_closed": 0.04, "extent_diffusion_open": 0.04, "focus_diffusion": 0.01, "focus_drift": 0.03}
     n = data.cohort_ids.size
     curves = np.asarray(likelihood.cohort_curves(np.full(n, 0.7), np.full(n, -1.3), nh))
     for i in (0, int(np.argmin(data.background_mortality)), int(np.argmax(data.background_mortality))):

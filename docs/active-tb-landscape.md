@@ -523,23 +523,40 @@ almost everyone there. Reaching the O end takes focus drift, which grows with ex
 reaches the airways as it extends, and the rows' different extent drifts ($v_C \ne v_O$) then give
 the pathways different outcomes. Slow diffusion keeps the movement along focus mostly one-way.
 
-## 7. Diffusion: two constants
+## 7. Diffusion: extent by row, focus constant
 
-$D_x$ and $D_y$ are each constant over the whole grid, and take different values.
+Extent diffusion differs between O and C disease, and is constant along a row. Focus diffusion $D_y$ is one
+constant. The extent diffusion of a pulmonary row at focus $y$ is a straight line on the log scale:
 
-- **Different:** extent waxes and wanes relatively quickly, while pathways persist. In the
+$$\log D_x(y) = (1 - w)\,\log D_C + w\,\log D_O, \qquad w = \frac{y - 0.25}{0.5}.$$
+
+$D_C$ (`extent_diffusion_closed`) and $D_O$ (`extent_diffusion_open`) are the values at the middles of the C and O
+halves, $y = 0.25$ and $0.75$. (Unlike $v_C$ and $v_O$, they are not the values at the ends of the axis.)
+Elsewhere in this note $D_x$ means $D_x(y)$ of the row in question; with $D_C = D_O$ it is one constant,
+as it was until 29 December 2026.
+
+- **Why it varies with focus.** At a given Pe, $D_x$ sets the timing of a row's course and not its fate
+  (Section 10.1). C cohorts rarely die, so their Pe is strongly negative. With one $D_x$, set mainly by the O
+  cohorts' deaths, that needs a strong drift back to healing, and C disease is brief. The split lets
+  C disease keep its own timing. How long it then lasts depends on the priors as well as the deaths
+  (`docs/cohort-stage.md` section 8).
+- **Why the log scale.** It keeps every row's diffusion positive. A straight line on the natural scale, through the
+  same two points, is negative in the outermost C row of the 6 x 6 grid once $D_O > 4 D_C$.
+
+- **Extent and focus differ:** extent waxes and wanes relatively quickly, while pathways persist. In the
   illustrative runs, $D_x = 0.05$ and $D_y = 0.003$ per year. With $D_y = 0.003$, a person wanders
   only about $\sqrt{2 \times 0.003 \times 3} \approx 0.13$ of the focus axis by chance over a
   3-year episode.
-- **Constant:**
-  - The main clinical reason to vary diffusion (more waxing and waning in minimal disease than in
+- **Constant along a row** (extent diffusion does not vary with extent):
+  - The main clinical reason to vary it (more waxing and waning in minimal disease than in
     advanced cavitary disease) is already handled by drift. Spontaneous regression from advanced
     airway disease is rare because drift in those rows is strongly to the right.
-  - Diffusion that varies with position has a technical cost. People accumulate where diffusion
+  - Diffusion that varies along the axis it acts on has a technical cost. People accumulate where diffusion
     is low, which creates an apparent drift that wasn't specified through parameterisation,
-    and the result depends on exactly how the diffusion term is discretised.
-  - Diffusion is the least identified quantity in the model (Section 12). Letting it vary would
-    make that worse.
+    and the result depends on exactly how the diffusion term is discretised. Varying extent diffusion between
+    rows avoids this, because it does not change along extent.
+  - Diffusion is the least identified quantity in the model (Section 12). Letting it vary
+    further would make that worse, and the split between $D_C$ and $D_O$ already does (`docs/cohort-stage.md` section 8).
 
 A further simplification is possible if needed: $D_y = 0$. Rows would then change only through the
 pull towards the airways, which grows with extent, and never back towards the extrapulmonary end.
@@ -604,7 +621,7 @@ state. It depends only on the landscape parameters, so it is recomputed for each
 
 ### 9.1 Rates on the grid
 
-From cell $(i, j)$, with $v_x$ evaluated at the row's focus $y_i$ and $v_y$ at the column's extent
+From cell $(i, j)$, with $v_x$ and $D_x$ evaluated at the row's focus $y_i$ and $v_y$ at the column's extent
 $x_j$:
 
 | Move | Rate | Where |
@@ -621,13 +638,14 @@ Here $v_y(x_j) = v_F\,x_j$, which is never negative. In the extrapulmonary row, 
 
 ### 9.2 Parameters
 
-The active stage has nine parameters:
+The active stage has ten parameters:
 
 | Parameter | Units | Role | Mainly informed by |
 |---|---|---|---|
 | $v_C$ | axis/yr | Net rate of transition towards increased severity (i.e. extent drift) at the C end of the pulmonary focus axis) | C cohorts |
 | $v_O$ | axis/yr | Net rate of transition towards increased severity (i.e. extent drift) at the O end of the pulmonary focus axis | O cohorts |
-| $D_x$ | axis $^2$/yr | Fluctuation in extent; sets the temperature of the extent axis (Section 10) | Timing in both cohort types |
+| $D_C$ | axis $^2$/yr | Fluctuation in extent at the middle of the C half (y = 0.25); sets the temperature of the extent axis (Section 10) there | Timing in C cohorts, weakly |
+| $D_O$ | axis $^2$/yr | The same at the middle of the O half (y = 0.75) | Timing in O cohorts |
 | $D_y$ | axis $^2$/yr | Leakage between pathways | Only informed by higher values being downweighted to keep pathways separate |
 | $v_F$ | axis/yr | Focus drift (towards the airways) at maximal extent, $x = 1$; it falls linearly to zero at minimal extent. Produces diagonal prevalence | Prevalence surveys cross-classified by severity and bacteriology |
 | $v_E$ | axis/yr | Extent drift in the extrapulmonary row only | Fixed (Section 3.1); later stages |
@@ -758,11 +776,14 @@ stage's pooled fits on 6 x 6 and 8 x 8 grids gave similar drifts and fits.
 
 ## 12. Identifiability and calibration
 
-- **Sample $(\text{Pe}_\text{low}, \text{Pe}_\text{high}, D_x)$ rather than
-  $(v_C, v_O, D_x)$.** It separates fate from clock, which should reduce
-  correlation between parameters in the posterior.
+- **Sample Pe and diffusion rather than drift and diffusion.** It separates fate from clock, and a flat prior on
+  Pe does not favour large diffusions as one on the drift does. The cohort stage does this at the middles of
+  the C and O halves (`docs/cohort-stage.md` sections 5 and 8).
 - **The cohorts mainly identify fate and timing.** The proportion dying gives Pe at the relevant
   rows, and the shape of the curve over time gives $D_x$.
+- **People whose bacteriology was repeated inform movement along focus** ($D_y$, $v_F$) and how long C disease lasts ($D_C$). The
+  cohort stage uses one study of conversion from C to O and one of reversion (`docs/cohort-stage.md` section 6). Without them
+  the deaths allow two solutions: a strong pull $v_F$ with little $D_y$, or almost no pull with a larger $D_y$ (section 8 there).
 - **Prevalence surveys by category will mainly identify where people spend their time on the
   grid.** That informs $v_F$, and to some extent $D_y$.
 - **Temperature matters most for case-finding.** If extent waxes and wanes a lot, many cases found
@@ -810,7 +831,8 @@ The population model that used it (the simulation stage) is on `main`
 |---|---|
 | $v_C$ | `extent_drift_closed` |
 | $v_O$ | `extent_drift_open` |
-| $D_x$ | `extent_diffusion` |
+| $D_C$ | `extent_diffusion_closed` |
+| $D_O$ | `extent_diffusion_open` |
 | $D_y$ | `focus_diffusion` |
 | $v_F$ | `focus_drift` |
 | $v_E$ | `extent_drift_extrapulmonary` |
@@ -848,16 +870,16 @@ Helpers:
 - Every cohort starts as patients at diagnosis in its type's band of the pulmonary focus
   axis: at or above $y_O$ (`OPEN_FOCUS_MIN`) for O cohorts, below it for C cohorts, recomputed for
   each cohort's own natural history (Section 8.2).
-- The five pulmonary landscape parameters are estimated; the extrapulmonary row's four are fixed
+- The six pulmonary landscape parameters are estimated; the extrapulmonary row's four are fixed
   (Section 3.1). Each cohort has its own $v_O$ and
-  $v_C$; one standardised cohort effect moves the drift at the cohort's own end (O cohorts
-  $v_O$, C cohorts $v_C$), each with its own between-cohort SD; $D_x$, $D_y$ and $v_F$ are shared by all cohorts. NUTS samples the cohort effects
+  $v_C$, set by its Pe at the middles of the C and O halves; one standardised cohort effect moves the Pe of the cohort's
+  own half, with one between-cohort SD for both (`docs/cohort-stage.md` section 5); $D_C$, $D_O$, $D_y$ and $v_F$ are shared by all cohorts. NUTS samples the cohort effects
   directly (non-centred). $v_O$ takes over from the cohort-level TB death rate of the
   earlier model; $v_C$ is what lets the C cohorts die more slowly than the O ones
   under one natural history.
 - Each cohort's curve is the exact solution of the linear cohort model, a matrix exponential
   ($y(t + \Delta t) = e^{Q \Delta t} y(t)$), whose gradient compiles in seconds.
-- $D_x$ has a lognormal prior (median 0.05 per year): on a 6 x 6 grid, values below about 0.01
+- $D_C$ and $D_O$ each have a lognormal prior (median 0.05 per year): on a 6 x 6 grid, values below about 0.01
   barely change the curves, because the grid's own numerical diffusion swamps them (Section 7).
 - With entry at the C end, the O end is reached only through $v_F$, so the O shares of the
   studies with both kinds of cohort inform it.
@@ -878,7 +900,7 @@ Helpers:
 | $v_y = v_F\,x$ | Diagonal prevalence; pathways persist at entry | Uniform focus drift; drift depending on focus itself |
 | Extrapulmonary disease as one row of its own, with its own extent drift, extent diffusion and share of incidence, becoming pulmonary at a constant rate (Section 3.1) | The linear drift extrapolated from C cohorts made it heal within months (about 1% of detections); position within an extrapulmonary band meant nothing | A band of the focus axis; a separate compartment outside the landscape; a target on its prevalence |
 | Each drift depends only on the other coordinate | Parsimony: 3 drift parameters instead of 6 | Full planes |
-| Constant $D_x \ne D_y$ | Fast waxing and waning against persistent pathways; avoids apparent drift from varying diffusion | Diffusion that varies with position; one shared temperature |
+| $D_x \ne D_y$; $D_x$ constant along a row, log-linear between $D_C$ and $D_O$ across rows (Section 7) | Fast waxing and waning against persistent pathways; lets C disease last without raising its mortality; avoids apparent drift | One $D_x$ for every row (until 29 December 2026: tied the timing of C disease to that of O); diffusion that varies along extent; one shared temperature |
 | Pulmonary entry into the first row, at the C end (Section 8.1) | Mirrors entry at minimal extent; no parameters; uniform entry put the O share at 0.8-0.97 against 0.56 observed | Uniform entry across focus; a Beta or other entry distribution with free parameters |
 | Cohorts start as patients at diagnosis, hazard $r\,x$, in a focus band (O: $y \ge y_O$; C: below it) (Section 8.2) | Cohorts were recruited at diagnosis, more likely the more extensive the disease; one parameter, $r$, fixed at 0 and estimated in the two main analyses | Steady-state prevalence (no weight on extent); starting at entry; a fixed point |
 | No frailty (person-level aggressiveness) | Already more structure than published TB models; one parameter fits the cohort curve shapes | A fixed frailty stratum |

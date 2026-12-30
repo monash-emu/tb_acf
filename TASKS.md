@@ -108,6 +108,26 @@ Method: `docs/cohort-stage.md`.
   again, with the new drifts. To decide: which grid to offer as the simple version (4 x 4 is close to 6 x 6;
   on 2 x 2 the C row's rates are barely identified and the O share is too high).
   Then the progression stage on at least 2 x 2, for its entry rates.
+- [ ] **C10. Separate extent diffusion for O and C disease** (`docs/active-tb-landscape.md` section 7).
+  - [x] $D_C$ and $D_O$ in the landscape and the cohort stage (2026-12-29).
+  - [x] Fit to mortality alone, 4 x 4 without extrapulmonary disease: the deaths inform $D_C$, but the duration of C
+    disease depends on the priors (`docs/cohort-stage.md` section 8).
+  - [x] Flat priors on Pe (drift over diffusion) at the middles of the halves, instead of on the drifts (2026-12-30).
+  - [x] Frimodt-Moller 1965's conversions in the likelihood, from the counts in Sossen et al. (2026-12-30).
+  - [x] Loophole in the between-cohort SDs closed: one SD of Pe for O and C cohorts (2026-12-30).
+  - [x] Two solutions (`docs/cohort-stage.md` section 8). They differed most in reversion from O to C.
+    Done: Raj Narain 1966's outcomes in the likelihood, and chains started in both: the 4 x 4 fit agrees on one, with little focus drift and more focus
+    diffusion (2026-12-30, development run).
+  - [ ] Check that solution: $D_C$ is below what the 4 x 4 grid resolves and $\text{Pe}_C$ reaches its lower bound; repeat on 6 x 6.
+  - [ ] Check Raj Narain 1966's original paper: counts, losses, smear apart from culture at follow-up.
+  - [ ] Both solutions underestimate the O cohorts' early deaths.
+  - [ ] Check Frimodt-Moller's original paper: smear apart from culture, deaths, losses.
+  - [ ] Conversion from C to O, to identify $D_C$. Include a study only if it needs no new observation
+    parameters: (1) untreated, active on X-ray, bacteriologically negative at baseline; (2) the same test repeated on
+    everyone on a schedule; (3) counts at two or more times, with denominators and losses. Of the nine active,
+    negative cohorts in Sossen et al. 2023, get the full texts of Frimodt-Moller 1965, the Hong Kong Chest Service
+    trial (1979, 1981 x 2, 1984), Aneja 1979 and the National Tuberculosis Institute reports (Gothi 1978 first).
+    Extract smear and culture separately: the review combines them, and O means smear-positive here.
 - [x] **C4. Cohort starting state.** Cohorts start as patients at diagnosis (`diagnosed_start`;
   `docs/active-tb-landscape.md` section 8.2): the flux of diagnoses at hazard r x out of the
   undiagnosed steady state, restricted to the cohort's focus band (O: y >= 0.5). Replaced the
@@ -206,7 +226,7 @@ Method: `docs/progression-stage.md`; structure: `docs/progression-from-infection
   | extent drift, other pulmonary end (y = 0) | $v_\text{low}$, `extent_drift_parenchyma` | $v_C$ | `extent_drift_closed` |
   | extent drift, extrapulmonary row | $v_\text{EP}$, `extent_drift_extrapul` | $v_E$ | `extent_drift_extrapulmonary` |
   | pull towards the airways | $c$, `airway_pull` | $v_F$ ($v_y = v_F x$) | `focus_drift` |
-  | diffusions | $D_x$, $D_y$ | unchanged | unchanged |
+  | diffusions | $D_x$, $D_y$ | unchanged; $D_x$ split into $D_C$, $D_O$ (2026-12-29) | `extent_diffusion_closed`, `extent_diffusion_open`, `focus_diffusion` |
   | extrapulmonary share of incidence | `extrapulmonary_share` | $s_E$ | unchanged |
   | extrapulmonary row trait (width removed 2026-12-29) | `ep`, `EP_TRAIT`, `EP_WIDTH` | $w_E$ | `extrapulmonary`, `EXTRAPULMONARY_TRAIT` (from the share) |
   | "extrapulmonary" generally | extrapul, EP, ep | $E$ | `extrapulmonary` |

@@ -61,7 +61,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 | `  parameters.py` | Every parameter, defined once: meaning, units, fixed value or estimated, source. |
 | `  active_course.py` | The active-TB landscape (focus x extent grid), shared by both stages. |
 | `  latency_data.py` | The contact cohorts for the progression stage (Trauer 2016, Sloot 2014, Reichler 2018): sources, published totals, loaders. |
-| `  cohort_stage/` | Cohort stage: the cohort data, cohort model, hierarchical likelihood, fit, and where the fit is saved. |
+| `  cohort_stage/` | Cohort stage: the cohort data, the studies of conversion from C to O and of reversion (`conversion.py`), cohort model, hierarchical likelihood, fit, and where the fit is saved. |
 | `  progression_stage/` | Progression stage: the progression cohort model (infection states, the landscape, detection in contact cohorts), its likelihood, and the fit (`fit.py`: sources, priors, NUTS; `docs/progression-stage.md`). |
 | `  natural_history.py` | Natural history from infection to outcome: the untreated course of a newly infected person, from the two stages together. |
 | `  detection.py` | How detection depends on extent on the landscape (used for detection in contact cohorts). |

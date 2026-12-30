@@ -1,5 +1,14 @@
 """TB active-case-finding model helpers."""
 
+import os
+
+# jax 0.6.2 on CPU miscompiles some of the package's functions: its fusion pass merges a linear solve with the
+# operations around it, and compiled prevalence, O shares and starts came out wrong (30-250%) with no error. The pass
+# is switched off here, before JAX starts; tests/test_cohort_stage.py compares compiled with uncompiled results.
+_NO_FUSION = "--xla_disable_hlo_passes=fusion"
+if _NO_FUSION not in os.environ.get("XLA_FLAGS", ""):
+    os.environ["XLA_FLAGS"] = f"{os.environ.get('XLA_FLAGS', '')} {_NO_FUSION}".strip()
+
 from tb_acf.active_course import (
     LANDSCAPE_PARAMS,
     add_active_course,
