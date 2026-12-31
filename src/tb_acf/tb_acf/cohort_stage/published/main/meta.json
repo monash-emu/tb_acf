@@ -1,0 +1,122 @@
+{
+  "git_commit": "9fd38702936fa59f3fe294471f638c5032193ff0",
+  "git_dirty": true,
+  "settings": {
+    "warmup": 200,
+    "samples": 200,
+    "chunk": 50,
+    "chains": 4,
+    "seed": 0,
+    "estimate_diagnosis_rate": false,
+    "without_extrapulmonary": true,
+    "grid_size": 4,
+    "conversion": true,
+    "reversion": true,
+    "nuts": {
+      "max_tree_depth": 8
+    }
+  },
+  "priors": {
+    "extent_peclet_open_mean": "Uniform(-20, 20)",
+    "extent_peclet_closed_mean": "Uniform(-40, 20)",
+    "extent_peclet_sd": "Uniform(0, 20)",
+    "overdispersion": "Uniform(0, 1)",
+    "open_share_overdispersion": "Uniform(0, 1)",
+    "log_extent_diffusion_open": "Normal(log 0.05, 0.8)",
+    "log_extent_diffusion_closed": "Normal(log 0.05, 0.8)",
+    "log_focus_diffusion": "Uniform(log 1e-4, log 0.1)",
+    "focus_drift": "Uniform(0, 5)"
+  },
+  "diagnosis_rate": 0.0,
+  "idata_group_attrs": {
+    "posterior": {
+      "created_at": "2026-12-30T10:55:27.068813+00:00",
+      "creation_library": "ArviZ",
+      "creation_library_version": "1.3.1",
+      "creation_library_language": "Python",
+      "sample_dims": "['chain', 'draw']"
+    },
+    "sample_stats": {
+      "created_at": "2026-12-30T10:55:27.074041+00:00",
+      "creation_library": "ArviZ",
+      "creation_library_version": "1.3.1",
+      "creation_library_language": "Python",
+      "sample_dims": "['chain', 'draw']"
+    }
+  },
+  "runtime_seconds": 1328.8171257972717,
+  "fixed_params": {
+    "containment_rate": 2.0,
+    "containment_breakdown_rate": 0.05,
+    "clearance_rate": 0.088,
+    "progression_rate": 0.1,
+    "extent_drift_closed": -1.3,
+    "extent_diffusion_closed": 0.038,
+    "extent_diffusion_open": 0.038,
+    "focus_diffusion": 0.016,
+    "focus_drift": 0.038,
+    "extent_drift_extrapulmonary": -0.38,
+    "extent_diffusion_extrapulmonary": 0.3,
+    "extrapulmonary_to_pulmonary": 0.16,
+    "extrapulmonary_share": 0.0,
+    "diagnosis_rate": 0.0,
+    "background_mortality_rate": 0.014285714285714285
+  },
+  "thresholds": {
+    "OPEN_FOCUS_MIN": 0.5
+  },
+  "grid": {
+    "focus_rows": [
+      "1",
+      "2",
+      "3",
+      "4"
+    ],
+    "n_extent": 4
+  },
+  "n_chains": 4,
+  "n_draws_per_chain": 200,
+  "n_cohorts": 56,
+  "n_cohorts_by_type": {
+    "O": 41,
+    "C": 15
+  },
+  "n_observations": 303,
+  "conversion": {
+    "name": "Frimodt-Moller 1965",
+    "source": "Sossen et al., Lancet Respir Med 2023, supplementary appendix, study 10 (Frimodt-Moller, Parthasarathy and Thomas 1965)",
+    "size": 86,
+    "years": [
+      1,
+      2,
+      3
+    ],
+    "cumulative_positive": [
+      11,
+      18,
+      25
+    ],
+    "positive_focus_min": 0.5
+  },
+  "reversion": {
+    "name": "Raj Narain 1966",
+    "source": "Raj Narain, Ramanatha Rao, Chandrasekhar and Pyare Lal, Fate of cases diagnosed in a survey, Proc Natl TB & Chest Dis Workers' Conf, Calcutta, 1966, 72-78; read from Summaries of NTI Studies, no. 011 (nti.gov.in)",
+    "years": 1.5,
+    "dead": 21,
+    "positive": 22,
+    "negative": 19,
+    "positive_focus_min": 0.5
+  },
+  "divergences": 4,
+  "mean_steps_per_draw": 30.3175,
+  "max_steps_per_draw": 223,
+  "mean_accept_prob": 0.8601395783609175,
+  "max_rhat_shared": 1.0374499406639728,
+  "min_ess_bulk_shared": 91.02617614193885,
+  "max_rhat_cohort_drifts": 1.0327203661318174,
+  "open_share_typical_cohort": {
+    "mean": 0.4273010640071332,
+    "2.5%": 0.3687597280945248,
+    "97.5%": 0.48569160906911313
+  }
+}

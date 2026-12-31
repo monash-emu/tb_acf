@@ -108,6 +108,31 @@ pixi run python tools/run_cohort_stage.py --run RUN_ID --extend 100
 Tested on a laptop with a stand-in for Slurm (a real cohort fit, launched, resumed and
 extended). It has not yet run on M3 itself.
 
+## Publishing a fit: how other analyses use a run
+
+`results/` is not committed, so most runs, including sensitivity analyses, stay where they were made or
+archived. A run that another analysis depends on is **published** into the `tb_acf` package:
+
+```bash
+pixi run python tools/publish_cohort_fit.py RUN_ID --check              # does the present code reproduce it?
+pixi run python tools/publish_cohort_fit.py RUN_ID main                 # publish it as "main"
+pixi run python tools/publish_cohort_fit.py RUN_ID main --replace       # a new fit under the same name
+```
+
+then commit `src/tb_acf/tb_acf/cohort_stage/published/<name>/` and tag. It holds the whole InferenceData
+(`posterior.nc`, `sample_stats.nc`), how the run was made (`meta.json`, `settings.json`, `run.json`), `summary.csv`, and
+`provenance.json`: the run ID, a fingerprint of each file, and the check. Read it, here or wherever the package is
+installed, with `tb_acf.cohort_stage.published.load_published("main")`.
+
+Publishing refuses a run that did not finish, that started with uncommitted changes, or that the present code does not
+reproduce. The last compares the model's predictions for the conversion and reversion studies, and the whole model's
+density at each chain's last draw, with what the run saved. The tests repeat the first two for every published fit, so a
+change to the model that no longer matches the fit published with it fails `pixi run check`. Publishing does not judge convergence:
+look at `summary.csv` first.
+
+**So commit before starting any run you may want to use**, on a laptop too: `launch.sh` insists on it, but a run
+started directly does not.
+
 ## Not covered yet
 
 - **The progression stage on M3.** Its fit is not yet run through `tb_acf.runs`. The same

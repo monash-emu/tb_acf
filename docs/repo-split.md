@@ -23,9 +23,9 @@ over its model and its fit. The dependency is one-way: no cohort-stage code impo
 - [x] 1. Push `split-diffusion`; tag `origin/main` as `simulation-stage`, which keeps the simulation stage.
 - [x] 2. Create and clone `tb_progression` (it holds one commit, a licence).
 - [ ] 3. Prepare `tb_acf`, on a new branch:
-  - the handover: a small committed file of posterior draws inside the package, with its grid and run ID, and
-    a function that reads it. First from the accepted 4 x 4 run (`20261230T103316Z-9fd3870-4x4_reversion`),
-    replaced under a new tag after the long runs;
+  - (done) the handover: the accepted 4 x 4 run (`20261230T103316Z-9fd3870-4x4_reversion`), whole, published in the
+    package as `main` (`tb_acf.cohort_stage.published`; `docs/remote-running.md`). Replaced under a new tag after the
+    long runs;
   - (done) reference values of the progression likelihood at fixed parameter values, for step 5:
     `tests/golden/progression_reference.json`, checked by `tests/test_progression_reference.py`;
   - `pixi run check`, then tag.

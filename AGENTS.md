@@ -65,6 +65,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 | `  progression_stage/` | Progression stage: the progression cohort model (infection states, the landscape, detection in contact cohorts), its likelihood, and the fit (`fit.py`: sources, priors, NUTS; `docs/progression-stage.md`). |
 | `  natural_history.py` | Natural history from infection to outcome: the untreated course of a newly infected person, from the two stages together. |
 | `  detection.py` | How detection depends on extent on the landscape (used for detection in contact cohorts). |
+| `  cohort_stage/published/` | Cohort-stage fits that other analyses use, whole and committed (`published.py`, `tools/publish_cohort_fit.py`; `docs/remote-running.md`). Never edit by hand. |
 | `  runs.py` | Run IDs (UTC launch time and short commit) and each run's `run.json`; the `latest` finished run. |
 | `  io.py`, `inspect.py`, `plotting.py` | Numerical plumbing and utilities (lighter documentation). |
 | `tests/` | pytest tests, run by `pixi run check`. `test_regression.py` checks the code against reference values recorded before the restructure (`tests/golden/`); `test_summer4_guide.py` keeps the guide honest. |

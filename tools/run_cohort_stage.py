@@ -141,6 +141,9 @@ def main():
     update_manifest(out, status="running")
     log(f"run {out.name} ({action}), commit {state['short_commit']}{' (dirty)' if state['dirty'] else ''}, "
         f"{settings['chains']} chains, folder {out}")
+    if action == "start" and state["dirty"]:
+        log("WARNING: uncommitted changes, so this run's commit does not say what code ran and it can't be published "
+            "(docs/remote-running.md)")
 
     data = load_cohorts()  # O and C cohorts
     # Without extrapulmonary disease, nobody would enter the extrapulmonary row, so it is left out
