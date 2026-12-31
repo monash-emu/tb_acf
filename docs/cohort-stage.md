@@ -355,11 +355,14 @@ while developing; at most 1.01, with enough effective samples, for reported resu
 
 ## 10. What the progression stage takes
 
+The progression stage is its own repository, [tb_progression](https://github.com/monash-emu/tb_progression). It installs this package from
+a git tag, and with it the published fit (`tb_acf.cohort_stage.published`; `remote-running.md`).
+
 For now, the posterior means of $v_C$, $D_x$ (for both $D_C$ and $D_O$), $D_y$ and $v_F$ are fixed values in
 `tb_acf.parameters`, and the progression stage runs the landscape at them, with $v_O$ at the
-posterior mean of $\bar v_O$ (`tb_acf.progression_stage.model`): the landscape of a typical
+posterior mean of $\bar v_O$: the landscape of a typical
 cohort. How the cohort stage's uncertainty is carried into the progression stage (posterior draws,
-a summary prior, or a joint fit) is still open (TASKS D7).
+a summary prior, or a joint fit) is still open (`tb_progression`'s TASKS D7).
 
 ## 11. Coarser grids: 2 x 2 and 4 x 4
 

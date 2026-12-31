@@ -17,13 +17,12 @@ access, but it documents summer4's latest `main`, which may be ahead of the pin.
 1. Read [`docs/summer4-guide.md`](docs/summer4-guide.md). It covers the whole workflow
    (compartments, flows, infection, running, results, calibration) for exactly the pinned
    version, every snippet in it is tested, and section 10 lists the mistakes people make.
-2. Read this project's models: [`src/tb_acf/tb_acf/cohort_stage/model.py`](src/tb_acf/tb_acf/cohort_stage/model.py)
-   (the cohort model, built on the landscape in `active_course.py`) and
-   [`src/tb_acf/tb_acf/progression_stage/model.py`](src/tb_acf/tb_acf/progression_stage/model.py) (progression
-   from infection), and [`notebooks/03-CohortStage.ipynb`](notebooks/03-CohortStage.ipynb), where the
-   cohort model is run and calibrated. This branch is the natural history stage;
-   [`docs/natural-history-stage.md`](docs/natural-history-stage.md) says what it contains and what was
-   moved out.
+2. Read this project's model, [`src/tb_acf/tb_acf/cohort_stage/model.py`](src/tb_acf/tb_acf/cohort_stage/model.py)
+   (the cohort model, built on the landscape in `active_course.py`), and
+   [`notebooks/03-CohortStage.ipynb`](notebooks/03-CohortStage.ipynb), where its fit is shown. Progression from
+   infection is in its own repository, [tb_progression](https://github.com/monash-emu/tb_progression), which installs this
+   package from a git tag: **keep the names it uses working** (`active_course`, `cohort_stage.model`,
+   `cohort_stage.published`, `parameters`), or say what changed when tagging. Nothing here may depend on it.
 3. Look up anything else in the installed package rather than guessing:
 
    ```bash
@@ -56,22 +55,18 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 
 | Path | What goes there |
 |---|---|
-| `notebooks/` | Narrated runs, in the order of the method: `01-ActiveLandscape`, `02-HistoricalCohorts`, `03-CohortStage`, `04-LatencyCohorts` (the raw latency cohort data, Trauer, Sloot and Reichler, before modelling), then `05-ProgressionStage` (the progression stage's fit, and natural history from infection to outcome). They import from the package and define no models. Committed **without outputs**. |
+| `notebooks/` | Narrated runs, in the order of the method: `01-ActiveLandscape`, `02-HistoricalCohorts`, `03-CohortStage`. They import from the package and define no models. Committed **without outputs**. |
 | `src/tb_acf/tb_acf/` | The method, installed in editable mode (`import tb_acf`). The outer `src/tb_acf/` holds its `pyproject.toml`. |
 | `  parameters.py` | Every parameter, defined once: meaning, units, fixed value or estimated, source. |
-| `  active_course.py` | The active-TB landscape (focus x extent grid), shared by both stages. |
-| `  latency_data.py` | The contact cohorts for the progression stage (Trauer 2016, Sloot 2014, Reichler 2018): sources, published totals, loaders. |
+| `  active_course.py` | The active-TB landscape (focus x extent grid). |
 | `  cohort_stage/` | Cohort stage: the cohort data, the studies of conversion from C to O and of reversion (`conversion.py`), cohort model, hierarchical likelihood, fit, and where the fit is saved. |
-| `  progression_stage/` | Progression stage: the progression cohort model (infection states, the landscape, detection in contact cohorts), its likelihood, and the fit (`fit.py`: sources, priors, NUTS; `docs/progression-stage.md`). |
-| `  natural_history.py` | Natural history from infection to outcome: the untreated course of a newly infected person, from the two stages together. |
-| `  detection.py` | How detection depends on extent on the landscape (used for detection in contact cohorts). |
 | `  cohort_stage/published/` | Cohort-stage fits that other analyses use, whole and committed (`published.py`, `tools/publish_cohort_fit.py`; `docs/remote-running.md`). Never edit by hand. |
 | `  runs.py` | Run IDs (UTC launch time and short commit) and each run's `run.json`; the `latest` finished run. |
 | `  io.py`, `inspect.py`, `plotting.py` | Numerical plumbing and utilities (lighter documentation). |
 | `tests/` | pytest tests, run by `pixi run check`. `test_regression.py` checks the code against reference values recorded before the restructure (`tests/golden/`); `test_summer4_guide.py` keeps the guide honest. |
-| `docs/` | `summer4-guide.md` (the summer4 reference for the pinned version), `active-tb-landscape.md` (the landscape's design), `natural-history-stage.md` (the natural history stage's scope and plan, and what is left to the simulation stage), `case-detection.md` (passive detection and ACF on the landscape; the extent form is used in the progression stage, the rest is for the simulation stage), `progression-from-infection-data.md` (which cohorts inform progression from infection, and why), `progression-from-infection-structure.md` (the structure of progression from infection), `progression-stage.md` (the progression stage's method, draft), `remote-running.md` (run IDs, and fits on M3). |
-| `tools/` | `run_cohort_stage.py` (the cohort stage from the command line), `m3/launch.sh` and `m3/job.sbatch` (fits on M3), `download_ragonnet_mortality.py` (`pixi run download-mortality`), `extract_latency_cohorts.py` (`pixi run extract-latency`), `summer4_api.py` (`pixi run api`), `check.py`, `clear_notebooks.py`. |
-| `data/` | Input data, each file stamped with the UTC time it was fetched; code reads the newest. Ragonnet cohorts (`pixi run extract-cohorts`), the life tables and TB mortality Ragonnet et al. used for the cohorts' background mortality (`pixi run download-mortality`) and the latency cohorts (`pixi run extract-latency`, from the papers' PDFs in `data/sources/`, which is gitignored: the PDFs are copyrighted, and each is pinned by a fingerprint of the page read, in `latency_data.SOURCES`). |
+| `docs/` | `summer4-guide.md` (the summer4 reference for the pinned version), `active-tb-landscape.md` (the landscape's design), `cohort-stage.md` (the method), `remote-running.md` (run IDs, fits on M3, publishing a fit), `repo-split.md` (how `tb_progression` was split off; temporary). |
+| `tools/` | `run_cohort_stage.py` (the cohort stage from the command line), `m3/launch.sh` and `m3/job.sbatch` (fits on M3), `download_ragonnet_mortality.py` (`pixi run download-mortality`), `summer4_api.py` (`pixi run api`), `check.py`, `clear_notebooks.py`. |
+| `data/` | Input data, each file stamped with the UTC time it was fetched; code reads the newest. Ragonnet cohorts (`pixi run extract-cohorts`), and the life tables and TB mortality Ragonnet et al. used for the cohorts' background mortality (`pixi run download-mortality`). |
 | `results/` | Fit outputs (not committed), one folder per run: `results/<stage>/<run ID>/`, the ID made at launch (`tb_acf.runs`, `docs/remote-running.md`). Notebook 03 reads the newest finished cohort-stage run on the 6 x 6 grid, or the one in `$TB_ACF_COHORT_RUN` (see `tools/run_cohort_stage.py`). |
 
 **Documentation tiers.** Anything epidemiological or algorithmic (model structure, parameters,

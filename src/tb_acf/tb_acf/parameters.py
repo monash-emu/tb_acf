@@ -12,8 +12,7 @@ Model time is in years, so every rate is per year. Each entry of ``PARAMETERS`` 
 estimated parameters are added to it per draw.
 
 The cohort stage's hyperparameters are described where their priors are defined
-(``tb_acf.cohort_stage.fit``); the progression stage's sampled parameters and contact detection in
-``tb_acf.progression_stage.model``.
+(``tb_acf.cohort_stage.fit``). Progression from infection is in https://github.com/monash-emu/tb_progression.
 The historical cohorts' background death rates are fixed per cohort, from data
 (``tb_acf.cohort_stage.background_mortality``).
 """
@@ -35,22 +34,7 @@ class ParameterInfo:
 NOT_YET_DOCUMENTED = "placeholder value; source not yet documented"
 
 PARAMETERS: dict[str, ParameterInfo] = {
-    # --- Infection and progression (the progression stage) ----------------------------------------------
-    "containment_rate": ParameterInfo(
-        "", "rate at which incipient (recent) infection becomes contained", "per year", 2.0, NOT_YET_DOCUMENTED,
-    ),
-    "containment_breakdown_rate": ParameterInfo(
-        "", "rate at which contained infection breaks down to incipient infection again", "per year", 0.05,
-        NOT_YET_DOCUMENTED,
-    ),
-    "clearance_rate": ParameterInfo(
-        "", "rate at which contained infection is cleared", "per year", 0.088, NOT_YET_DOCUMENTED,
-    ),
-    "progression_rate": ParameterInfo(
-        "", "rate at which incipient infection progresses to active TB (entering the minimal-extent "
-        "column, split over the focus rows by extrapulmonary_share)", "per year", 0.1, NOT_YET_DOCUMENTED,
-    ),
-    # --- Active-TB landscape (both stages; docs/active-tb-landscape.md) -------------------------
+    # --- Active-TB landscape (docs/active-tb-landscape.md) -------------------------
     "extent_drift_closed": ParameterInfo(
         r"$v_C$", "drift towards greater extent at the C end of the pulmonary focus axis (y = 0), "
         "furthest from the airways; drift in a pulmonary row interpolates linearly between this and "
@@ -65,7 +49,7 @@ PARAMETERS: dict[str, ParameterInfo] = {
         r"$v_O$", "drift towards greater extent at the O end of the pulmonary focus axis (y = 1)",
         "per year", None,
         "estimated: in the cohort stage it varies between cohorts (mean extent_drift_open_mean, SD "
-        "extent_drift_open_sd, moved by the cohort effect of the O cohorts only); the progression stage fixes it at its posterior mean (tb_acf.progression_stage.model)",
+        "extent_drift_open_sd, moved by the cohort effect of the O cohorts only); the progression stage fixes it at its posterior mean",
     ),
     "extent_diffusion_closed": ParameterInfo(
         r"$D_C$", "waxing and waning of extent (diffusion along the extent axis, which has length 1) at the middle of "

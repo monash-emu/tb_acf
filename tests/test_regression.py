@@ -12,7 +12,7 @@ patients at diagnosis, the O/C threshold moved to 0.5, and Baart De La Faille's 
 became those at the middles of the O and C halves of the focus axis (the likelihood given each cohort's drifts did not change). Then extent diffusion was split into one for O and one for C disease (the curves, recorded with the two
 equal, did not change). Then the drifts were sampled as Pe times diffusion
 (only the priors changed), with one between-cohort SD of Pe for O and C cohorts. The simulation stage's
-reference values were removed with it on this branch (they are on ``main``). Refactoring must leave the values unchanged. If a
+reference values were removed with it (they are at the tag ``simulation-stage``). Refactoring must leave the values unchanged. If a
 deliberate model change moves them, re-run that script and say so in the commit message.
 
 Names: some names changed after bd2f213 (``RENAMES``), so reference names are translated, and

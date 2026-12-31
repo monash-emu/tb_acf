@@ -135,8 +135,5 @@ started directly does not.
 
 ## Not covered yet
 
-- **The progression stage on M3.** Its fit is not yet run through `tb_acf.runs`. The same
-  pattern applies when it gets long enough to need M3: give its runner `--run`, and `launch.sh` a
-  choice of stage.
 - **GPUs.** CPUs only. The models are small ODE systems stepped one at a time, so a GPU is
   unlikely to help, and running the chains in parallel on CPUs is where the speed-up comes from.

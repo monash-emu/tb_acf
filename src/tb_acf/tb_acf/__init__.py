@@ -1,4 +1,4 @@
-"""TB active-case-finding model helpers."""
+"""The natural history of untreated active TB: the landscape, and the cohort stage that fits it."""
 
 import os
 

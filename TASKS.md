@@ -4,31 +4,16 @@ A catalogue of the work this project needs, grouped by theme. The **Current focu
 ordered path; each task lists what it depends on. Mark tasks done (`[x]`) when they are finished
 and checked (see AGENTS.md).
 
-**Project aim:** explain why some TB interventions (especially case-finding) look much more
-effective than others, using one data-driven framework calibrated to several settings at once.
-
-**This branch is the natural history stage**: the cohort stage and the progression stage, and
-natural history from infection to outcome (`docs/natural-history-stage.md`). The simulation stage
-(population model, settings, case-finding) is left for later; its code and tasks are on `main`,
-summarised under **Deferred to the simulation stage** below.
+**Project aim:** the natural history of untreated active TB in adults, from the historical cohorts, as a landscape that
+later TB models can build on. This is the cohort stage, and its own paper. Progression from infection is in
+[tb_progression](https://github.com/monash-emu/tb_progression) (its tasks were D here), and the simulation stage is deferred (last section).
 
 ## Current focus
 
-1. **The whole pipeline, end to end, on Trauer and Sloot** (development quality, fast runs):
-   1. the cohort stage's landscape, at its current fixed values (posterior means);
-   2. the progression stage fitted to Trauer and Sloot (D2a), Reichler left out for now;
-   3. natural history from infection to outcome from that fit (D4).
-
-   First version running (2026-12-19, `05-ProgressionStage.ipynb`, about a minute): see D2a for what
-   it shows.
-2. **Finish the cohort stage**: structure settled (C6); the intermediate run (R-hat < 1.05, both
-   main analyses), then the long run (F6), locally or on a remote machine. The long run can go while step 3 is worked on.
-3. **Settle the progression stage** (D2b): the decisions in `docs/progression-stage.md` section 8,
-   then Reichler (D2c).
-4. **Positions on progression** (D6) and how the landscape's uncertainty is carried (D7).
-5. **The comparison with Horton et al. and Schwalb et al.**: their structures (D8), then their
-   early-disease sources (D5).
-6. **Report-quality runs** (F4), figures and the write-up (W1); the self-documenting report (G4).
+1. **Tidy up**: the user's review notes (`docs/notes-dec26.md`) and the documents they concern.
+2. **Finish the cohort stage**: the remaining checks of C10, then the long 6 x 6 run on M3 (F6), after a short trial of
+   the launch scripts there. Publish the fit (`docs/remote-running.md`) under a new tag for `tb_progression`.
+3. **Write-up** (W1), with the self-documenting report (G4).
 
 ---
 
@@ -41,7 +26,7 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
   grid size for reported results, the same for both stages (in the simulation stage, prevalence
   had not converged with the grid: 651, 487 and 391 per 100k on 4 × 4, 5 × 5 and 6 × 6). Mapping
   cells to observables (smear, culture/Xpert, CXR, symptoms) is deferred to the simulation stage,
-  except as detection in contact cohorts needs it (D2b).
+  except as detection in contact cohorts needs it (`tb_progression`).
 - [x] **B2. Parameterisation.** Drift-diffusion with five parameters (`extent_drift_extrapulmonary`,
   `extent_drift_open`, `extent_diffusion`, `focus_diffusion`, `focus_drift`), entry and
   healing at column 1, death as the rightward move out of the last column, focus edges as
@@ -74,7 +59,7 @@ Method: `docs/cohort-stage.md`.
 - [x] **C3. Free the natural-history parameters.** All five landscape parameters are
   estimated (`extent_diffusion` with a lognormal prior, because the grid hides values below
   about 0.01). The progression stage fixes the landscape at the cohort stage's posterior means; how its
-  uncertainty is carried through is D7.
+  uncertainty is carried through is D7 in `tb_progression`.
 - [x] **C5. Cohort background mortality as in Ragonnet et al.** Done
   (`tb_acf.cohort_stage.background_mortality`, `docs/cohort-stage.md` section 7): each cohort's
   rate fixed at all-cause mortality (the centre of their prior: age- and sex-weighted England
@@ -146,52 +131,6 @@ Method: `docs/cohort-stage.md`.
   0.55. Next: check the O share, `focus_diffusion`, `focus_drift` and the O cohorts' early deaths
   in the intermediate run.
 
-## D. Progression from infection to active TB
-
-Method: `docs/progression-stage.md`; structure: `docs/progression-from-infection-structure.md`.
-
-- [ ] **D1. Data.** Collect cohort data on progression after infection: modern contact cohorts
-  (Trauer et al. and Sloot et al., the core; Reichler et al. supporting), not historical converter
-  cohorts. Reasons: `docs/progression-from-infection-data.md`. Extracted (`tb_acf.latency_data`,
-  `04-LatencyCohorts.ipynb`).
-- [ ] **D1b. Structure.** General latent structure; everyone enters the highest-risk state; two
-  latent states; late route by breakdown (beta), not direct late progression; clearance from
-  contained only. This is the structure already in the model.
-- [ ] **D2a. Progression stage fit, Trauer and Sloot.** Fit $\pi$ and $\kappa$ (by age), $h$ and
-  $\omega$ to the two core studies through the cohort stage's landscape and detection specific to
-  contact cohorts, one likelihood per source, with the placeholders as they stand
-  (`docs/progression-stage.md` section 9). First version (2026-12-19): `tb_acf.progression_stage.fit`
-  (flat priors, NUTS, dense mass matrix) and `tb_acf.natural_history`, run in
-  `05-ProgressionStage.ipynb` (4 x 4 grid, 4 x 300 draws, about 40 s). Found: the likelihood has two
-  maxima for adults (log-likelihood -511.2 at omega 0.025, a late hazard that decays within about
-  two years; -513.8 with slow adult progression and a persistent late hazard, at any omega), and
-  omega spreads over most of [0, 1] (adult R-hat 1.14). Children fit both studies closely; adults
-  do not: the one adult curve sits between Trauer (2.8% diagnosed by 4.5 years) and Sloot (6.8% by
-  2 years), at about 5%. Next: whether the placeholders (D2b; Trauer's censoring and preventive
-  therapy especially) explain the adult conflict. Still to add: a command-line runner and saved
-  draws, for longer runs.
-- [ ] **D2b. Progression stage decisions** (`docs/progression-stage.md` section 8): no offset or an
-  offset with baseline screening; preventive therapy (censoring or a protected fraction); Trauer's
-  censoring; binomial or beta-binomial; the contact detection rate (one level or one per study).
-- [ ] **D2c. Reichler.** Its age mix and selection (TST of 5 mm or more, no preventive treatment)
-  represented, then added to the fit. The first maximum-likelihood fit (2026-12-10) showed that
-  treating it as adult conflicts with Trauer and Sloot.
-- [ ] **D4. Natural history from infection to outcome.** Run the two stages together on a
-  cohort of newly infected people: trajectories through every infection state and the
-  landscape, under each position on progression that fits the contact cohorts
-  (`docs/natural-history-stage.md`, sections 3 and 4).
-- [ ] **D5. Horton et al.'s sources on early disease** (Daniels, Madsen, National Tuberculosis
-  Institute): read and record them, then check the fitted natural history against them;
-  calibrate to them only if that check fails (`docs/natural-history-stage.md`, section 5).
-- [ ] **D6. Positions on progression.** Fit with $\omega$ free (flat prior, posterior against
-  prior) and at fixed values, 1 (no clearance) and values towards 0 (no late reactivation, the
-  limit $h = 0$), each refitted (`docs/progression-stage.md` section 7).
-- [ ] **D7. Landscape uncertainty in the progression stage.** Now: the cohort stage's posterior
-  means. Options: posterior draws, a summary prior, or a joint fit warm-started from the two
-  stages (the reported fit; `docs/natural-history-stage.md` section 6).
-- [ ] **D8. Comparison with Horton et al. and Schwalb et al.** Map their states and transitions onto
-  this structure and the landscape: which of their positions it contains, which it approximates.
-
 ## F. Calibration workflow and runtime
 
 - [ ] **F2. Cache cohort-stage posteriors.** The cohort fit is saved by
@@ -205,7 +144,7 @@ Method: `docs/progression-stage.md`; structure: `docs/progression-from-infection
 ## G. Code organisation and documentation
 
 - [x] **G1. Move model construction into `src/tb_acf/`** (done for the population model, now on
-  `main`; the cohort and progression models are built there too).
+  the tag `simulation-stage`; the cohort model is built there too).
 - [ ] **G2. Keep the notebook explicit** for collaborators: algorithm steps stay visible, and
   helpers move out only when they hide no modelling decision. (Ongoing.)
 - [ ] **G3. Tests for structural checks**: flow edges, population conservation, first-step
@@ -250,25 +189,21 @@ Method: `docs/progression-stage.md`; structure: `docs/progression-from-infection
   the code's own documentation and cannot drift from it. Builds on the parameter registry
   (`parameters.py`) and the tier-1 docstrings. Follow the existing template (to be
   shared) rather than designing one.
-- [ ] **G6. Terminology: "latency" becomes "progression" (from infection)**, in code, docs,
-  notebooks and parameter descriptions, with the next round of code changes (the `latency`
-  branch's `latency_data.py`, `extract_latency_cohorts.py` and `04-LatencyCohorts.ipynb` included).
-  "Active" stays: it means macroscopic pathology. In papers, say "infection states" and "TB
-  disease", and avoid "latent TB infection" (`docs/progression-from-infection-structure.md`).
-
 ## W. Write-up
 
-- [ ] **W1. Figures and text** for the natural history stage: the outputs listed in
-  `docs/natural-history-stage.md` section 4, with findings written after the runs.
+- [ ] **W1. Figures and text** for the cohort-stage paper: adults (about 15 and over; 4% of patients in the 20 cohorts
+  that report age were younger), with findings written after the runs.
+- [ ] **W2. Make "no extrapulmonary row" the default** (`grid`, `tools/run_cohort_stage.py`): the main analysis is
+  pulmonary only. The row stays available for `tb_progression`, which owns its values and their justification.
 
 ## Deferred to the simulation stage
 
-On `main` (code and full task descriptions there). Decided: one setting, Ca Mau (the ACT3 trial
+At the tag `simulation-stage` (code and full task descriptions there). Decided: one setting, Ca Mau (the ACT3 trial
 site), with Vietnam's national calibration targets.
 
 - **Population model** (A1-A7): multiple settings (done, to be reduced to one), age stratification,
   mixing, demography, starting state, passive detection and treatment (done), richer outputs.
-- **Screening** (B4): how each case-finding tool sees the landscape (`docs/case-detection.md`).
+- **Screening** (B4): how each case-finding tool sees the landscape (`tb_progression`'s `docs/case-detection.md`).
 - **Settings and data** (E1-E3): Ca Mau's targets and the ACT3 intervention.
 - **Calibration** (F1, F3, F5): the joint fit's configurations, warm start and runtime.
 - **Link to the natural history stage** (D3): the landscape's and progression's posteriors as the

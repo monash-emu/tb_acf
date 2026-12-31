@@ -21,7 +21,7 @@ Out of scope here (see Section 13):
 
 - case detection, treatment and other health-system pathways;
 - *Mtb* infection before macroscopic pathology, and progression from it (the infection and incipient
-  compartments; "latency" in older literature and, for now, in parts of the code);
+  compartments; "latency" in older literature and in parts of `tb_progression`);
 - where the historical cohorts start on the grid;
 - how grid cells map to things that can be observed (smear, culture, CXR, symptoms);
 - the exact form of infectiousness.
@@ -814,7 +814,7 @@ stage's pooled fits on 6 x 6 and 8 x 8 grids gave similar drifts and fits.
 4. **Where people go after healing:** to the recovered stage or back to the incipient stage
    (which may be restructured).
 5. **Case detection and treatment** (task A6), as exits that depend on the cell. *Detection
-   designed* in `docs/case-detection.md`; treatment still open.
+   designed* in `tb_progression`'s `docs/case-detection.md`; treatment still open.
 6. **Possible extensions, only if the data require them:** an extent drift that changes along the
    row ($a_x$); a freely estimated healing rate ($\kappa$); a separate death rate out of column $n$.
 
@@ -823,9 +823,9 @@ stage's pooled fits on 6 x 6 and 8 x 8 grids gave similar drifts and fits.
 The design is implemented in `src/tb_acf/tb_acf/active_course.py` and tested in
 `tests/test_active_course.py`. `notebooks/01-ActiveLandscape.ipynb` shows equilibrium
 distributions, `notebooks/03-CohortStage.ipynb` uses the landscape in the cohort model (the cohort
-stage, `tb_acf.cohort_stage`), and the progression stage builds on it (`tb_acf.progression_stage`).
-The population model that used it (the simulation stage) is on `main`
-(`docs/natural-history-stage.md`).
+stage, `tb_acf.cohort_stage`), and the progression stage builds on it ([tb_progression](https://github.com/monash-emu/tb_progression)).
+The population model that used it (the simulation stage) is at the tag
+`simulation-stage`.
 
 | Symbol | Parameter name |
 |---|---|

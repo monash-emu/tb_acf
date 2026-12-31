@@ -33,7 +33,7 @@ over its model and its fit. The dependency is one-way: no cohort-stage code impo
   cohort parts, rename the package to `tb_progression`, and depend on `tb_acf` at the tag of step 3.
 - [x] 5. Check it: tests and notebooks pass, and the likelihood matches step 3's reference values (done 1 January 2027). Moving to the
   accepted fit is a separate, later commit.
-- [ ] 6. Only then, remove the progression stage from `tb_acf`, and update its docs. `tb_progression` still reads
+- [x] 6. Only then, remove the progression stage from `tb_acf`, and update its docs. `tb_progression` still reads
   `progression_rate` and `containment_rate` from `parameters.py` and `Prior` from `cohort_stage/fit.py`, at its tag; it must
   define the first two itself before it moves to a tag without them (its TASKS S3).
 

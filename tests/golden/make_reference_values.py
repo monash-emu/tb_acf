@@ -10,7 +10,7 @@ renaming and reordering are the identity on the new file.
 
 Run it only after a deliberate model change, and say why in the commit message. The previous
 baseline (bd2f213, before the restructure, written by make_reference_values_bd2f213.py) and the
-simulation stage's values are in git history (``main``).
+simulation stage's values are in git history (the tag ``simulation-stage``).
 """
 
 import json

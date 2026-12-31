@@ -1,6 +1,6 @@
 [workspace]
 channels = ["conda-forge"]
-name = "summer4template"
+name = "tb_acf"
 platforms = ["osx-arm64", "linux-64"]
 version = "0.1.0"
 
@@ -8,13 +8,11 @@ version = "0.1.0"
 api ={ cmd = "python tools/summer4_api.py", description = "Look up the installed summer4 API: pixi run api [NAME | --search WORD | --source NAME | --where]" }
 check = { cmd = "python tools/check.py", description = "Run the tests, then every notebook headless (--quick: tests only)" }
 download-mortality = { cmd = "python tools/download_ragonnet_mortality.py", description = "Download the life tables and TB mortality data Ragonnet et al. used for the cohorts' background mortality into data/ (needs network): pixi run download-mortality [--ref REF]" }
-extract-latency = { cmd = "python tools/extract_latency_cohorts.py", description = "Extract the latency cohort data (Trauer 2016, Sloot 2014, Reichler 2018) from their PDFs in data/sources/ into data/" }
 clear-notebooks = { cmd = "python tools/clear_notebooks.py", description = "Clear outputs from every notebook before committing" }
 
 [dependencies]
 python = "3.13.*"
 ipykernel = ">=7.2.0,<8"
-pymupdf = ">=1.28.0,<3"
 
 [pypi-dependencies]
 # summer4 v0.3.0a6 (https://github.com/monash-emu/summer4/releases/tag/v0.3.0a6)
