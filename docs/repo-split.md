@@ -26,7 +26,8 @@ over its model and its fit. The dependency is one-way: no cohort-stage code impo
   - the handover: a small committed file of posterior draws inside the package, with its grid and run ID, and
     a function that reads it. First from the accepted 4 x 4 run (`20261230T103316Z-9fd3870-4x4_reversion`),
     replaced under a new tag after the long runs;
-  - reference values of the progression likelihood at fixed parameter values, for step 5;
+  - (done) reference values of the progression likelihood at fixed parameter values, for step 5:
+    `tests/golden/progression_reference.json`, checked by `tests/test_progression_reference.py`;
   - `pixi run check`, then tag.
 - [ ] 4. Fill `tb_progression`: merge in `tb_acf`'s full history (unrelated histories, no force push), remove the
   cohort parts, rename the package to `tb_progression`, and depend on `tb_acf` at the tag of step 3.
