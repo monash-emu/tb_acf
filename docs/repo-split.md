@@ -1,0 +1,50 @@
+# Splitting the repository: plan and progress
+
+Temporary; delete when the split is finished. Decided 31 December 2026: the cohort stage and the
+progression stage become two papers in two repositories. The cohort stage stays here (`tb_acf`); the
+progression stage moves to `monash-emu/tb_progression`. They meet at one point: the cohort stage hands
+over its model and its fit. The dependency is one-way: no cohort-stage code imports the progression stage.
+
+## What goes where
+
+| Stays in `tb_acf` | Moves to `tb_progression` |
+|---|---|
+| `active_course.py`, `parameters.py`, `cohort_stage/` | `progression_stage/`, `latency_data.py`, `natural_history.py`, `detection.py` |
+| Notebooks 01-03 | Notebooks 04-05 |
+| Ragonnet data and its tools | Contact cohort data, `tools/extract_latency_cohorts.py` |
+| `active-tb-landscape.md`, `cohort-stage.md` | `progression-*.md`, `case-detection.md` |
+
+- To divide: `TASKS.md`, `AGENTS.md`, `README.md`, `natural-history-stage.md`.
+- To copy to both: `summer4-guide.md`, its test, and the general tools (`check.py`, `clear_notebooks.py`, `summer4_api.py`).
+- Tests go with the code they test.
+
+## Steps
+
+- [x] 1. Push `split-diffusion`; tag `origin/main` as `simulation-stage`, which keeps the simulation stage.
+- [x] 2. Create and clone `tb_progression` (it holds one commit, a licence).
+- [ ] 3. Prepare `tb_acf`, on a new branch:
+  - the handover: a small committed file of posterior draws inside the package, with its grid and run ID, and
+    a function that reads it. First from the accepted 4 x 4 run (`20261230T103316Z-9fd3870-4x4_reversion`),
+    replaced under a new tag after the long runs;
+  - reference values of the progression likelihood at fixed parameter values, for step 5;
+  - `pixi run check`, then tag.
+- [ ] 4. Fill `tb_progression`: merge in `tb_acf`'s full history (unrelated histories, no force push), remove the
+  cohort parts, rename the package to `tb_progression`, and depend on `tb_acf` at the tag of step 3.
+- [ ] 5. Check it: tests and notebooks pass, and the likelihood matches step 3's reference values. Moving to the
+  accepted fit is a separate, later commit.
+- [ ] 6. Only then, remove the progression stage from `tb_acf`, and update its docs.
+
+## Things to watch
+
+- `runs.py` and the data loaders find `data/` and `results/` relative to their own file. In an installed copy of
+  `tb_acf` those folders are not there, so the handover file must be package data, and `tb_progression` needs its own
+  run handling.
+- `progression_stage/fit.py` imports `Prior` from `cohort_stage/fit.py`: copy it or move it somewhere shared.
+- The landscape values in `parameters.py`, and `extent_drift_open` in `progression_stage/model.py`, predate the accepted fit.
+- The progression stage must use the grid of the fit it is given.
+- Both repositories need the same summer4 and JAX pins.
+
+## Open
+
+- Licence holder: `tb_acf` names David Shipman, `tb_progression` monash-emu.
+- Whether to rename `tb_acf`, after the split.
