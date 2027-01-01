@@ -11,7 +11,8 @@ cohort likelihood became beta-binomial on the deaths between reports. Then entry
 patients at diagnosis, the O/C threshold moved to 0.5, and Baart De La Faille's cohorts were pooled. Then the drifts estimated
 became those at the middles of the O and C halves of the focus axis (the likelihood given each cohort's drifts did not change). Then extent diffusion was split into one for O and one for C disease (the curves, recorded with the two
 equal, did not change). Then the drifts were sampled as Pe times diffusion
-(only the priors changed), with one between-cohort SD of Pe for O and C cohorts. The simulation stage's
+(only the priors changed), with one between-cohort SD of Pe for O and C cohorts. Then focus drift's prior became Uniform(-5, 5), from
+Uniform(0, 5) (only the log density changed, by -log 2). The simulation stage's
 reference values were removed with it (they are at the tag ``simulation-stage``). Refactoring must leave the values unchanged. If a
 deliberate model change moves them, re-run that script and say so in the commit message.
 

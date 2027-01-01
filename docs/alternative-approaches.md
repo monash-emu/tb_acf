@@ -77,6 +77,7 @@ rerun as a sensitivity analysis.
 | Fix the C drift, focus diffusion and focus drift at chosen values | The values were hard to justify, and the fixed C drifts we tried gave poor fits or implausibly fast healing. |
 | Estimate drifts at the extreme ends of the focus axis, not the middles of the O and C halves | The ends are extrapolations, and on the 2 x 2 grid the two were almost perfectly correlated. |
 | Flat prior on extent diffusion, with a floor | The estimate followed whatever floor we chose, because the grid hides very small values. |
+| Focus drift that can only be towards O (prior 0 to 5, rather than -5 to 5) | The estimate sat against the limit at zero. Allowed to be negative it is still about zero (-0.02, -0.08 to 0.05), and the other estimates barely change. |
 | Informative or narrower priors on focus drift | We know too little to justify an informative one, and limits of 1 and 2 cut off plausible values. **Recheck** |
 
 ## 6. Likelihood, background mortality and grid
@@ -88,13 +89,13 @@ rerun as a sensitivity analysis.
 | One overdispersion for both deaths and O shares, or a fixed value for O shares | They are different kinds of variation, and the fixed value came from the same studies we were fitting. |
 | One background death rate for every cohort | 1 in 70 per year explained nearly all the C deaths. Rates now follow each cohort's age, sex and period, as in Ragonnet et al. |
 | Estimate background death rates, as Ragonnet et al. did (*not run*) | Kept fixed for simplicity; their priors were tight anyway. |
+| Leave out Lindhart's Danish cohorts (*not run*) | A consideration for now. On average, the model has too few early deaths only in these cohorts (31% dead at 1 year, against 44% observed; the other O cohorts 27%, against 26%). They come from a national file of notified cases and of deaths, so may include people notified close to death (not checked). They are about a third of O patients. |
 | Exclude small cohorts or those reporting no deaths (*not run*) | Excluding cohorts with no deaths selects on the outcome. |
 | Use pooled conversion and reversion rates from the Sossen et al. review | The pool mixes different definitions, so we used individual studies' counts. Its reversion estimate leans towards the natural history we did not adopt. |
 | Derive the 2 x 2 or 4 x 4 model by averaging the 6 x 6 results | It gave 54% of O patients dead at 10 years, against 71%. Each grid needs its own fit. |
 
 ## Still open, so not listed as discarded
 
-- Letting focus drift be negative (-5 to 5): one quick fit gave -0.02 (-0.08 to 0.04). The model still uses 0 to 5.
 - Leaving out the conversion or reversion study, a lower threshold for "positive" in the conversion study, and a wider range for Pe at the C end.
 - Relapse after healing, which the model does not include.
 - A separate landscape for children.

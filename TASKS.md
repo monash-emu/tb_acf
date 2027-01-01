@@ -82,7 +82,7 @@ Method: `docs/cohort-stage.md`.
   overdispersion); extrapulmonary disease is its own row (B5); structure settled (2026-12-26, from
   pooled-optimisation checks): pulmonary entry into the first row (C end), cohorts start as patients
   at diagnosis (hazard r x, r = 0 and r estimated as the two main analyses), `OPEN_FOCUS_MIN` 0.5 as
-  a convention (0.6-0.8 checked), `focus_drift` prior Uniform(0, 5) (Uniform(0, 2) cut into the posterior), Baart pooled (C7), 6 x 6 grid
+  a convention (0.6-0.8 checked), `focus_drift` prior Uniform(-5, 5) (Uniform(0, 2) cut into the posterior; Uniform(0, 5) until 1 January 2027), Baart pooled (C7), 6 x 6 grid
   (8 x 8 checked). Remaining: the intermediate run (R-hat < 1.05), then the long run (F6), with the
   landscape figure (Coussens orientation: low focus at the top) at each. Still open (`docs/cohort-stage.md` section 11): correlated
   drifts, grid resolution (the progression stage must use the cohort stage's grid; B1).
@@ -105,7 +105,8 @@ Method: `docs/cohort-stage.md`.
     diffusion (2026-12-30, development run).
   - [ ] Check that solution: $D_C$ is below what the 4 x 4 grid resolves and $\text{Pe}_C$ reaches its lower bound; repeat on 6 x 6.
   - [ ] Check Raj Narain 1966's original paper: counts, losses, smear apart from culture at follow-up.
-  - [ ] Both solutions underestimate the O cohorts' early deaths.
+  - [x] Both solutions underestimate the O cohorts' early deaths: on average only in Lindhart's cohorts, so left as it is
+    (notebook 03's last check; 1 January 2027).
   - [ ] Check Frimodt-Moller's original paper: smear apart from culture, deaths, losses.
   - [ ] Conversion from C to O, to identify $D_C$. Include a study only if it needs no new observation
     parameters: (1) untreated, active on X-ray, bacteriologically negative at baseline; (2) the same test repeated on

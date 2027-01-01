@@ -100,8 +100,9 @@ PRIORS: dict[str, Prior] = {
                                   "the C half of the pulmonary focus axis (y = 0.25); lognormal, median 0.05"),
     "log_focus_diffusion": Prior(lambda: dist.Uniform(np.log(1e-4), np.log(0.1)), "Uniform(log 1e-4, log 0.1)", "log per year",
                                  "log of focus_diffusion (D_y), leakage between focus rows"),
-    "focus_drift": Prior(lambda: dist.Uniform(0.0, 5.0), "Uniform(0, 5)", "per year",
-                         "v_F: focus drift towards the O end at maximal extent (focus drift v_F * x)"),
+    "focus_drift": Prior(lambda: dist.Uniform(-5.0, 5.0), "Uniform(-5, 5)", "per year",
+                         "v_F: focus drift towards the O end at maximal extent (focus drift v_F * x); negative: towards "
+                         "the C end"),
 }
 # The prior of diagnosis_rate (r) in the analysis that estimates it: flat, from no depletion to a mean
 # time to diagnosis of half a year at full extent

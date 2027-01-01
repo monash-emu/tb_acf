@@ -73,7 +73,7 @@ PARAMETERS: dict[str, ParameterInfo] = {
     "focus_drift": ParameterInfo(
         r"$v_F$", "drift towards the airways at maximal extent between pulmonary rows (focus drift in a column is v_F * x)",
         "per year", 0.038,
-        "estimated in the cohort stage, which bounds it only from above. Fixed in the progression stage; value: "
+        "estimated in the cohort stage. Fixed in the progression stage; value: "
         f"placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (0.03 / 0.8)",
     ),
     "extent_drift_extrapulmonary": ParameterInfo(

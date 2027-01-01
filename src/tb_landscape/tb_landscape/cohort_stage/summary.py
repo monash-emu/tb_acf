@@ -10,7 +10,8 @@ from tb_landscape.active_course import EXTRAPULMONARY_TRAIT, grid
 from tb_landscape.runs import is_run_id, read_manifest, results_root, run_path
 
 # The pulmonary grid (focus rows = extent columns) of the main analysis, and of its coarser versions
-MAIN_GRID_SIZE = 6
+# (4 since 1 January 2027: the accepted structure has only been fitted on 4 x 4; back to 6 once it is fitted there)
+MAIN_GRID_SIZE = 4
 GRID_SIZES = (2, 4, 6)
 
 

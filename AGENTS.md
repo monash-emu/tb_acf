@@ -67,7 +67,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 | `docs/` | `summer4-guide.md` (the summer4 reference for the pinned version), `active-tb-landscape.md` (the landscape's design), `cohort-stage.md` (the method), `remote-running.md` (run IDs, fits on M3, publishing a fit). |
 | `tools/` | `run_cohort_stage.py` (the cohort stage from the command line), `m3/launch.sh` and `m3/job.sbatch` (fits on M3), `download_ragonnet_mortality.py` (`pixi run download-mortality`), `summer4_api.py` (`pixi run api`), `check.py`, `clear_notebooks.py`. |
 | `data/` | Input data, each file stamped with the UTC time it was fetched; code reads the newest. Ragonnet cohorts (`pixi run extract-cohorts`), and the life tables and TB mortality Ragonnet et al. used for the cohorts' background mortality (`pixi run download-mortality`). |
-| `results/` | Fit outputs (not committed), one folder per run: `results/<stage>/<run ID>/`, the ID made at launch (`tb_landscape.runs`, `docs/remote-running.md`). Notebook 03 reads the newest finished cohort-stage run on the 6 x 6 grid, or the one in `$TB_LANDSCAPE_COHORT_RUN` (see `tools/run_cohort_stage.py`). |
+| `results/` | Fit outputs (not committed), one folder per run: `results/<stage>/<run ID>/`, the ID made at launch (`tb_landscape.runs`, `docs/remote-running.md`). Notebook 03 reads the newest finished cohort-stage run on the 4 x 4 grid (`MAIN_GRID_SIZE`), or the one in `$TB_LANDSCAPE_COHORT_RUN` (see `tools/run_cohort_stage.py`). |
 
 **Documentation tiers.** Anything epidemiological or algorithmic (model structure, parameters,
 priors, likelihoods, hierarchical links, the calibration steps) gets a docstring that says what it

@@ -327,7 +327,8 @@ of magnitude, except:
     by 10 years, O share at diagnosis 43%. Reversion fitted (dead / positive / negative, %): 29 / 47 / 23, with its effect at about $z = 1$, against 34 / 35 / 31
     observed. Not yet known: whether this holds on the 6 x 6 grid, without either study, or under other definitions of positive.
   - In B, $D_C$ is below what this grid resolves, and $\text{Pe}_C$ approaches its lower bound of -40.
-- **`focus_drift`** is flat on $[0, 5]$ per year. A bound at 2 cut into the hierarchical posterior (in a
+- **`focus_drift`** is flat on $[-5, 5]$ per year (since 1 January 2027), so that the data can put the drift in either direction;
+  before, on $[0, 5]$, which the accepted fit's estimate of about zero sat against. An earlier bound at 2 cut into the hierarchical posterior (in a
   50/50 timing run, median 1.40, 97.5% point 1.97, 15% of draws above 1.8), although the pooled fits
   were at 0.85-1.30.
 

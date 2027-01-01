@@ -1,5 +1,5 @@
 {
- "commit": "9fd3870-dirty",
+ "commit": "cohort-v0.2-2-ga5ac4e7-dirty",
  "cohort_stage": {
   "cohort_ids": [
    1,
@@ -4061,7 +4061,7 @@
       1.5
      ]
     },
-    "value": -1274.1565410127887,
+    "value": -1274.8496881933486,
     "grad": {
      "extent_peclet_closed_mean": -18.298512293229223,
      "extent_peclet_open_mean": 51.72847089454226,
@@ -4202,7 +4202,7 @@
       0.022126756261955736
      ]
     },
-    "value": -1674.196977098212,
+    "value": -1674.890124278772,
     "grad": {
      "extent_peclet_closed_mean": 5.356944905227565,
      "extent_peclet_open_mean": -66.27677675044579,
