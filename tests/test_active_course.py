@@ -104,7 +104,7 @@ def test_first_flow_values_are_hand_computed_rates():
     run = model.compile().run(PARAMS, t0=0.0, t1=0.01, dt=0.01)
     first = lambda name: np.asarray(run[name].values.data)[0]
     # Rows at y = 1/6, 1/2, 5/6 have extent drift -0.05, 0.15, 0.35; D_x n^2 = 0.05 * 16 = 0.8
-    # Scharfetter-Gummel: D n^2 B(-/+Pe), Pe = v / (D n); healing D n B(v / D)
+    # Scharfetter-Gummel: D n^2 B(-/+Pe), Pe = v / (D n), over one cell; healing D n B(v / D)
     v = np.array([-0.05, 0.15, 0.35])
     bern = lambda z: z / np.expm1(z)
     right = 0.8 * bern(-v / 0.2)
@@ -116,7 +116,7 @@ def test_first_flow_values_are_hand_computed_rates():
     assert np.allclose(first("healing"), 0.05 * 4 * bern(v / 0.05))
     assert np.allclose(first("tb_death"), right)
     # Focus moves, also Scharfetter-Gummel: D_y m^2 = 0.027, focus drift c x at x = 1/8 ... 7/8,
-    # Pe_y = v_F x / (D_y m) with D_y m = 0.009
+    # Pe_y / m = v_F x / (D_y m) with D_y m = 0.009
     x = (np.arange(4) + 0.5) / 4
     down = 0.027 * bern(-0.3 * x / 0.009)
     up = 0.027 * bern(0.3 * x / 0.009)
@@ -126,7 +126,7 @@ def test_first_flow_values_are_hand_computed_rates():
 
 
 def test_focus_rates_at_zero_diffusion_are_the_upwind_limit():
-    """With D_y = 0 (the fallback of section 7) focus moves are pure drift: c x m down, 0 up."""
+    """With D_y = 0 focus moves are pure drift: c x m down, 0 up."""
     model, state, *_ = active_model(3, 4)
     model.set_initial_population({state["active"]: 12.0})
     run = model.compile().run({**PARAMS, "focus_diffusion": 0.0}, t0=0.0, t1=0.01, dt=0.01)
@@ -217,7 +217,7 @@ def cohort_model(k):
 
 def test_diagnosed_start_matches_extent_weighted_time_integral_of_an_entry_cohort():
     """With no depletion, patients at diagnosis are the person-time an entry cohort spends in each
-    cell times the cell's extent (docs/active-tb-landscape.md, section 8)."""
+    cell times the cell's extent (docs/cohort-stage.md, "Where each cohort starts")."""
     params = {**PARAMS, "background_mortality_rate": 1.0 / 70.0}
     compiled, state, focus, extent = cohort_model(4)
     y0 = np.asarray(diagnosed_start(compiled, params, state, focus, extent, 0.0, 1.0))

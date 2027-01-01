@@ -19,7 +19,7 @@ later TB models can build on. This is the cohort stage, and its own paper. Progr
 
 ## B. Active-state structure (focus × extent grid)
 
-Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions).
+Design note: `docs/active-tb-landscape.md` ("Limitations and possible extensions").
 
 - [ ] **B1. What the dimensions mean.** Done: extent (load) and focus (airway proximity),
   defined as a continuous landscape with the grid as a numerical device. Remaining: choose the
@@ -30,12 +30,12 @@ Design note: `docs/active-tb-landscape.md` (section 13 lists the open questions)
 - [x] **B2. Parameterisation.** Drift-diffusion with five parameters (`extent_drift_extrapulmonary`,
   `extent_drift_open`, `extent_diffusion`, `focus_diffusion`, `focus_drift`), entry and
   healing at column 1, death as the rightward move out of the last column, focus edges as
-  walls. Possible extensions, only if the data require them, are in the design note §13.6.
+  walls. Possible extensions, only if the data require them, are in the design note ("Limitations and possible extensions").
 - [ ] **B3. Entry and exit cells.** Entry decided (column 1, uniform across focus).
   Remaining: what "diagnosed" corresponds to in the grid, and where people go after healing
   (recovered stage or back to incipient).
-- [x] **B5. Extrapulmonary disease as its own focus row** (`docs/active-tb-landscape.md` section
-  3.1): the focus axis is pulmonary only; the extrapulmonary row has its own extent drift and
+- [x] **B5. Extrapulmonary disease as its own focus row** (`docs/extrapulmonary-tb.md`):
+  the focus axis is pulmonary only; the extrapulmonary row has its own extent drift and
   diffusion, its share of incidence, and becomes pulmonary at a constant rate (2026-12-29; it used
   to exchange with the first pulmonary row by focus diffusion, which the cohorts put near zero).
   All four fixed in the natural history stage, as placeholders: an extrapulmonary entrant has a
@@ -93,7 +93,7 @@ Method: `docs/cohort-stage.md`.
   again, with the new drifts. To decide: which grid to offer as the simple version (4 x 4 is close to 6 x 6;
   on 2 x 2 the C row's rates are barely identified and the O share is too high).
   Then the progression stage on at least 2 x 2, for its entry rates.
-- [ ] **C10. Separate extent diffusion for O and C disease** (`docs/active-tb-landscape.md` section 7).
+- [ ] **C10. Separate extent diffusion for O and C disease** (`docs/active-tb-landscape.md`, "How movement varies across the landscape").
   - [x] $D_C$ and $D_O$ in the landscape and the cohort stage (2026-12-29).
   - [x] Fit to mortality alone, 4 x 4 without extrapulmonary disease: the deaths inform $D_C$, but the duration of C
     disease depends on the priors (`docs/cohort-stage.md` section 8).
@@ -115,7 +115,7 @@ Method: `docs/cohort-stage.md`.
     trial (1979, 1981 x 2, 1984), Aneja 1979 and the National Tuberculosis Institute reports (Gothi 1978 first).
     Extract smear and culture separately: the review combines them, and O means smear-positive here.
 - [x] **C4. Cohort starting state.** Cohorts start as patients at diagnosis (`diagnosed_start`;
-  `docs/active-tb-landscape.md` section 8.2): the flux of diagnoses at hazard r x out of the
+  `docs/cohort-stage.md` section 3): the flux of diagnoses at hazard r x out of the
   undiagnosed steady state, restricted to the cohort's focus band (O: y >= 0.5). Replaced the
   steady-state prevalence start (`occupancy_start`), which with entry at the C end fitted worse by
   about 36 log-likelihood units in pooled fits.
@@ -190,6 +190,24 @@ Method: `docs/cohort-stage.md`.
   the code's own documentation and cannot drift from it. Builds on the parameter registry
   (`parameters.py`) and the tier-1 docstrings. Follow the existing template (to be
   shared) rather than designing one.
+- [ ] **G6. No results typed into the documents.** A value from a model run appears in a document only if it is read
+  from a named, saved run when the document is built (with G4); otherwise the text says what was found without the
+  number. Done: `docs/active-tb-landscape.md` and `docs/extrapulmonary-tb.md` (1 January 2027), which now have none.
+  - [ ] Remove or import the values in `docs/cohort-stage.md`: sections 2 (effect of extrapulmonary disease), 3 (thresholds,
+    diagnosis rates), 5 (the abandoned common cohort effect), 8 (two solutions), 9 (timings) and 11 (coarser grids).
+  - [ ] The same in `docs/alternative-approaches.md`. Many of its values are from fits that were not saved, so they can
+    only be removed or rerun.
+  - [ ] The same in the notebooks' captions, which quote the outputs beside them (AGENTS.md asks for this at present, so
+    change that convention too if they go).
+  - [ ] Places in `docs/active-tb-landscape.md` to fill from saved runs:
+    - "What the structure implies": probability of death and duration by focus at the published fit, and the position of
+      the watershed, if there is one; the share of O disease reached by drift and by chance;
+    - "Parameters": estimates with intervals, from the published fit;
+    - "Choice of grid": results on 2 x 2, 4 x 4 and 6 x 6 grids, and the timing of deaths by grid at fixed parameters;
+    - "Onset, recovery and death on the grid": probability of death by number of columns for the three forms of recovery.
+  - [ ] Complete the references in both documents (Coussens et al.; Roper and Waring 1955; titles for Ragonnet et al. and
+    Tiemersma et al.).
+
 ## W. Write-up
 
 - [ ] **W1. Figures and text** for the cohort-stage paper: adults (about 15 and over; 4% of patients in the 20 cohorts
@@ -209,4 +227,7 @@ site), with Vietnam's national calibration targets.
 - **Calibration** (F1, F3, F5): the joint fit's configurations, warm start and runtime.
 - **Link to the natural history stage** (D3): the landscape's and progression's posteriors as the
   simulation stage's priors.
+- **From the landscape's design note, which now covers natural history only**: infectiousness proportional to extent times focus
+  (`infectiousness_weights`), with exponents only if the data need them; and the importance of extent diffusion for
+  case-finding, because the more disease waxes and wanes, the more of the people found by screening would have recovered anyway.
 - **Synthesis** (H1): counterfactual comparisons of case-finding.

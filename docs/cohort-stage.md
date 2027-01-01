@@ -52,13 +52,13 @@ A fixed group of people with untreated active TB and no transmission
   (`extent_drift_closed`, $y = 0$) to $v_O$ (`extent_drift_open`, $y = 1$); the extent
   and focus diffusions are $D_x(y)$ and $D_y$ (`focus_diffusion`), with $D_x(y)$ log-linear in focus through $D_C$
   (`extent_diffusion_closed`) at $y = 0.25$ and $D_O$ (`extent_diffusion_open`) at $y = 0.75$
-  (`active-tb-landscape.md` section 7); and the focus
+  (`active-tb-landscape.md`, "How movement varies across the landscape"); and the focus
   drift between pulmonary rows is $v_y = v_F\,x$ (`focus_drift`).
 - **Extrapulmonary disease** is its own row, with its own extent drift and diffusion, and people
   move from it into the first pulmonary row at a constant rate (never back). A share
   `extrapulmonary_share` of new active TB starts there; the rest starts in the first pulmonary row,
   at the C end. No cohort was extrapulmonary, so all four are fixed here (`tb_landscape.parameters`;
-  `active-tb-landscape.md` section 3.1); the row matters to the cohorts only through the people it
+  [`extrapulmonary-tb.md`](extrapulmonary-tb.md)); the row matters to the cohorts only through the people it
   passes into the first pulmonary row, which add to the C end and so lower the O share. At 100
   draws of a fit without the change, the O-share log likelihood moved by a median of -0.4 (5-95%
   -4.6 to +1.4) and the deaths' by +0.1 (-0.8 to +1.5). So the fit is also run without
@@ -75,8 +75,8 @@ absorb some of that (section 11).
 ## 3. Where each cohort starts
 
 The cohorts were recruited at diagnosis, so each starts as patients at diagnosis, given the natural
-history that cohort has (`tb_landscape.active_course.diagnosed_start`; `active-tb-landscape.md`, section
-8.2). Diagnosis is a hazard $r\,x$: zero at minimal extent, $r$ (`diagnosis_rate`) at full extent.
+history that cohort has (`tb_landscape.active_course.diagnosed_start`). Diagnosis is a hazard $r\,x$: zero at minimal extent, $r$ (`diagnosis_rate`) at full extent,
+standing for the symptoms and smear positivity that grow with extent and lead to diagnosis.
 With constant entry $e$ into the first extent column (pulmonary entry into the first row), the
 expected time one entrant spends undiagnosed in each active cell is
 
@@ -85,7 +85,9 @@ $$\tau = \big(-(Q_A - \mathrm{diag}(r\,x))\big)^{-1} e,$$
 where $Q_A$ is the generator restricted to the active cells (moves, healing, TB death and
 background death), and diagnoses come out of each cell at $r\,x\,\tau$. At $r = 0$ (no depletion),
 $\tau$ is the steady-state prevalence of untreated TB, and patients at diagnosis are prevalence
-times extent. Every cohort was pulmonary, so the distribution at diagnosis is then restricted to the
+times extent. This is the limit of rare diagnosis, not the absence of diagnosis. With $r > 0$, people are diagnosed
+before their disease extends as far, and more so where it progresses faster, so patients at diagnosis have less
+extensive disease and fewer are O. Every cohort was pulmonary, so the distribution at diagnosis is then restricted to the
 cohort's band of the pulmonary axis (never the extrapulmonary row) and normalised to one person:
 
 - O cohorts: $y \ge y_O$ (`OPEN_FOCUS_MIN`);
@@ -95,8 +97,8 @@ The start is recomputed for every cohort at every parameter value, because it de
 cohort's drifts. O and C cohorts share everything else. Diagnosis is not a flow of the cohort
 model: after diagnosis the cohorts were followed untreated.
 
-**The threshold $y_O$.** Focus has no units of its own, so $y_O$ is a convention that sets the scale
-of the focus axis: the middle, 0.5, which is a row boundary on any even grid. At another threshold
+**The threshold $y_O$.** Focus has no natural markers, so $y_O$ is a convention that gives the focus axis its
+units (`active-tb-landscape.md`, "Two dimensions of disease"): the middle, 0.5, which is a row boundary on any even grid. At another threshold
 the drifts rescale, and the cohorts' curves and the O share barely change. In pooled fits (every
 cohort at the same drifts), $y_O$ = 0.5, 0.6, 0.7 and 0.8 gave log-likelihoods within 2.6 of one
 another and fitted O shares of 0.52-0.55, with $v_F$ from 0.85 to 1.30 per year rising with $y_O$
@@ -137,9 +139,10 @@ estimates still differ between grids, section 11); on a 2 x 2 grid they are the 
 are extrapolations beyond the outermost rows, most of all on coarse grids: in a trial 2 x 2 fit their
 means were correlated at -0.999 and the chains had not converged after 200 draws (R-hat 1.055).
 
-**Drift as Pe times diffusion.** Each of the two is sampled as a Peclet number, drift over diffusion:
+**Drift as Pe times diffusion.** Each of the two is sampled as a Peclet number, drift over diffusion ($\text{Pe}_x$ of
+`active-tb-landscape.md`, at $y = 0.75$ and $0.25$):
 $v_O^\text{mid} = \text{Pe}_O D_O$ and $v_C^\text{mid} = \text{Pe}_C D_C$. Pe sets whether a course ends in healing or death and
-the diffusion how fast (`active-tb-landscape.md` section 10.1). This changes only what the priors are flat on (section 8).
+the diffusion how fast (`active-tb-landscape.md`, "What the structure implies"). This changes only what the priors are flat on (section 8).
 
 **Between cohorts.** Each cohort $i$ has one standardised effect $z_i \sim \text{Normal}(0, 1)$ that
 moves the Pe, and so the drift, at the middle of its own half; the other stays at the mean
@@ -373,7 +376,7 @@ parameters, priors, data and formulas for the rates, on fewer cells.
 
 **The 2 x 2 grid** has four pulmonary compartments: a C and an O row, each with low and high extent
 (cell centres at 0.25 and 0.75 on both axes). Pulmonary disease starts at C, low extent; heals from low extent; and
-dies of TB from high extent. With $n = m = 2$ the rates of `active-tb-landscape.md` section 9.1 are, in a
+dies of TB from high extent. With $n = m = 2$ the rates of `active-tb-landscape.md` ("Rates from each cell") are, in a
 row with extent drift $v$ ($v_C^\text{mid}$ or $v_O^\text{mid}$) and extent diffusion $D_x$ ($D_C$ or $D_O$):
 
 | Move | Rate per year |
@@ -439,8 +442,7 @@ cohort, posterior medians, with 95% intervals in brackets; the O shares are mean
 - **Baart De La Faille.** Whether follow-up started at admission or discharge is not known (section 1).
 - **Extrapulmonary disease** is fixed in the cohort stage, which has no extrapulmonary data, and
   there are no cohort data on untreated extrapulmonary TB anywhere. Its parameters are
-  placeholders: 20% TB death (as smear-negative pulmonary TB), 10% becoming pulmonary, 20% of
-  prevalence (`active-tb-landscape.md` section 3.1).
+  placeholders ([`extrapulmonary-tb.md`](extrapulmonary-tb.md)).
 - **Background mortality** is fixed and constant over follow-up (section 7), although each
   cohort ages and population TB mortality falls during it.
 - **Grid resolution.** $D_x$ is identified only together with the grid's numerical diffusion, so

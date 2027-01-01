@@ -51,6 +51,9 @@ rerun as a sensitivity analysis.
 | Focus drift that slows near the O end | No better fit, and the shape of prevalence barely changed. **Recheck** |
 | Separate, freely estimated healing or TB death rates | Healing and death follow from drift and diffusion at the edges of the landscape, which needs no extra parameters. Freeing healing is the first relaxation if later data disagree. |
 | Healing from any extent, or from a fixed band of low extent (*not run*) | Recovery should pass back through minimal disease. |
+| Recovery at a constant rate from the lowest extent, or as the ordinary leftward movement off the grid | Neither converges as the grid is refined: with the first ever fewer people recover, with the second ever more. |
+| Focus as a measure of bacillary load | Extent carries load. Separating it from access to the airways lets disease be extensive without being O. |
+| Diagonal moves between cells (*not run*) | Successive moves on the two axes have the same effect, without more parameters. |
 | Some people have inherently more aggressive disease (frailty) (*not run*) | The cohort curves could be fitted without it, and the model is already more detailed than published ones. |
 | Extent diffusion linear in focus on the natural scale, not the log scale (*not run*) | It can go negative at the C end. |
 
@@ -92,6 +95,7 @@ rerun as a sensitivity analysis.
 | Leave out Lindhart's Danish cohorts (*not run*) | A consideration for now. On average, the model has too few early deaths only in these cohorts (31% dead at 1 year, against 44% observed; the other O cohorts 27%, against 26%). They come from a national file of notified cases and of deaths, so may include people notified close to death (not checked). They are about a third of O patients. |
 | Exclude small cohorts or those reporting no deaths (*not run*) | Excluding cohorts with no deaths selects on the outcome. |
 | Use pooled conversion and reversion rates from the Sossen et al. review | The pool mixes different definitions, so we used individual studies' counts. Its reversion estimate leans towards the natural history we did not adopt. |
+| Upwind or evenly split rates between cells, rather than Scharfetter-Gummel | Upwind rates spread people along focus much faster than low focus diffusion implies, and have kinks that made the sampler diverge. Evenly split rates can be negative on coarse grids. |
 | Derive the 2 x 2 or 4 x 4 model by averaging the 6 x 6 results | It gave 54% of O patients dead at 10 years, against 71%. Each grid needs its own fit. |
 
 ## Still open, so not listed as discarded

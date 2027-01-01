@@ -38,25 +38,27 @@ to vertically or horizontally adjacent compartments
 - extent diffusion ``D_x(y)`` in pulmonary row ``y``, a straight line on the log scale through ``D_C``
   (``extent_diffusion_closed``) at ``y = 0.25`` and ``D_O`` (``extent_diffusion_open``) at ``y = 0.75``,
   the middles of the C and O halves: ``log D_x(y) = (1 - w) log D_C + w log D_O``,
-  ``w = (y - 0.25) / 0.5``. It is constant along a row (docs/active-tb-landscape.md, section 7);
+  ``w = (y - 0.25) / 0.5``. It is constant along a row (docs/active-tb-landscape.md, "How movement varies
+  across the landscape");
 - constant diffusions ``D_E`` (``extent_diffusion_extrapulmonary``, extent in the extrapulmonary row)
   and ``D_y`` (focus, between pulmonary rows).
 
 Moves on both axes use the Scharfetter-Gummel scheme, with the Bernoulli function
-``B(z) = z / (exp(z) - 1)`` and the grid Peclet numbers ``Pe = v_x / (D_x n)`` (extent) and
-``Pe_y = v_y / (D_y m)`` (focus). Every rate is positive and smooth in the drift (the upwind
+``B(z) = z / (exp(z) - 1)`` and the Peclet numbers ``Pe_x = v_x / D_x`` (extent) and
+``Pe_y = v_y / D_y`` (focus), divided by ``n`` and ``m`` for the width of one cell. Every rate is positive and smooth in the drift (the upwind
 ``max(v, 0)`` put kinks in the likelihood wherever a row's drift crossed zero), the two
 directions differ by exactly the drift (``right - left = v_x n``, ``down - up = v_y m``), and the
-extra spread from the grid is far smaller than upwind's (docs/active-tb-landscape.md, 4.4).
+extra spread from the grid is far smaller than upwind's when drift across one cell is weak (docs/active-tb-landscape.md,
+"Transition rates between cells").
 
 ====================  ============================  ===============================
 move                  rate                          where
 ====================  ============================  ===============================
-right (more extent)   ``D_x n^2 B(-Pe)``            out of column n it is TB death
-left (less extent)    ``D_x n^2 B(Pe)``             not from column 1
-healing               ``D_x n B(v_x / D_x)``        column 1 only, to recovered
-down a row (to O)     ``D_y m^2 B(-Pe_y)``          pulmonary rows, not from row m
-up a row              ``D_y m^2 B(Pe_y)``           pulmonary rows, not from row 1
+right (more extent)   ``D_x n^2 B(-Pe_x / n)``      out of column n it is TB death
+left (less extent)    ``D_x n^2 B(Pe_x / n)``       not from column 1
+healing               ``D_x n B(Pe_x)``             column 1 only, to recovered
+down a row (to O)     ``D_y m^2 B(-Pe_y / m)``      pulmonary rows, not from row m
+up a row              ``D_y m^2 B(Pe_y / m)``       pulmonary rows, not from row 1
 E to row 1            ``k_E``                       extrapulmonary row, same column
 ====================  ============================  ===============================
 
@@ -65,13 +67,13 @@ E to row 1            ``k_E``                       extrapulmonary row, same col
 
 Entry from the incipient state is into column 1: a share ``extrapulmonary_share`` into the
 extrapulmonary row, and the rest into the first pulmonary row, at the C end of the focus axis
-(``entry_focus_split``). New disease is minimal and far from the airways, and focus drift carries
-it towards the O end as it extends.
+(``entry_focus_split``). New disease is minimal and far from the airways, and reaches
+the O end by focus drift as it extends, or by focus diffusion.
 
 Historical cohorts start as patients at diagnosis (``diagnosed_start``): diagnosis is a hazard
 ``r x`` on the landscape (``r`` = ``diagnosis_rate``, per year at full extent), so patients are
 diagnosed in proportion to the time they spend in each cell times its extent. The cohort's
-distribution is that, restricted to a band of focus (docs/active-tb-landscape.md, section 8).
+distribution is that, restricted to a band of focus (docs/cohort-stage.md, "Where each cohort starts").
 """
 
 from __future__ import annotations
@@ -230,10 +232,10 @@ def scharfetter_gummel_pair(drift_rate, diffusion_rate):
     """Scharfetter-Gummel rates with and against the drift, finite at zero diffusion.
 
     With ``a = v / (2h)`` (half the drift rate ``v/h``) and ``b = D / h^2`` (the diffusion rate),
-    ``b B(-Pe) = a coth(a/b) + a`` and ``b B(Pe) = a coth(a/b) - a``, with ``Pe = 2a/b = v h / D``
-    (docs/active-tb-landscape.md, 4.4). Written this way the rates do not overflow for small ``D``,
-    and at ``D = 0`` they are the upwind rates with no diffusion (``v/h`` and 0 for ``v > 0``), the
-    fallback of section 7. ``|a|`` is replaced by ``sqrt(a^2 + eps^2)`` as in ``bernoulli``.
+    ``b B(-Pe) = a coth(a/b) + a`` and ``b B(Pe) = a coth(a/b) - a``, with ``Pe = 2a/b = v h / D``, the
+    Peclet number of one cell (docs/active-tb-landscape.md, "Transition rates between cells"). Written this way the rates do not overflow for small ``D``,
+    and at ``D = 0`` they are the upwind rates with no diffusion (``v/h`` and 0 for ``v > 0``).
+    ``|a|`` is replaced by ``sqrt(a^2 + eps^2)`` as in ``bernoulli``.
     Returns ``(rate with the drift's positive direction, rate against it)``.
     """
     a = drift_rate / 2.0
@@ -300,7 +302,7 @@ def add_active_course(
             )
     if rows > 1:
         # Scharfetter-Gummel on focus too, with focus drift v_y = v_F x constant down a column:
-        # down D_y m^2 B(-Pe_y), up D_y m^2 B(Pe_y), Pe_y = v_F x / (D_y m), in the form that is
+        # down D_y m^2 B(-Pe_y / m), up D_y m^2 B(Pe_y / m), Pe_y = v_F x / D_y, in the form that is
         # finite at D_y = 0
         def by_column(which):
             """One Overwrite per extent column: the down (0) or up (1) focus rate."""
@@ -357,7 +359,7 @@ def add_active_course(
 def entry_focus_shares(focus: Property, extrapulmonary_share) -> dict[str, object]:
     """Share of entrants into each focus row: ``extrapulmonary_share`` into the extrapulmonary
     row (if there is one), the rest into the first pulmonary row (the C end of the focus axis;
-    docs/active-tb-landscape.md, section 8), none into the other rows. Works with numbers, JAX
+    docs/active-tb-landscape.md, "How disease starts and ends"), none into the other rows. Works with numbers, JAX
     values or rate expressions."""
     pulmonary = axis_traits(focus)
     has_extrapulmonary = EXTRAPULMONARY_TRAIT in focus.traits
@@ -427,7 +429,7 @@ def focus_band_weights(focus: Property, lower: float, upper: float) -> dict[str,
 def diagnosis_weights(compiled, state_prop: Property, extent: Property) -> np.ndarray:
     """The relative diagnosis hazard ``w = x`` of each compartment (the cell average of ``x``
     over its extent column, which is the column's centre), 0 outside the active cells
-    (docs/active-tb-landscape.md, section 8)."""
+    (docs/cohort-stage.md, "Where each cohort starts")."""
     pmap = compiled.pmap
     weights = np.zeros(pmap.size)
     for e, x in cell_centres(extent).items():
@@ -477,8 +479,8 @@ def diagnosed_distribution(
     compiled, params: dict, state_prop: Property, focus: Property, extent: Property
 ):
     """Where people are on the landscape when they are diagnosed, up to a constant: the flux of
-    diagnoses out of each cell, ``r w tau``, divided by ``r`` (docs/active-tb-landscape.md,
-    section 8). ``tau`` is ``undiagnosed_occupancy`` at ``r = params[DIAGNOSIS_RATE]`` (0 if
+    diagnoses out of each cell, ``r w tau``, divided by ``r`` (docs/cohort-stage.md,
+    "Where each cohort starts"). ``tau`` is ``undiagnosed_occupancy`` at ``r = params[DIAGNOSIS_RATE]`` (0 if
     absent) and ``w = x`` (``diagnosis_weights``). At ``r = 0`` (no depletion, the limit of rare
     diagnosis) it is prevalence times extent: a person is diagnosed in proportion to the time spent
     in a cell and its extent. One value per compartment in ``compiled.pmap`` order; JAX-traceable

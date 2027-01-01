@@ -10,8 +10,8 @@ were called `tb_acf` until January 2027, and its tags up to `cohort-v0.1` use th
 
 ## The method, and where it lives
 
-Untreated active TB is a drift-diffusion **landscape** on a grid of pulmonary focus (extrapulmonary to
-airway) by extent of pathology (minimal to far advanced); see
+Untreated active TB is a drift-diffusion **landscape** on a grid of pulmonary focus (furthest from to
+closest to the airways) by extent of pathology (minimal to far advanced); see
 [`docs/active-tb-landscape.md`](docs/active-tb-landscape.md).
 
 | Step | What it does | Code | Notebook |
