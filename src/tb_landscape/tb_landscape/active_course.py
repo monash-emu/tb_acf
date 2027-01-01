@@ -108,7 +108,7 @@ EXTRAPULMONARY_SHARE = "extrapulmonary_share"
 DIAGNOSIS_RATE = "diagnosis_rate"
 
 # The landscape parameters, in the order of docs/active-tb-landscape.md. Their symbols, meanings
-# and units are in tb_acf.parameters.PARAMETERS. Axis lengths are 1, so drifts are per year and
+# and units are in tb_landscape.parameters.PARAMETERS. Axis lengths are 1, so drifts are per year and
 # diffusions are (axis lengths squared) per year.
 LANDSCAPE_PARAMS = (
     EXTENT_DRIFT_CLOSED,

@@ -61,7 +61,7 @@ Method: `docs/cohort-stage.md`.
   about 0.01). The progression stage fixes the landscape at the cohort stage's posterior means; how its
   uncertainty is carried through is D7 in `tb_progression`.
 - [x] **C5. Cohort background mortality as in Ragonnet et al.** Done
-  (`tb_acf.cohort_stage.background_mortality`, `docs/cohort-stage.md` section 7): each cohort's
+  (`tb_landscape.cohort_stage.background_mortality`, `docs/cohort-stage.md` section 7): each cohort's
   rate fixed at all-cause mortality (the centre of their prior: age- and sex-weighted England
   and Wales life tables, or 0.01) minus population TB mortality (their exponential decline,
   averaged over the recruitment years), their quirks included; it replaces the single
@@ -72,7 +72,7 @@ Method: `docs/cohort-stage.md`.
   four "smear-positive" Baart cohorts are the first group and their four "smear-negative
   (smear_unsure)" ones the second, so the split is by later course (two-year deaths 43-55% against
   2-13%). Decided (2026-12-26): each period's two cohorts pooled into one O cohort, the patients as
-  at admission (`tb_acf.cohort_stage.data.pool_baart`); negative/negative not used (no mortality
+  at admission (`tb_landscape.cohort_stage.data.pool_baart`); negative/negative not used (no mortality
   series in Ragonnet et al.'s data); no O share from Baart. A departure from Ragonnet et al., to
   mention to Romain Ragonnet. Still open: does follow-up start at admission or discharge? (Baart de
   la Faille RL (1939), Onderzoek naar de resultaten der tuberculosebehandeling in het sanatorium
@@ -143,7 +143,7 @@ Method: `docs/cohort-stage.md`.
 
 ## G. Code organisation and documentation
 
-- [x] **G1. Move model construction into `src/tb_acf/`** (done for the population model, now on
+- [x] **G1. Move model construction into `src/tb_landscape/`** (done for the population model, now on
   the tag `simulation-stage`; the cohort model is built there too).
 - [ ] **G2. Keep the notebook explicit** for collaborators: algorithm steps stay visible, and
   helpers move out only when they hide no modelling decision. (Ongoing.)

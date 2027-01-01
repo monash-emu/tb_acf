@@ -1,17 +1,17 @@
-"""Each cohort's background mortality, reconstructed as Ragonnet et al. set it (tb_acf.cohort_stage.background_mortality)."""
+"""Each cohort's background mortality, reconstructed as Ragonnet et al. set it (tb_landscape.cohort_stage.background_mortality)."""
 
 import numpy as np
 import pandas as pd
 import pytest
 from scipy.integrate import quad
 
-from tb_acf.active_course import grid
-from tb_acf.cohort_stage.background_mortality import (
+from tb_landscape.active_course import grid
+from tb_landscape.cohort_stage.background_mortality import (
     UNKNOWN_AGE_RATE, TBMortalityDecline, age_bands, background_mortality_table, cohort_sex, fit_tb_mortality_decline,
     load_tb_mortality,
 )
-from tb_acf.cohort_stage.data import load_cohorts
-from tb_acf.cohort_stage.model import BACKGROUND_MORTALITY_RATE, CohortLikelihood, build_cohort_model
+from tb_landscape.cohort_stage.data import load_cohorts
+from tb_landscape.cohort_stage.model import BACKGROUND_MORTALITY_RATE, CohortLikelihood, build_cohort_model
 
 
 @pytest.fixture(scope="module")

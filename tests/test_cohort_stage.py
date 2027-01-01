@@ -6,17 +6,17 @@ import numpy as np
 import pytest
 from numpyro.infer.util import log_density
 
-from tb_acf.active_course import DIAGNOSIS_RATE, axis_traits, diagnosed_distribution, focus_band_weights, grid, steady_state_prevalence
-from tb_acf.cohort_stage.conversion import FRIMODT_MOLLER, RAJ_NARAIN
-from tb_acf.cohort_stage.data import BAART, load_cohorts
-from tb_acf.cohort_stage.fit import (
+from tb_landscape.active_course import DIAGNOSIS_RATE, axis_traits, diagnosed_distribution, focus_band_weights, grid, steady_state_prevalence
+from tb_landscape.cohort_stage.conversion import FRIMODT_MOLLER, RAJ_NARAIN
+from tb_landscape.cohort_stage.data import BAART, load_cohorts
+from tb_landscape.cohort_stage.fit import (
     CHAIN_STARTS, DIAGNOSIS_RATE_INIT, EXTENT_DIFFUSIONS, INIT_VALUES, MID_DRIFTS, PRIORS, chain_starts, cohort_end_drifts, draws_to_idata, flat_posterior,
     hierarchical_model, load_fit, run_nuts_chunked, shared_sites,
 )
-from tb_acf.cohort_stage.model import (
+from tb_landscape.cohort_stage.model import (
     BACKGROUND_MORTALITY_RATE, FIT_DT, FOCUS_BANDS, OPEN_FOCUS_MIN, CohortLikelihood, build_cohort_model, end_drifts,
 )
-from tb_acf.parameters import FIXED_PARAMS
+from tb_landscape.parameters import FIXED_PARAMS
 
 NH = {"extent_diffusion_closed": 0.04, "extent_diffusion_open": 0.04, "focus_diffusion": 0.01, "focus_drift": 0.03}
 
@@ -242,7 +242,7 @@ def test_chains_start_alternately_in_each_solution(likelihood):
 @pytest.mark.parametrize("size", [2, 4, 6])
 def test_compiled_distributions_match_uncompiled(size):
     """Prevalence, the O share at diagnosis, conversion and reversion are the same compiled as not, and prevalence solves its
-    equation (jax 0.6.2 compiles them to wrong numbers unless a compiler pass is off, tb_acf/__init__.py)."""
+    equation (jax 0.6.2 compiles them to wrong numbers unless a compiler pass is off, tb_landscape/__init__.py)."""
     model = build_cohort_model(*grid(size, size, extrapulmonary=False), {**FIXED_PARAMS, "extrapulmonary_share": 0.0})
     lik = CohortLikelihood(model, load_cohorts(), dt=FIT_DT, conversion=FRIMODT_MOLLER, reversion=RAJ_NARAIN)
     params = lambda v: model.params(v, {**NH, "extent_drift_closed": -0.6, BACKGROUND_MORTALITY_RATE: 0.0085})

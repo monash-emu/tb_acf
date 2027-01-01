@@ -1,4 +1,4 @@
-"""Run IDs and manifests (tb_acf.runs), and the M3 launch script."""
+"""Run IDs and manifests (tb_landscape.runs), and the M3 launch script."""
 
 import subprocess
 from datetime import datetime, timezone
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tb_acf.runs import is_run_id, latest_finished, new_run_id, read_manifest, record_job, run_path, update_manifest
+from tb_landscape.runs import is_run_id, latest_finished, new_run_id, read_manifest, record_job, run_path, update_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 

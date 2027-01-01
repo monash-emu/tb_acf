@@ -8,7 +8,7 @@
     pixi run python tools/run_cohort_stage.py --run RUN_ID --extend 200   # 200 more draws
     pixi run python tools/run_cohort_stage.py --run RUN_ID --summarise    # summaries only
 
-Each run lives in ``results/cohort_stage/<run ID>/`` (``tb_acf.runs``; the ID is the UTC launch
+Each run lives in ``results/cohort_stage/<run ID>/`` (``tb_landscape.runs``; the ID is the UTC launch
 time and the short git commit). ``--run`` also accepts a folder named by hand before run IDs
 (``dev_100x100``), and ``--out PATH`` writes anywhere. On M3, ``tools/m3/launch.sh`` makes the
 ID and runs this script under Slurm (docs/remote-running.md).
@@ -19,7 +19,7 @@ for; it does nothing if the run has finished, so resubmissions can be queued in 
 continued if it has not converged (``--extend``). On a recent laptop (Apple silicon), 50 warm-up and
 50 draws on 4 chains took 2.2 hours: about 2 hours of warm-up, then about 14 seconds per draw.
 
-Writes to the run folder (see ``tb_acf.cohort_stage.fit``):
+Writes to the run folder (see ``tb_landscape.cohort_stage.fit``):
     run.json                 run ID, git commit, status, and each job that worked on it
     settings.json            warm-up, draws asked for, chunk, chains, seed, NUTS settings
     draws.npz, state.pkl     every draw so far, and the sampler state (run_nuts_chunked)
@@ -43,9 +43,9 @@ STAGE = "cohort_stage"
 
 
 def _load_runs():
-    """tb_acf.runs on its own: importing the tb_acf package starts JAX, which must wait
+    """tb_landscape.runs on its own: importing the tb_landscape package starts JAX, which must wait
     until the number of CPU devices (one per chain) is set."""
-    spec = importlib.util.spec_from_file_location("tb_acf_runs", ROOT / "src" / "tb_acf" / "tb_acf" / "runs.py")
+    spec = importlib.util.spec_from_file_location("tb_landscape_runs", ROOT / "src" / "tb_landscape" / "tb_landscape" / "runs.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -117,13 +117,13 @@ def main():
 
     import numpy as np
 
-    from tb_acf.active_course import grid
-    from tb_acf.cohort_stage.conversion import FRIMODT_MOLLER, RAJ_NARAIN
-    from tb_acf.cohort_stage.data import load_cohorts
-    from tb_acf.cohort_stage.fit import NUTS_SETTINGS, run_nuts_chunked, save_fit
-    from tb_acf.cohort_stage.model import FIT_DT, CohortLikelihood, build_cohort_model
-    from tb_acf.io import log
-    from tb_acf.parameters import FIXED_PARAMS
+    from tb_landscape.active_course import grid
+    from tb_landscape.cohort_stage.conversion import FRIMODT_MOLLER, RAJ_NARAIN
+    from tb_landscape.cohort_stage.data import load_cohorts
+    from tb_landscape.cohort_stage.fit import NUTS_SETTINGS, run_nuts_chunked, save_fit
+    from tb_landscape.cohort_stage.model import FIT_DT, CohortLikelihood, build_cohort_model
+    from tb_landscape.io import log
+    from tb_landscape.parameters import FIXED_PARAMS
 
     action = "resume" if args.resume else "extend" if args.extend else "summarise" if args.summarise else "start"
     now = lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

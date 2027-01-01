@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from tb_acf.cohort_stage.background_mortality import background_mortality_table
+from tb_landscape.cohort_stage.background_mortality import background_mortality_table
 
 DATA_DIR = Path(__file__).resolve().parents[4] / "data"
 # Cohort type (O or C, the two ends of the pulmonary focus axis) from Ragonnet et al.'s smear status
@@ -74,7 +74,7 @@ class CohortData:
         previous_year: the year of each report's previous report (0 for the first), cohort x year.
         t_end: the latest observation time (years), the end of every cohort run.
         background_mortality: each selected cohort's background (non-TB) death rate, per year,
-            in ``cohort_ids`` order (``tb_acf.cohort_stage.background_mortality``).
+            in ``cohort_ids`` order (``tb_landscape.cohort_stage.background_mortality``).
     """
 
     cohorts: pd.DataFrame

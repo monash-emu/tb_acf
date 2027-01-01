@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from summer4 import Compartments, ExitFlow, FlowMass, FlowModel, OutputSet, Param, Property
 
-from tb_acf import (
+from tb_landscape import (
     add_active_course,
     focus_band_weights,
     infectiousness_weights,
@@ -16,7 +16,7 @@ from tb_acf import (
     stratify_active,
     entry_focus_split,
 )
-from tb_acf.active_course import (
+from tb_landscape.active_course import (
     EXTRAPULMONARY_TRAIT,
     EXTENT_DIFFUSION_CLOSED,
     EXTENT_DIFFUSION_OPEN,
@@ -31,8 +31,8 @@ from tb_acf.active_course import (
     diagnosis_weights,
     steady_state_prevalence,
 )
-from tb_acf.active_course import grid as project_grid
-from tb_acf.inspect import flow_edge_label_pairs
+from tb_landscape.active_course import grid as project_grid
+from tb_landscape.inspect import flow_edge_label_pairs
 
 PARAMS = {
     EXTENT_DRIFT_CLOSED: -0.15,

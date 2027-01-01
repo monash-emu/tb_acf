@@ -23,11 +23,11 @@ LABEL_PATTERN = re.compile(r"^[A-Za-z0-9_.]+$")
 
 
 def results_root() -> Path:
-    """Where results go: ``results/`` in this checkout, or ``$TB_ACF_RESULTS`` if set.
+    """Where results go: ``results/`` in this checkout, or ``$TB_LANDSCAPE_RESULTS`` if set.
 
     The M3 launch script (tools/m3/launch.sh) sets it for its jobs.
     """
-    return Path(os.environ.get("TB_ACF_RESULTS", ROOT / "results"))
+    return Path(os.environ.get("TB_LANDSCAPE_RESULTS", ROOT / "results"))
 
 
 def git(*args: str, root: Path = ROOT) -> subprocess.CompletedProcess:
