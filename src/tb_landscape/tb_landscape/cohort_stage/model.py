@@ -1,17 +1,17 @@
 """The cohort model and the hierarchical cohort likelihood (the cohort stage).
 
 The cohort model is a fixed group of people with untreated active TB and no transmission:
-the active-TB landscape (``tb_acf.active_course``), healing to ``recovered``, TB death out of
+the active-TB landscape (``tb_landscape.active_course``), healing to ``recovered``, TB death out of
 the last extent column, and background death at each cohort's own rate
-(``tb_acf.cohort_stage.background_mortality``). Each cohort starts as patients at diagnosis
-(``tb_acf.active_course.diagnosed_start``): where people are on the landscape when diagnosed,
+(``tb_landscape.cohort_stage.background_mortality``). Each cohort starts as patients at diagnosis
+(``tb_landscape.active_course.diagnosed_start``): where people are on the landscape when diagnosed,
 given the natural history the cohort itself has, restricted to the focus band of its type
 (``CohortModel.start``): O cohorts in the O band, the upper half of the pulmonary focus axis, C
 cohorts in the C band below it. Both share the same natural history, so any difference in their
 mortality comes only from where they start.
 
 Each cohort has its own two extent drifts (``CohortLikelihood``); how they vary between cohorts
-is set in ``tb_acf.cohort_stage.fit``.
+is set in ``tb_landscape.cohort_stage.fit``.
 """
 
 from __future__ import annotations
@@ -25,15 +25,15 @@ import numpy as np
 import numpyro.distributions as dist
 from summer4 import Compartments, ExitFlow, FlowModel, OutputSet, Param, Property
 
-from tb_acf.active_course import (
+from tb_landscape.active_course import (
     EXTRAPULMONARY_TRAIT, add_active_course, diagnosed_distribution, diagnosed_start, focus_band_weights,
     steady_state_prevalence, stratify_active,
 )
-from tb_acf.cohort_stage.data import CohortData
-from tb_acf.parameters import FIXED_PARAMS
+from tb_landscape.cohort_stage.data import CohortData
+from tb_landscape.parameters import FIXED_PARAMS
 
 if TYPE_CHECKING:
-    from tb_acf.cohort_stage.conversion import ConversionStudy, ReversionStudy
+    from tb_landscape.cohort_stage.conversion import ConversionStudy, ReversionStudy
 
 # Where the historical cohorts start: patients at diagnosis in a band of the pulmonary focus axis
 # (every cohort was pulmonary, so never the extrapulmonary row). O cohorts are at or above
@@ -47,7 +47,7 @@ OPEN_FOCUS_MIN = 0.5
 FOCUS_BANDS = {"O": (OPEN_FOCUS_MIN, 1.0), "C": (0.0, OPEN_FOCUS_MIN)}
 
 # Natural-history parameters of the cohort runs, fixed unless given (extent_drift_open is always
-# given); see tb_acf.parameters. The extrapulmonary row's parameters stay fixed in the cohort stage.
+# given); see tb_landscape.parameters. The extrapulmonary row's parameters stay fixed in the cohort stage.
 NATURAL_HISTORY_KEYS = ("extent_drift_closed", "extent_diffusion_closed", "extent_diffusion_open", "focus_diffusion", "focus_drift",
                         "extent_drift_extrapulmonary", "extent_diffusion_extrapulmonary",
                         "extrapulmonary_to_pulmonary", "extrapulmonary_share", "diagnosis_rate")
@@ -67,7 +67,7 @@ def end_drifts(open_mid, closed_mid):
     ``y = 0``, of the straight line with drift ``open_mid`` (``v_O^mid``) at the middle of the O band
     and ``closed_mid`` (``v_C^mid``) at the middle of the C band (``FOCUS_BANDS``: ``y = 0.75`` and
     ``0.25``). The cohort stage estimates the drifts at the middles, which every even grid has rows at
-    or evenly around; the landscape (``tb_acf.active_course``) is written in the drifts at the ends."""
+    or evenly around; the landscape (``tb_landscape.active_course``) is written in the drifts at the ends."""
     y_open, y_closed = (sum(FOCUS_BANDS[s]) / 2.0 for s in ("O", "C"))
     slope = (open_mid - closed_mid) / (y_open - y_closed)
     return open_mid + slope * (1.0 - y_open), closed_mid - slope * y_closed
@@ -166,7 +166,7 @@ class CohortLikelihood:
     its own fixed background death rate (``data.background_mortality``). O and C cohorts differ
     otherwise only in where they start (``CohortModel.start``). How
     the cohorts' drifts are distributed is the numpyro model's business
-    (``tb_acf.cohort_stage.fit.hierarchical_model``).
+    (``tb_landscape.cohort_stage.fit.hierarchical_model``).
 
     The data are, first, the deaths in each interval between a cohort's reports among those alive at its
     start (``data.deaths``, ``data.at_risk``), as in Ragonnet et al. With ``F(t)`` the cohort's

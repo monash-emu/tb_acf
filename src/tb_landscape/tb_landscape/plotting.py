@@ -171,7 +171,7 @@ def plot_cohort_fits(
 
 def plot_landscape(frames: dict[str, pd.DataFrame], zlabel: str = "% of total") -> go.Figure:
     """Side-by-side heatmaps of landscape frames (focus rows x extent columns, as
-    ``tb_acf.cohort_stage.fit.save_fit`` makes them from ``derived.npz``), in the Coussens orientation: the
+    ``tb_landscape.cohort_stage.fit.save_fit`` makes them from ``derived.npz``), in the Coussens orientation: the
     first row (extrapulmonary, then low focus, the C end) at the top, the O end at the bottom,
     extent from minimal on the left to far advanced on the right. Each cell is labelled with its value."""
     fig = make_subplots(rows=1, cols=len(frames), subplot_titles=list(frames), horizontal_spacing=0.08)

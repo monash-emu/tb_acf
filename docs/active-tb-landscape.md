@@ -1,6 +1,6 @@
 # Untreated active TB as a drift-diffusion landscape
 
-**Status:** agreed design implemented in `src/tb_acf/tb_acf/active_course.py`
+**Status:** agreed design implemented in `src/tb_landscape/tb_landscape/active_course.py`
 (see "Implementation" in Section 13). It answers tasks B2 and B3 (entry) in `TASKS.md` and part of B1.
 
 This note describes how people move through the **active** stage of the model according to 
@@ -140,7 +140,7 @@ a separate model tied to a pulmonary parameter that had nothing to do with it.)
 
 No cohort was extrapulmonary, and there are no cohort data on untreated extrapulmonary TB at all
 (Ragonnet et al. 2021 found none). So $v_E$, $D_E$ and $k_E$ are fixed placeholders
-(`tb_acf.parameters`), solved together at the cohort stage's posterior medians (typical cohort,
+(`tb_landscape.parameters`), solved together at the cohort stage's posterior medians (typical cohort,
 6 x 6 grid) so that an extrapulmonary entrant has:
 
 - a 20% chance of TB death, as for untreated smear-negative pulmonary TB (Tiemersma et al. 2011): a
@@ -820,10 +820,10 @@ stage's pooled fits on 6 x 6 and 8 x 8 grids gave similar drifts and fits.
 
 ### Implementation
 
-The design is implemented in `src/tb_acf/tb_acf/active_course.py` and tested in
+The design is implemented in `src/tb_landscape/tb_landscape/active_course.py` and tested in
 `tests/test_active_course.py`. `notebooks/01-ActiveLandscape.ipynb` shows equilibrium
 distributions, `notebooks/03-CohortStage.ipynb` uses the landscape in the cohort model (the cohort
-stage, `tb_acf.cohort_stage`), and the progression stage builds on it ([tb_progression](https://github.com/monash-emu/tb_progression)).
+stage, `tb_landscape.cohort_stage`), and the progression stage builds on it ([tb_progression](https://github.com/monash-emu/tb_progression)).
 The population model that used it (the simulation stage) is at the tag
 `simulation-stage`.
 
@@ -883,7 +883,7 @@ Helpers:
   barely change the curves, because the grid's own numerical diffusion swamps them (Section 7).
 - With entry at the C end, the O end is reached only through $v_F$, so the O shares of the
   studies with both kinds of cohort inform it.
-- The posterior means are the simulation stage's fixed values for now (`tb_acf.parameters`).
+- The posterior means are the simulation stage's fixed values for now (`tb_landscape.parameters`).
 
 ## 14. Decisions at a glance
 

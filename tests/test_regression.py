@@ -34,10 +34,10 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from tb_acf.active_course import grid
-from tb_acf.cohort_stage.data import load_cohorts
-from tb_acf.cohort_stage.fit import hierarchical_model
-from tb_acf.cohort_stage.model import CohortLikelihood, build_cohort_model
+from tb_landscape.active_course import grid
+from tb_landscape.cohort_stage.data import load_cohorts
+from tb_landscape.cohort_stage.fit import hierarchical_model
+from tb_landscape.cohort_stage.model import CohortLikelihood, build_cohort_model
 
 ROOT = Path(__file__).resolve().parents[1]
 REF = json.loads((ROOT / "tests" / "golden" / "reference_values.json").read_text())

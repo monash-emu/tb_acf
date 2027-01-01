@@ -12,9 +12,9 @@ Model time is in years, so every rate is per year. Each entry of ``PARAMETERS`` 
 estimated parameters are added to it per draw.
 
 The cohort stage's hyperparameters are described where their priors are defined
-(``tb_acf.cohort_stage.fit``). Progression from infection is in https://github.com/monash-emu/tb_progression.
+(``tb_landscape.cohort_stage.fit``). Progression from infection is in https://github.com/monash-emu/tb_progression.
 The historical cohorts' background death rates are fixed per cohort, from data
-(``tb_acf.cohort_stage.background_mortality``).
+(``tb_landscape.cohort_stage.background_mortality``).
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ PARAMETERS: dict[str, ParameterInfo] = {
         "the C half of the pulmonary focus axis (y = 0.25); diffusion in a pulmonary row interpolates linearly on the log "
         "scale between this and extent_diffusion_open",
         "per year", 0.038,
-        "estimated in the cohort stage (tb_acf.cohort_stage.fit). Fixed in the progression stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (unchanged, extent is not rescaled); that fit had one extent "
+        "estimated in the cohort stage (tb_landscape.cohort_stage.fit). Fixed in the progression stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (unchanged, extent is not rescaled); that fit had one extent "
         "diffusion for every pulmonary row",
     ),
     "extent_diffusion_open": ParameterInfo(
@@ -106,16 +106,16 @@ PARAMETERS: dict[str, ParameterInfo] = {
     "diagnosis_rate": ParameterInfo(
         "$r$", "rate of diagnosis at full extent before the cohorts were diagnosed (hazard r * x on the landscape); "
         "it depletes the undiagnosed population, so it shapes only where the historical cohorts start "
-        "(tb_acf.active_course.diagnosed_distribution), and is not a flow of any model",
+        "(tb_landscape.active_course.diagnosed_distribution), and is not a flow of any model",
         "per year", 0.0,
         "0 (no depletion: patients are diagnosed in proportion to time spent in a cell times its extent) in the "
-        "main analysis; estimated in the other main analysis (Uniform(0, 2), tb_acf.cohort_stage.fit; "
+        "main analysis; estimated in the other main analysis (Uniform(0, 2), tb_landscape.cohort_stage.fit; "
         "docs/cohort-stage.md)",
     ),
     # --- Background mortality ----------------------------------------------------------------
     "background_mortality_rate": ParameterInfo(
         "", "death rate from causes other than TB (1 / life expectancy of 70 years), where a model needs one "
-        "fixed value; the historical cohorts each have their own (tb_acf.cohort_stage.background_mortality)",
+        "fixed value; the historical cohorts each have their own (tb_landscape.cohort_stage.background_mortality)",
         "per year", 1.0 / 70.0, NOT_YET_DOCUMENTED,
     ),
 }

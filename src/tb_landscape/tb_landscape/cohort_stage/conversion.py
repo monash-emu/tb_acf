@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from tb_acf.cohort_stage.model import OPEN_FOCUS_MIN
+from tb_landscape.cohort_stage.model import OPEN_FOCUS_MIN
 
 
 @dataclass(frozen=True)

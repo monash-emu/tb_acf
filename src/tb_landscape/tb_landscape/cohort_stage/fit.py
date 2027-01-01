@@ -21,9 +21,9 @@ directly (the non-centred parameterisation) and the drifts computed from them. `
 (D_O) and ``extent_diffusion_closed`` (D_C), the extent diffusions at the same two middles, ``focus_diffusion``, ``focus_drift`` and the overdispersion of deaths are shared by every cohort;
 the O shares of the studies that report both O and C cohorts anchor the focus axis
 (``CohortLikelihood.open_share_loglik``, at the typical cohort, with its own overdispersion);
-each cohort's background death rate is fixed (``tb_acf.cohort_stage.background_mortality``), and
+each cohort's background death rate is fixed (``tb_landscape.cohort_stage.background_mortality``), and
 so are the extrapulmonary row's parameters (no cohort was extrapulmonary). If the likelihood has a
-conversion study (``tb_acf.cohort_stage.conversion``), it is one more C cohort, with its own effect
+conversion study (``tb_landscape.cohort_stage.conversion``), it is one more C cohort, with its own effect
 ``z_conversion``, observed through conversion instead of deaths. Likewise a reversion study is one more O cohort, with
 its own effect ``z_reversion``, observed through who is dead, positive and negative at its second examination.
 
@@ -54,9 +54,9 @@ from numpyro.diagnostics import split_gelman_rubin
 from numpyro.distributions import biject_to
 from numpyro.infer import MCMC, NUTS, init_to_value
 
-from tb_acf.active_course import DIAGNOSIS_RATE
-from tb_acf.cohort_stage.model import OPEN_FOCUS_MIN, CohortLikelihood, end_drifts
-from tb_acf.io import save_idata
+from tb_landscape.active_course import DIAGNOSIS_RATE
+from tb_landscape.cohort_stage.model import OPEN_FOCUS_MIN, CohortLikelihood, end_drifts
+from tb_landscape.io import save_idata
 
 
 @dataclass(frozen=True)
@@ -162,7 +162,7 @@ def prior_table() -> pd.DataFrame:
 def hierarchical_model(likelihood: CohortLikelihood, estimate_diagnosis_rate: bool = False):
     """The cohort stage numpyro model (module docstring), with the priors in ``PRIORS`` (and
     ``DIAGNOSIS_RATE_PRIOR`` if ``estimate_diagnosis_rate``; otherwise ``diagnosis_rate`` is fixed,
-    ``tb_acf.parameters``)."""
+    ``tb_landscape.parameters``)."""
     n = likelihood.data.cohort_ids.size
     is_open = jnp.asarray(likelihood.data.cohort_type == "O", dtype=float)
     is_closed = 1.0 - is_open
@@ -353,8 +353,8 @@ def typical_cohort_derived(likelihood: CohortLikelihood, post: dict) -> dict[str
     pulmonary patients at diagnosis), and ``prevalence`` and ``at_diagnosis``, each the share of
     every active cell (draw x focus row x extent column, the rows in ``focus`` trait order, from
     the extrapulmonary row; each draw sums to 1)."""
-    from tb_acf.active_course import diagnosed_distribution, steady_state_prevalence
-    from tb_acf.cohort_stage.model import BACKGROUND_MORTALITY_RATE
+    from tb_landscape.active_course import diagnosed_distribution, steady_state_prevalence
+    from tb_landscape.cohort_stage.model import BACKGROUND_MORTALITY_RATE
 
     m = likelihood.model
     pmap = m.compiled.pmap
@@ -413,7 +413,7 @@ def save_fit(draws: dict, likelihood: CohortLikelihood, out: Path, *, settings: 
     )
     cohort_fit.to_csv(out / "cohort_fit.csv")
 
-    from tb_acf.plotting import plot_landscape
+    from tb_landscape.plotting import plot_landscape
 
     derived = typical_cohort_derived(likelihood, post)
     np.savez(out / "derived.npz", focus=np.array(likelihood.model.focus.traits),

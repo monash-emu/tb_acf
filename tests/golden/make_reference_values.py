@@ -21,11 +21,11 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from tb_acf.active_course import grid
+from tb_landscape.active_course import grid
 from numpyro.infer.util import log_density
-from tb_acf.cohort_stage.data import load_cohorts
-from tb_acf.cohort_stage.fit import INIT_VALUES, hierarchical_model
-from tb_acf.cohort_stage.model import CohortLikelihood, build_cohort_model
+from tb_landscape.cohort_stage.data import load_cohorts
+from tb_landscape.cohort_stage.fit import INIT_VALUES, hierarchical_model
+from tb_landscape.cohort_stage.model import CohortLikelihood, build_cohort_model
 
 jax.config.update("jax_enable_x64", True)
 

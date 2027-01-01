@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from tb_acf.cohort_stage.published import (
+from tb_landscape.cohort_stage.published import (
     FILES, RELATIVE_TOLERANCE, fingerprints, load_published, load_published_meta, publish, published_fits, published_path, reproduce,
 )
 

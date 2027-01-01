@@ -1,10 +1,10 @@
-"""Publish a finished cohort-stage run, so that other projects get it with the tb_acf package.
+"""Publish a finished cohort-stage run, so that other projects get it with the tb_landscape package.
 
     pixi run python tools/publish_cohort_fit.py RUN_ID main
     pixi run python tools/publish_cohort_fit.py RUN_ID main --replace       # a new fit under the same name
     pixi run python tools/publish_cohort_fit.py RUN_ID --check              # only check that this code reproduces it
 
-Copies the run's files to ``src/tb_acf/tb_acf/cohort_stage/published/<name>/`` (``tb_acf.cohort_stage.published``), if
+Copies the run's files to ``src/tb_landscape/tb_landscape/cohort_stage/published/<name>/`` (``tb_landscape.cohort_stage.published``), if
 the run finished, started from committed code, and is reproduced by the present code. Commit the folder afterwards.
 See docs/remote-running.md.
 """
@@ -13,8 +13,8 @@ import argparse
 import json
 import sys
 
-from tb_acf.cohort_stage.published import publish, reproduce
-from tb_acf.runs import run_path
+from tb_landscape.cohort_stage.published import publish, reproduce
+from tb_landscape.runs import run_path
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

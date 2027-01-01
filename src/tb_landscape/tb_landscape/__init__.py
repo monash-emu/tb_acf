@@ -9,7 +9,7 @@ _NO_FUSION = "--xla_disable_hlo_passes=fusion"
 if _NO_FUSION not in os.environ.get("XLA_FLAGS", ""):
     os.environ["XLA_FLAGS"] = f"{os.environ.get('XLA_FLAGS', '')} {_NO_FUSION}".strip()
 
-from tb_acf.active_course import (
+from tb_landscape.active_course import (
     LANDSCAPE_PARAMS,
     add_active_course,
     cell_centres,
@@ -23,8 +23,8 @@ from tb_acf.active_course import (
     stratify_active,
     entry_focus_split,
 )
-from tb_acf.inspect import print_flow_edges
-from tb_acf.plotting import plot_cohort_fits
+from tb_landscape.inspect import print_flow_edges
+from tb_landscape.plotting import plot_cohort_fits
 
 __version__ = "0.1.0"
 

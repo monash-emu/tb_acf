@@ -13,7 +13,7 @@ from memory. This project has no copy of summer4's repository; the references ar
 
 - Read `docs/summer4-guide.md`: at least section 1 (concepts), the sections for what the
   task touches, and section 10 (pitfalls).
-- Read the project's model (`src/tb_acf/tb_acf/cohort_stage/model.py`, built on `active_course.py`) and `notebooks/03-CohortStage.ipynb`.
+- Read the project's model (`src/tb_landscape/tb_landscape/cohort_stage/model.py`, built on `active_course.py`) and `notebooks/03-CohortStage.ipynb`.
 - `pixi run api --where` shows the installed version. The guide describes that version only.
 
 ## 2. Look up before you use
@@ -67,6 +67,6 @@ Run each step with `pixi run python` (a scratch script is fine) rather than assu
 ## 6. Finish
 
 - Write captions and summaries after the run, quoting its numbers.
-- Move reusable model construction into `src/tb_acf/` with a test in `tests/`.
+- Move reusable model construction into `src/tb_landscape/` with a test in `tests/`.
 - `pixi run clear-notebooks`, then `pixi run check`; both must pass.
 - Do not change the summer4 pin unless asked.

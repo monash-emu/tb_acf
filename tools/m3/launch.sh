@@ -9,7 +9,7 @@
 # the UTC time and the short git commit (20261203T041512Z-e3f2e3a). The run's folder,
 # results/cohort_stage/<run ID>/, holds everything: results, run.json, and each job's log
 # (slurm-<job ID>.out). Resume and extend keep the same ID. See docs/remote-running.md.
-# Account and memory per CPU: $TB_ACF_ACCOUNT (default sh30), $TB_ACF_MEM_PER_CPU (default 4G).
+# Account and memory per CPU: $TB_LANDSCAPE_ACCOUNT (default sh30), $TB_LANDSCAPE_MEM_PER_CPU (default 4G).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 [ $# -ge 1 ] || { sed -n '2,7p' "${BASH_SOURCE[0]}"; exit 1; }
@@ -37,9 +37,9 @@ case "${1:-}" in
 esac
 
 mkdir -p "$RUN_DIR"
-JOB=$(sbatch --parsable --account="${TB_ACF_ACCOUNT:-sh30}" --time="$TIME" --cpus-per-task="$CHAINS" \
-  --mem-per-cpu="${TB_ACF_MEM_PER_CPU:-4G}" --job-name="tb_acf.$RUN" --output="$RUN_DIR/slurm-%j.out" \
-  --export=ALL,TB_ACF_RESULTS="$RESULTS" tools/m3/job.sbatch tools/run_cohort_stage.py "${ARGS[@]}")
+JOB=$(sbatch --parsable --account="${TB_LANDSCAPE_ACCOUNT:-sh30}" --time="$TIME" --cpus-per-task="$CHAINS" \
+  --mem-per-cpu="${TB_LANDSCAPE_MEM_PER_CPU:-4G}" --job-name="tb_landscape.$RUN" --output="$RUN_DIR/slurm-%j.out" \
+  --export=ALL,TB_LANDSCAPE_RESULTS="$RESULTS" tools/m3/job.sbatch tools/run_cohort_stage.py "${ARGS[@]}")
 echo "run $RUN: job $JOB, $CHAINS CPUs, walltime $TIME"
 echo "  log:    tail -f $RUN_DIR/slurm-$JOB.out"
 echo "  queue:  squeue -u \$USER"

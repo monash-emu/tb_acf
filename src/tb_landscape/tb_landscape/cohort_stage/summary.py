@@ -6,8 +6,8 @@ import json
 import os
 from pathlib import Path
 
-from tb_acf.active_course import EXTRAPULMONARY_TRAIT, grid
-from tb_acf.runs import is_run_id, read_manifest, results_root, run_path
+from tb_landscape.active_course import EXTRAPULMONARY_TRAIT, grid
+from tb_landscape.runs import is_run_id, read_manifest, results_root, run_path
 
 # The pulmonary grid (focus rows = extent columns) of the main analysis, and of its coarser versions
 MAIN_GRID_SIZE = 6
@@ -34,8 +34,8 @@ def latest_main_run() -> Path:
 
 
 # The cohort-stage fit that notebook 03 reads (not committed; written by tools/run_cohort_stage.py, or on
-# M3 by tools/m3/launch.sh): latest_main_run(), or the run (ID or folder name) in $TB_ACF_COHORT_RUN.
-COHORT_STAGE_RUN = os.environ.get("TB_ACF_COHORT_RUN", "latest")
+# M3 by tools/m3/launch.sh): latest_main_run(), or the run (ID or folder name) in $TB_LANDSCAPE_COHORT_RUN.
+COHORT_STAGE_RUN = os.environ.get("TB_LANDSCAPE_COHORT_RUN", "latest")
 COHORT_STAGE_RESULTS = latest_main_run() if COHORT_STAGE_RUN == "latest" else run_path("cohort_stage", COHORT_STAGE_RUN)
 COHORT_STAGE_COMMAND = ("pixi run python tools/run_cohort_stage.py --warmup 100 --samples 100 "
                         "(or on M3: tools/m3/launch.sh 12:00:00 --warmup 100 --samples 100, then copy the run folder here)")

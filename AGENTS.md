@@ -17,7 +17,7 @@ access, but it documents summer4's latest `main`, which may be ahead of the pin.
 1. Read [`docs/summer4-guide.md`](docs/summer4-guide.md). It covers the whole workflow
    (compartments, flows, infection, running, results, calibration) for exactly the pinned
    version, every snippet in it is tested, and section 10 lists the mistakes people make.
-2. Read this project's model, [`src/tb_acf/tb_acf/cohort_stage/model.py`](src/tb_acf/tb_acf/cohort_stage/model.py)
+2. Read this project's model, [`src/tb_landscape/tb_landscape/cohort_stage/model.py`](src/tb_landscape/tb_landscape/cohort_stage/model.py)
    (the cohort model, built on the landscape in `active_course.py`), and
    [`notebooks/03-CohortStage.ipynb`](notebooks/03-CohortStage.ipynb), where its fit is shown. Progression from
    infection is in its own repository, [tb_progression](https://github.com/monash-emu/tb_progression), which installs this
@@ -56,7 +56,7 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 | Path | What goes there |
 |---|---|
 | `notebooks/` | Narrated runs, in the order of the method: `01-ActiveLandscape`, `02-HistoricalCohorts`, `03-CohortStage`. They import from the package and define no models. Committed **without outputs**. |
-| `src/tb_acf/tb_acf/` | The method, installed in editable mode (`import tb_acf`). The outer `src/tb_acf/` holds its `pyproject.toml`. |
+| `src/tb_landscape/tb_landscape/` | The method, installed in editable mode (`import tb_landscape`). The outer `src/tb_landscape/` holds its `pyproject.toml`. |
 | `  parameters.py` | Every parameter, defined once: meaning, units, fixed value or estimated, source. |
 | `  active_course.py` | The active-TB landscape (focus x extent grid). |
 | `  cohort_stage/` | Cohort stage: the cohort data, the studies of conversion from C to O and of reversion (`conversion.py`), cohort model, hierarchical likelihood, fit, and where the fit is saved. |
@@ -64,10 +64,10 @@ Notebooks use the environment's kernel, `.pixi/envs/default/bin/python`.
 | `  runs.py` | Run IDs (UTC launch time and short commit) and each run's `run.json`; the `latest` finished run. |
 | `  io.py`, `inspect.py`, `plotting.py` | Numerical plumbing and utilities (lighter documentation). |
 | `tests/` | pytest tests, run by `pixi run check`. `test_regression.py` checks the code against reference values recorded before the restructure (`tests/golden/`); `test_summer4_guide.py` keeps the guide honest. |
-| `docs/` | `summer4-guide.md` (the summer4 reference for the pinned version), `active-tb-landscape.md` (the landscape's design), `cohort-stage.md` (the method), `remote-running.md` (run IDs, fits on M3, publishing a fit), `repo-split.md` (how `tb_progression` was split off; temporary). |
+| `docs/` | `summer4-guide.md` (the summer4 reference for the pinned version), `active-tb-landscape.md` (the landscape's design), `cohort-stage.md` (the method), `remote-running.md` (run IDs, fits on M3, publishing a fit). |
 | `tools/` | `run_cohort_stage.py` (the cohort stage from the command line), `m3/launch.sh` and `m3/job.sbatch` (fits on M3), `download_ragonnet_mortality.py` (`pixi run download-mortality`), `summer4_api.py` (`pixi run api`), `check.py`, `clear_notebooks.py`. |
 | `data/` | Input data, each file stamped with the UTC time it was fetched; code reads the newest. Ragonnet cohorts (`pixi run extract-cohorts`), and the life tables and TB mortality Ragonnet et al. used for the cohorts' background mortality (`pixi run download-mortality`). |
-| `results/` | Fit outputs (not committed), one folder per run: `results/<stage>/<run ID>/`, the ID made at launch (`tb_acf.runs`, `docs/remote-running.md`). Notebook 03 reads the newest finished cohort-stage run on the 6 x 6 grid, or the one in `$TB_ACF_COHORT_RUN` (see `tools/run_cohort_stage.py`). |
+| `results/` | Fit outputs (not committed), one folder per run: `results/<stage>/<run ID>/`, the ID made at launch (`tb_landscape.runs`, `docs/remote-running.md`). Notebook 03 reads the newest finished cohort-stage run on the 6 x 6 grid, or the one in `$TB_LANDSCAPE_COHORT_RUN` (see `tools/run_cohort_stage.py`). |
 
 **Documentation tiers.** Anything epidemiological or algorithmic (model structure, parameters,
 priors, likelihoods, hierarchical links, the calibration steps) gets a docstring that says what it
@@ -81,7 +81,7 @@ they do.
   the work is done. For a quick look at a model, write a short script and
   `pixi run python` it rather than reasoning about what summer4 will do.
 - **Keep model code importable.** When a model grows past a notebook cell or two, move
-  its construction into a function in `src/tb_acf/tb_acf/` (for example
+  its construction into a function in `src/tb_landscape/tb_landscape/` (for example
   `build_model() -> FlowModel` in `model.py`) and add a test in `tests/` that compiles
   and runs it.
 - **Check results, not just that code runs.** Code that runs can still be wrong:
@@ -102,7 +102,7 @@ they do.
 
 ## Troubleshooting
 
-- **`ModuleNotFoundError` for `tb_acf` only in Jupyter**: the notebook kernel is
+- **`ModuleNotFoundError` for `tb_landscape` only in Jupyter**: the notebook kernel is
   not this project's environment (it can happen after moving or copying `.pixi/`). Select
   the kernel at `.pixi/envs/default/bin/python`, or re-register it with
   `pixi run python -m ipykernel install --prefix .pixi/envs/default --name python3`.
