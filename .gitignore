@@ -215,3 +215,6 @@ __marimo__/
 # Project outputs: fit results, and local Jupyter kernel specs (machine-specific paths)
 results/
 notebooks/kernels/
+
+# Source papers (publisher PDFs; not redistributable)
+data/sources/

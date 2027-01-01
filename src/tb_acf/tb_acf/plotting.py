@@ -1,4 +1,4 @@
-"""Plots for the cohort calibration."""
+"""Plots for the cohort calibration and the landscape."""
 
 from __future__ import annotations
 
@@ -166,4 +166,26 @@ def plot_cohort_fits(
             )
         }
     )
+    return fig
+
+
+def plot_landscape(frames: dict[str, pd.DataFrame], zlabel: str = "% of total") -> go.Figure:
+    """Side-by-side heatmaps of landscape frames (focus rows x extent columns, as
+    ``tb_acf.cohort_stage.fit.save_fit`` makes them from ``derived.npz``), in the Coussens orientation: the
+    first row (extrapulmonary, then low focus, the C end) at the top, the O end at the bottom,
+    extent from minimal on the left to far advanced on the right. Each cell is labelled with its value."""
+    fig = make_subplots(rows=1, cols=len(frames), subplot_titles=list(frames), horizontal_spacing=0.08)
+    zmax = max(float(f.to_numpy().max()) for f in frames.values())
+    for k, frame in enumerate(frames.values(), start=1):
+        fig.add_trace(
+            go.Heatmap(
+                z=frame.to_numpy(), x=list(frame.columns), y=list(frame.index), zmin=0.0, zmax=zmax,
+                colorscale="Blues", showscale=k == len(frames), colorbar=dict(title=zlabel),
+                text=frame.round(1).to_numpy(), texttemplate="%{text}",
+                hovertemplate="focus %{y}, extent %{x}: %{z:.2f}<extra></extra>",
+            ),
+            1, k,
+        )
+        fig.update_yaxes(autorange="reversed", type="category", title_text="focus (C end at the top, O at the bottom)" if k == 1 else None, row=1, col=k)
+        fig.update_xaxes(type="category", title_text="extent (minimal to far advanced)", row=1, col=k)
     return fig

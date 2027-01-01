@@ -1,0 +1,15 @@
+{
+  "warmup": 200,
+  "samples": 200,
+  "chunk": 50,
+  "chains": 4,
+  "seed": 0,
+  "estimate_diagnosis_rate": false,
+  "without_extrapulmonary": true,
+  "grid_size": 4,
+  "conversion": true,
+  "reversion": true,
+  "nuts": {
+    "max_tree_depth": 8
+  }
+}

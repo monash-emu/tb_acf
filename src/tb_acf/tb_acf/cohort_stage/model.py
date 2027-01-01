@@ -1,13 +1,14 @@
-"""The cohort model and the hierarchical cohort likelihood (Stage 1).
+"""The cohort model and the hierarchical cohort likelihood (the cohort stage).
 
 The cohort model is a fixed group of people with untreated active TB and no transmission:
 the active-TB landscape (``tb_acf.active_course``), healing to ``recovered``, TB death out of
 the last extent column, and background death at each cohort's own rate
-(``tb_acf.cohort_stage.background_mortality``). Each cohort starts from the steady-state
-prevalence of active TB that its own natural history produces, restricted to the focus band of
-its type (``CohortModel.start``): O cohorts in the O band at the top of the pulmonary focus axis,
-C cohorts in the C band below it. Both share the same natural history, so any difference in
-their mortality comes only from where they start.
+(``tb_acf.cohort_stage.background_mortality``). Each cohort starts as patients at diagnosis
+(``tb_acf.active_course.diagnosed_start``): where people are on the landscape when diagnosed,
+given the natural history the cohort itself has, restricted to the focus band of its type
+(``CohortModel.start``): O cohorts in the O band, the upper half of the pulmonary focus axis, C
+cohorts in the C band below it. Both share the same natural history, so any difference in their
+mortality comes only from where they start.
 
 Each cohort has its own two extent drifts (``CohortLikelihood``); how they vary between cohorts
 is set in ``tb_acf.cohort_stage.fit``.
@@ -16,6 +17,7 @@ is set in ``tb_acf.cohort_stage.fit``.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import jax
 import jax.numpy as jnp
@@ -24,30 +26,51 @@ import numpyro.distributions as dist
 from summer4 import Compartments, ExitFlow, FlowModel, OutputSet, Param, Property
 
 from tb_acf.active_course import (
-    EXTRAPULMONARY_TRAIT, add_active_course, focus_band_weights, occupancy_start, steady_state_prevalence, stratify_active,
+    EXTRAPULMONARY_TRAIT, add_active_course, diagnosed_distribution, diagnosed_start, focus_band_weights,
+    steady_state_prevalence, stratify_active,
 )
 from tb_acf.cohort_stage.data import CohortData
 from tb_acf.parameters import FIXED_PARAMS
 
-# Where the historical cohorts start: steady-state prevalence of untreated active TB in a band of the
-# pulmonary focus axis (every cohort was pulmonary, so never the extrapulmonary row). O cohorts
-# are at or above OPEN_FOCUS_MIN, C ones below it. The threshold is fixed; the O shares of the three
-# studies with both kinds of cohort tie the O share of pulmonary prevalence above it to the data
-# (CohortLikelihood.open_share_loglik).
-OPEN_FOCUS_MIN = 0.7
+if TYPE_CHECKING:
+    from tb_acf.cohort_stage.conversion import ConversionStudy, ReversionStudy
+
+# Where the historical cohorts start: patients at diagnosis in a band of the pulmonary focus axis
+# (every cohort was pulmonary, so never the extrapulmonary row). O cohorts are at or above
+# OPEN_FOCUS_MIN, C ones below it. Focus has no units of its own, so the threshold is a convention
+# that sets the scale of the focus axis: at another threshold the drifts rescale and the cohorts'
+# curves and O shares barely change (docs/cohort-stage.md). 0.5, the middle of the axis, is a row
+# boundary on any even grid. The O shares of the studies with both kinds of cohort tie the O share
+# of pulmonary patients at diagnosis above it to the data (CohortLikelihood.open_share_loglik).
+OPEN_FOCUS_MIN = 0.5
 # The focus band (lower, upper) each cohort type starts in
 FOCUS_BANDS = {"O": (OPEN_FOCUS_MIN, 1.0), "C": (0.0, OPEN_FOCUS_MIN)}
 
 # Natural-history parameters of the cohort runs, fixed unless given (extent_drift_open is always
-# given); see tb_acf.parameters. The extrapulmonary row's parameters stay fixed in Stage 1.
-NATURAL_HISTORY_KEYS = ("extent_drift_closed", "extent_diffusion", "focus_diffusion", "focus_drift",
-                        "extent_drift_extrapulmonary", "extrapulmonary_share")
+# given); see tb_acf.parameters. The extrapulmonary row's parameters stay fixed in the cohort stage.
+NATURAL_HISTORY_KEYS = ("extent_drift_closed", "extent_diffusion_closed", "extent_diffusion_open", "focus_diffusion", "focus_drift",
+                        "extent_drift_extrapulmonary", "extent_diffusion_extrapulmonary",
+                        "extrapulmonary_to_pulmonary", "extrapulmonary_share", "diagnosis_rate")
 # Smallest and largest interval death probability allowed in the likelihood (keeps the beta-binomial finite)
 PROBABILITY_FLOOR = 1e-12
 # The background death rate of a cohort run (per year): each cohort's own, from CohortData.background_mortality
 BACKGROUND_MORTALITY_RATE = "background_mortality_rate"
 
 COHORT_DT = 0.1  # save spacing of the cohort runs (years)
+# Save spacing for fitting (years): the data are at whole years and the solution is exact at any
+# spacing (CohortLikelihood.curve), so nothing finer is needed for the likelihood
+FIT_DT = 1.0
+
+
+def end_drifts(open_mid, closed_mid):
+    """The extent drifts at the ends of the pulmonary focus axis, ``(v_O, v_C)`` at ``y = 1`` and
+    ``y = 0``, of the straight line with drift ``open_mid`` (``v_O^mid``) at the middle of the O band
+    and ``closed_mid`` (``v_C^mid``) at the middle of the C band (``FOCUS_BANDS``: ``y = 0.75`` and
+    ``0.25``). The cohort stage estimates the drifts at the middles, which every even grid has rows at
+    or evenly around; the landscape (``tb_acf.active_course``) is written in the drifts at the ends."""
+    y_open, y_closed = (sum(FOCUS_BANDS[s]) / 2.0 for s in ("O", "C"))
+    slope = (open_mid - closed_mid) / (y_open - y_closed)
+    return open_mid + slope * (1.0 - y_open), closed_mid - slope * y_closed
 
 
 @dataclass(frozen=True)
@@ -77,10 +100,11 @@ class CohortModel:
         return {**self.natural_history_fixed, **(natural_history or {}), "extent_drift_open": extent_drift_open}
 
     def open_share(self, params: dict, threshold: float = OPEN_FOCUS_MIN):
-        """The O share of pulmonary prevalence: steady-state prevalence (``steady_state_prevalence``)
-        at or above ``threshold`` on the pulmonary focus axis, over all pulmonary prevalence (rows
-        straddling the threshold counted in proportion). JAX-traceable in ``params``."""
-        prev = steady_state_prevalence(self.compiled, params, self.state, self.focus, self.extent)
+        """The O share of pulmonary patients at diagnosis: the distribution at diagnosis
+        (``diagnosed_distribution``) at or above ``threshold`` on the pulmonary focus axis, over all
+        pulmonary patients (rows straddling the threshold counted in proportion). JAX-traceable in
+        ``params``."""
+        prev = diagnosed_distribution(self.compiled, params, self.state, self.focus, self.extent)
         o_band, pulmonary = np.zeros(prev.shape), np.zeros(prev.shape)
         for band, (lo, hi) in ((o_band, (threshold, 1.0)), (pulmonary, (0.0, 1.0))):
             for f, w in focus_band_weights(self.focus, lo, hi).items():
@@ -88,9 +112,9 @@ class CohortModel:
         return (prev * o_band).sum() / (prev * pulmonary).sum()
 
     def start(self, params: dict, cohort_type: str):
-        """One person, spread over prevalence in the focus band of ``cohort_type`` (``"O"`` or
-        ``"C"``, ``FOCUS_BANDS``), for parameters ``params``."""
-        return occupancy_start(self.compiled, params, self.state, self.focus, self.extent, *FOCUS_BANDS[cohort_type])
+        """One person, spread over patients at diagnosis in the focus band of ``cohort_type``
+        (``"O"`` or ``"C"``, ``FOCUS_BANDS``), for parameters ``params``."""
+        return diagnosed_start(self.compiled, params, self.state, self.focus, self.extent, *FOCUS_BANDS[cohort_type])
 
 
 def linear_generator(compiled, params: dict):
@@ -116,7 +140,8 @@ def build_cohort_model(focus: Property, extent: Property, fixed_params: dict = F
 
 def prevalence_split(cohort_model: CohortModel, extent_drift_open, background_mortality: float,
                      natural_history: dict | None = None, threshold: float = OPEN_FOCUS_MIN) -> dict[str, float]:
-    """Shares of steady-state active-TB prevalence: extrapulmonary (of all), and O (at or
+    """Shares of steady-state active-TB prevalence (not of patients at diagnosis, as
+    ``CohortModel.open_share``): extrapulmonary (of all), and O (at or
     above ``threshold``, by default ``OPEN_FOCUS_MIN``) of pulmonary, at one
     extent_drift_open and background death rate (and natural-history parameters replacing the fixed ones)."""
     cm = cohort_model
@@ -135,8 +160,8 @@ def prevalence_split(cohort_model: CohortModel, extent_drift_open, background_mo
 class CohortLikelihood:
     """The log-likelihood of a set of cohorts, each at its own extent drifts.
 
-    Every cohort shares the natural history (``extent_diffusion``, ``focus_diffusion``,
-    ``focus_drift``) and the overdispersion of its deaths, and has its own two extent drifts on the
+    Every cohort shares the natural history (``extent_diffusion_closed``, ``extent_diffusion_open``,
+    ``focus_diffusion``, ``focus_drift``) and the overdispersion of its deaths, and has its own two extent drifts on the
     pulmonary axis, ``extent_drift_open`` (v_O) and ``extent_drift_closed`` (v_C), and
     its own fixed background death rate (``data.background_mortality``). O and C cohorts differ
     otherwise only in where they start (``CohortModel.start``). How
@@ -155,9 +180,15 @@ class CohortLikelihood:
     (``open_share_counts``), which anchors the focus axis: the cohort curves alone barely identify
     ``focus_diffusion`` and ``focus_drift``, which set how prevalence spreads along it. Each study's
     O patients are beta-binomial out of its O and C patients, with mean share ``q``, the O share of
-    pulmonary prevalence (``CohortModel.open_share``) of a typical cohort (both drifts at their
+    pulmonary patients at diagnosis (``CohortModel.open_share``) of a typical cohort (both drifts at their
     between-cohort means, the mean background death rate), and overdispersion ``rho_S``
     (``open_share_overdispersion``), separate from the deaths' (``open_share_loglik``).
+
+    Third, if ``conversion`` is given, the people in that study first positive in each interval, and never
+    (``conversion_loglik``), which inform how fast C disease becomes O.
+
+    Fourth, if ``reversion`` is given, the people in that study dead, positive and negative at its second
+    examination (``reversion_loglik``), which inform whether O disease becomes C or heals.
 
     Methods take ``nh``, a dict of shared natural-history parameters replacing the fixed ones
     (``CohortModel.natural_history_fixed``); empty or ``None``: all fixed.
@@ -173,6 +204,8 @@ class CohortLikelihood:
     model: CohortModel
     data: CohortData
     dt: float = COHORT_DT
+    conversion: ConversionStudy | None = None
+    reversion: ReversionStudy | None = None
 
     def __post_init__(self):
         years = np.concatenate([[0], self.data.years])
@@ -255,7 +288,7 @@ class CohortLikelihood:
 
     def open_share_loglik(self, open_drift, closed_drift, open_share_overdispersion, nh: dict | None = None):
         """Beta-binomial log-likelihood of the studies' O patients out of their O and C patients
-        (``open_share_counts``), given the typical cohort's O share of pulmonary prevalence at drifts
+        (``open_share_counts``), given the typical cohort's O share of pulmonary patients at diagnosis at drifts
         ``open_drift`` and ``closed_drift``; 0 if no study has both kinds of cohort."""
         counts = self.open_share_counts
         if counts.empty:
@@ -268,6 +301,79 @@ class CohortLikelihood:
         total = jnp.asarray(counts.sum(axis=1).to_numpy(float))
         dist_ = dist.BetaBinomial(q * concentration, (1.0 - q) * concentration, total_count=total)
         return dist_.log_prob(jnp.asarray(counts["O"].to_numpy(float))).sum()
+
+    def _negative_and_positive_cells(self, positive_focus_min: float):
+        """Which active compartments test negative (below ``positive_focus_min``) and positive: two 0/1 arrays."""
+        m = self.model
+        negative, positive = np.zeros(m.compiled.pmap.size), np.zeros(m.compiled.pmap.size)
+        for cells, band in ((negative, (0.0, positive_focus_min)), (positive, (positive_focus_min, 1.0))):
+            for f, w in focus_band_weights(m.focus, *band).items():
+                if not (np.isclose(w, 0.0) or np.isclose(w, 1.0)):
+                    raise ValueError(f"positive_focus_min {positive_focus_min} is not a row boundary of this grid")
+                cells[m.compiled.pmap.select(m.state["active"] & m.focus[f])] = np.round(w)
+        return negative, positive
+
+    def _study_params(self, open_drift, closed_drift, nh: dict | None):
+        """The parameters of a study at drifts ``open_drift`` and ``closed_drift`` and the mean background death rate."""
+        return self.model.params(open_drift, {BACKGROUND_MORTALITY_RATE: self.typical_background_mortality, **(nh or {}),
+                                              "extent_drift_closed": closed_drift})
+
+    def conversion_curve(self, open_drift, closed_drift, nh: dict | None = None):
+        """Cumulative proportion of the ``conversion`` study's people who have ever been positive, at each of
+        its ``years``, at drifts ``open_drift`` and ``closed_drift`` and the mean background death rate.
+
+        They were found by a survey, so they start as steady-state prevalence (not patients at diagnosis)
+        below ``positive_focus_min``. Conversion is the first time they reach it: with positive cells
+        made absorbing, the proportion in them at ``t`` is the proportion ever positive. People who heal or
+        die first never convert, but stay in the denominator, as in the study's."""
+        m, study = self.model, self.conversion
+        p = self._study_params(open_drift, closed_drift, nh)
+        negative, positive = self._negative_and_positive_cells(study.positive_focus_min)
+        start = steady_state_prevalence(m.compiled, p, m.state, m.focus, m.extent) * negative
+        first_passage = linear_generator(m.compiled, p) * (1.0 - positive)  # no moves out of positive cells
+        step = jax.scipy.linalg.expm(first_passage)  # one year
+        y, ever_positive = start / start.sum(), []
+        for _ in range(study.years[-1]):
+            y = step @ y
+            ever_positive.append((y * positive).sum())
+        return jnp.stack(ever_positive)[np.array(study.years) - 1]
+
+    def conversion_loglik(self, open_drift, closed_drift, nh: dict | None = None):
+        """Multinomial log-likelihood of the ``conversion`` study's people first positive in each interval
+        between its reports, or never (``ConversionStudy.outcome_counts``)."""
+        return self.conversion_loglik_at(self.conversion_curve(open_drift, closed_drift, nh))
+
+    def conversion_loglik_at(self, curve):
+        """``conversion_loglik`` given its ``conversion_curve``."""
+        p = jnp.diff(jnp.concatenate([jnp.zeros(1), curve, jnp.ones(1)]))
+        p = jnp.clip(p, PROBABILITY_FLOOR, 1.0)
+        return dist.Multinomial(total_count=self.conversion.size, probs=p / p.sum()).log_prob(
+            jnp.asarray(self.conversion.outcome_counts))
+
+    def reversion_outcome(self, open_drift, closed_drift, nh: dict | None = None):
+        """Proportions of the ``reversion`` study's people dead, positive and negative at its second examination, at
+        drifts ``open_drift`` and ``closed_drift`` and the mean background death rate.
+
+        They were found by a survey, so they start as steady-state prevalence at or above ``positive_focus_min``.
+        Their state is that at the second examination only: someone who turned negative and positive again is positive.
+        Negative people are below ``positive_focus_min`` or healed."""
+        m, study = self.model, self.reversion
+        p = self._study_params(open_drift, closed_drift, nh)
+        negative, positive = self._negative_and_positive_cells(study.positive_focus_min)
+        negative[m.compiled.pmap.select(m.state["recovered"])] = 1.0
+        start = steady_state_prevalence(m.compiled, p, m.state, m.focus, m.extent) * positive
+        y = jax.scipy.linalg.expm(linear_generator(m.compiled, p) * study.years) @ (start / start.sum())
+        still_positive, now_negative = (y * positive).sum(), (y * negative).sum()
+        return jnp.stack([1.0 - still_positive - now_negative, still_positive, now_negative])
+
+    def reversion_loglik(self, open_drift, closed_drift, nh: dict | None = None):
+        """Multinomial log-likelihood of the ``reversion`` study's ``ReversionStudy.outcome_counts``."""
+        return self.reversion_loglik_at(self.reversion_outcome(open_drift, closed_drift, nh))
+
+    def reversion_loglik_at(self, outcome):
+        """``reversion_loglik`` given its ``reversion_outcome``."""
+        p, counts = jnp.clip(outcome, PROBABILITY_FLOOR, 1.0), self.reversion.outcome_counts
+        return dist.Multinomial(total_count=int(counts.sum()), probs=p / p.sum()).log_prob(jnp.asarray(counts))
 
     def loglik(self, open_drifts, closed_drifts, overdispersion, nh: dict | None = None):
         """Log-likelihood of all the cohorts' data (independent cohorts)."""

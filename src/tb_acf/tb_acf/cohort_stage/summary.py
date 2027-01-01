@@ -1,67 +1,41 @@
-"""What Stage 2 takes from a cohort-stage fit."""
+"""Where the cohort-stage fit is saved, and the command that makes it."""
 
 from __future__ import annotations
 
+import json
 import os
-from dataclasses import dataclass
 from pathlib import Path
 
-import numpy as np
-from summer4.epi import NormalPrior
+from tb_acf.active_course import EXTRAPULMONARY_TRAIT, grid
+from tb_acf.runs import is_run_id, read_manifest, results_root, run_path
 
-from tb_acf.runs import run_path
+# The pulmonary grid (focus rows = extent columns) of the main analysis, and of its coarser versions
+MAIN_GRID_SIZE = 6
+GRID_SIZES = (2, 4, 6)
 
-# The cohort-stage fit that notebook 03 and Stage 2 read (not committed; written by
-# tools/run_cohort_stage.py, about 4 hours, or on M3 by tools/m3/launch.sh): the newest
-# finished run in results/cohort_stage, or the run (ID or folder name) in $TB_ACF_COHORT_RUN.
+
+def run_grid(path: Path):
+    """The focus and extent properties of a saved run (its ``meta.json``), with an extrapulmonary row
+    only if the run had one."""
+    saved = json.loads((Path(path) / "meta.json").read_text())["grid"]
+    rows = [r for r in saved["focus_rows"] if r != EXTRAPULMONARY_TRAIT]
+    return grid(len(rows), saved["n_extent"], extrapulmonary=len(rows) < len(saved["focus_rows"]))
+
+
+def latest_main_run() -> Path:
+    """The newest finished run on the main analysis's grid (``MAIN_GRID_SIZE``), so that runs on coarser
+    grids are read only when asked for; if there is none, a path that does not exist."""
+    stage = results_root() / "cohort_stage"
+    for path in sorted((p for p in stage.glob("*") if is_run_id(p.name)), reverse=True):
+        if read_manifest(path).get("status") == "finished" and (path / "meta.json").exists():
+            if len(run_grid(path)[1].traits) == MAIN_GRID_SIZE:
+                return path
+    return stage / "latest"
+
+
+# The cohort-stage fit that notebook 03 reads (not committed; written by tools/run_cohort_stage.py, or on
+# M3 by tools/m3/launch.sh): latest_main_run(), or the run (ID or folder name) in $TB_ACF_COHORT_RUN.
 COHORT_STAGE_RUN = os.environ.get("TB_ACF_COHORT_RUN", "latest")
-COHORT_STAGE_RESULTS = run_path("cohort_stage", COHORT_STAGE_RUN)
+COHORT_STAGE_RESULTS = latest_main_run() if COHORT_STAGE_RUN == "latest" else run_path("cohort_stage", COHORT_STAGE_RUN)
 COHORT_STAGE_COMMAND = ("pixi run python tools/run_cohort_stage.py --warmup 100 --samples 100 "
                         "(or on M3: tools/m3/launch.sh 12:00:00 --warmup 100 --samples 100, then copy the run folder here)")
-
-
-@dataclass(frozen=True)
-class CohortStageSummary:
-    """The cohort-stage posterior, summarised as Stage 2 uses it.
-
-    Only the two hyperparameters of the between-cohort distribution of ``extent_drift_open``
-    carry over for now (the other natural-history parameters are fixed in Stage 2 at their
-    cohort-stage posterior means, ``tb_acf.parameters``): ``extent_drift_open_mean`` as a Normal, ``extent_drift_open_sd`` as a log-Normal.
-    The overdispersion of the cohorts' deaths (``overdispersion``) belongs to the cohort data
-    and does not.
-
-    Attributes:
-        extent_drift_open_mean_loc, extent_drift_open_mean_scale: mean and SD of ``extent_drift_open_mean``.
-        log_extent_drift_open_sd_loc, log_extent_drift_open_sd_scale: mean and SD of ``log(extent_drift_open_sd)``.
-        correlation: their posterior correlation (recorded; Stage 2 treats them as
-            independent).
-        source: the fit this was read from.
-    """
-
-    extent_drift_open_mean_loc: float
-    extent_drift_open_mean_scale: float
-    log_extent_drift_open_sd_loc: float
-    log_extent_drift_open_sd_scale: float
-    correlation: float
-    source: str
-
-    @classmethod
-    def from_posterior(cls, path: str | Path) -> "CohortStageSummary":
-        """Summarise a saved cohort-stage fit (``posterior.nc`` in ``path``)."""
-        import xarray as xr
-
-        if not (Path(path) / "posterior.nc").exists():
-            raise FileNotFoundError(f"no cohort-stage fit in {path}; make it with: {COHORT_STAGE_COMMAND}")
-        post = xr.open_dataset(Path(path) / "posterior.nc")
-        m = post["extent_drift_open_mean"].values.ravel()
-        s = post["extent_drift_open_sd"].values.ravel()
-        return cls(
-            float(m.mean()), float(m.std()), float(np.log(s).mean()), float(np.log(s).std()),
-            float(np.corrcoef(m, s)[0, 1]), str(path),
-        )
-
-    def new_setting_prior(self, name: str = "extent_drift_open") -> NormalPrior:
-        """Normal summary of a new setting's drift: one more draw from the between-cohort
-        distribution, with the hyperparameters' uncertainty. For single-setting fits."""
-        between_var = np.exp(2 * self.log_extent_drift_open_sd_loc + 2 * self.log_extent_drift_open_sd_scale**2)
-        return NormalPrior(name, self.extent_drift_open_mean_loc, float(np.sqrt(self.extent_drift_open_mean_scale**2 + between_var)))

@@ -1,0 +1,33 @@
+{
+  "created": "2026-12-30T10:33:18Z",
+  "dirty": true,
+  "run_id": "20261230T103316Z-9fd3870-4x4_reversion",
+  "stage": "cohort_stage",
+  "chains": 4,
+  "commit": "9fd38702936fa59f3fe294471f638c5032193ff0",
+  "branch": "split-diffusion",
+  "jobs": [
+    {
+      "action": "start",
+      "slurm_job_id": null,
+      "host": "Jamess-MacBook-Air.local",
+      "started": "2026-12-30T10:33:18Z",
+      "commit": "9fd38702936fa59f3fe294471f638c5032193ff0",
+      "argv": [
+        "--warmup",
+        "200",
+        "--samples",
+        "200",
+        "--grid-size",
+        "4",
+        "--without-extrapulmonary",
+        "--label",
+        "4x4_reversion"
+      ]
+    }
+  ],
+  "status": "finished",
+  "finished": "2026-12-30T10:55:33Z",
+  "n_draws_per_chain": 200,
+  "max_rhat_shared": 1.0374499406639728
+}

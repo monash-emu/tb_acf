@@ -15,8 +15,10 @@ Two conceptual coordinates (which later map to compartments/strata), each on [0,
   of cohort (historically "open" and "closed" TB) that start at each end.
 
 Extrapulmonary disease is one extra focus row, the first (trait ``EXTRAPULMONARY_TRAIT``), outside the
-pulmonary focus axis: it has an extent course of its own and exchanges people with the first
-pulmonary row by focus diffusion.
+pulmonary focus axis: it has an extent course of its own (its own drift and diffusion, so its
+duration and fatality can be set apart from pulmonary disease), and people move from it into the
+first pulmonary row, at the same extent, at a constant rate (extrapulmonary disease becoming
+pulmonary). Nothing moves the other way.
 
 The grid has one extrapulmonary row and ``m`` pulmonary focus rows by ``n`` extent columns (the
 traits of the ``focus`` and ``extent`` properties, in declaration order). Pulmonary cell centres
@@ -33,8 +35,12 @@ to vertically or horizontally adjacent compartments
   (``extent_drift_extrapulmonary``) in the extrapulmonary row;
 - focus drift ``v_y(x) = v_F * x`` (``v_F`` = ``focus_drift``) between pulmonary rows (varies by
   column, towards the O end);
-  none between the extrapulmonary row and the pulmonary rows;
-- constant diffusions ``D_x`` and ``D_y``.
+- extent diffusion ``D_x(y)`` in pulmonary row ``y``, a straight line on the log scale through ``D_C``
+  (``extent_diffusion_closed``) at ``y = 0.25`` and ``D_O`` (``extent_diffusion_open``) at ``y = 0.75``,
+  the middles of the C and O halves: ``log D_x(y) = (1 - w) log D_C + w log D_O``,
+  ``w = (y - 0.25) / 0.5``. It is constant along a row (docs/active-tb-landscape.md, section 7);
+- constant diffusions ``D_E`` (``extent_diffusion_extrapulmonary``, extent in the extrapulmonary row)
+  and ``D_y`` (focus, between pulmonary rows).
 
 Moves on both axes use the Scharfetter-Gummel scheme, with the Bernoulli function
 ``B(z) = z / (exp(z) - 1)`` and the grid Peclet numbers ``Pe = v_x / (D_x n)`` (extent) and
@@ -51,21 +57,21 @@ left (less extent)    ``D_x n^2 B(Pe)``             not from column 1
 healing               ``D_x n B(v_x / D_x)``        column 1 only, to recovered
 down a row (to O)     ``D_y m^2 B(-Pe_y)``          pulmonary rows, not from row m
 up a row              ``D_y m^2 B(Pe_y)``           pulmonary rows, not from row 1
-E to row 1            ``2 D_y / (w (w + 1/m))``     extrapulmonary row, same column
-row 1 to E            ``2 D_y m / (w + 1/m)``       first pulmonary row, same column
+E to row 1            ``k_E``                       extrapulmonary row, same column
 ====================  ============================  ===============================
 
-The extrapulmonary row is treated as one cell of notional width ``w = p_E / (1 - p_E)`` on the focus
-axis (``p_E`` = ``extrapulmonary_share``: the width the row would have on the pulmonary axis's
-quantile-of-onset scale), next to the first pulmonary row (width ``1/m``): the exchange is diffusion between the two
-cell centres, ``(w + 1/m) / 2`` apart, so the rates converge as ``m`` grows and the extrapulmonary
-row means the same at any grid size.
+``D_x`` is ``D_x(y)`` of the row. In the extrapulmonary row the extent moves use ``v_E`` and ``D_E`` in place of ``v_x`` and ``D_x``.
+``k_E`` (``extrapulmonary_to_pulmonary``, per year) does not depend on the grid.
 
 Entry from the incipient state is into column 1: a share ``extrapulmonary_share`` into the
-extrapulmonary row, and the rest spread evenly over the pulmonary rows (``entry_focus_split``).
+extrapulmonary row, and the rest into the first pulmonary row, at the C end of the focus axis
+(``entry_focus_split``). New disease is minimal and far from the airways, and focus drift carries
+it towards the O end as it extends.
 
-Historical cohorts start from steady-state prevalence restricted to a band of focus
-(``occupancy_start``).
+Historical cohorts start as patients at diagnosis (``diagnosed_start``): diagnosis is a hazard
+``r x`` on the landscape (``r`` = ``diagnosis_rate``, per year at full extent), so patients are
+diagnosed in proportion to the time they spend in each cell times its extent. The cohort's
+distribution is that, restricted to a band of focus (docs/active-tb-landscape.md, section 8).
 """
 
 from __future__ import annotations
@@ -89,10 +95,17 @@ from summer4 import (
 EXTENT_DRIFT_CLOSED = "extent_drift_closed"
 EXTENT_DRIFT_OPEN = "extent_drift_open"
 EXTENT_DRIFT_EXTRAPULMONARY = "extent_drift_extrapulmonary"
-EXTENT_DIFFUSION = "extent_diffusion"
+EXTENT_DIFFUSION_CLOSED = "extent_diffusion_closed"
+EXTENT_DIFFUSION_OPEN = "extent_diffusion_open"
+EXTENT_DIFFUSION_EXTRAPULMONARY = "extent_diffusion_extrapulmonary"
+EXTRAPULMONARY_TO_PULMONARY = "extrapulmonary_to_pulmonary"
 FOCUS_DIFFUSION = "focus_diffusion"
 FOCUS_DRIFT = "focus_drift"
 EXTRAPULMONARY_SHARE = "extrapulmonary_share"
+# The rate of diagnosis at full extent (per year), which depletes the undiagnosed population before
+# the cohorts are diagnosed (diagnosed_distribution); 0 (no depletion) unless given. Not a flow of
+# any model: it only shapes where the cohorts start.
+DIAGNOSIS_RATE = "diagnosis_rate"
 
 # The landscape parameters, in the order of docs/active-tb-landscape.md. Their symbols, meanings
 # and units are in tb_acf.parameters.PARAMETERS. Axis lengths are 1, so drifts are per year and
@@ -100,28 +113,22 @@ EXTRAPULMONARY_SHARE = "extrapulmonary_share"
 LANDSCAPE_PARAMS = (
     EXTENT_DRIFT_CLOSED,
     EXTENT_DRIFT_OPEN,
-    EXTENT_DIFFUSION,
+    EXTENT_DIFFUSION_CLOSED,
+    EXTENT_DIFFUSION_OPEN,
     FOCUS_DIFFUSION,
     FOCUS_DRIFT,
     EXTENT_DRIFT_EXTRAPULMONARY,
+    EXTENT_DIFFUSION_EXTRAPULMONARY,
+    EXTRAPULMONARY_TO_PULMONARY,
     EXTRAPULMONARY_SHARE,
 )
 
-# The extrapulmonary row's trait in the focus property (the first). Its notional width on the focus
-# axis is not a separate constant: it follows from extrapulmonary_share (extrapulmonary_width).
+# Where on the pulmonary focus axis extent_diffusion_closed (D_C) and extent_diffusion_open (D_O) are the
+# extent diffusion: the middles of the C and O halves
+DIFFUSION_FOCUS_CLOSED, DIFFUSION_FOCUS_OPEN = 0.25, 0.75
+
+# The extrapulmonary row's trait in the focus property (the first)
 EXTRAPULMONARY_TRAIT = "extrapulmonary"
-
-
-def extrapulmonary_width(extrapulmonary_share):
-    """Notional width ``w`` of the extrapulmonary row on the focus axis, in pulmonary axis lengths
-    (docs/active-tb-landscape.md, section 3.1).
-
-    Uniform entry makes pulmonary focus the quantile of new pulmonary cases (section 8). Extending
-    that scale to the extrapulmonary row, whose share of entry is ``p_E``, gives it the width
-    ``w = p_E / (1 - p_E)`` (0.25 at ``p_E = 0.2``, the exchange of the earlier landscape, in which
-    extrapulmonary disease was the band y < 0.2 of the focus axis). ``p_E`` must lie in (0, 1).
-    """
-    return extrapulmonary_share / (1.0 - extrapulmonary_share)
 
 
 def consecutive(prop: Property) -> tuple[tuple[str, str], ...]:
@@ -179,15 +186,21 @@ def row_extent_drifts(focus: Property) -> dict[str, object]:
     return drifts
 
 
-def extrapulmonary_exchange_rates(n_pulmonary: int, focus_diffusion, extrapulmonary_share):
-    """Diffusion rates (per year) between the extrapulmonary row (width ``w``, from
-    ``extrapulmonary_width``) and the
-    first pulmonary row (width ``1 / n_pulmonary``), centres ``(w + h) / 2`` apart: the flux
-    ``D_y`` times the difference in density divided by that distance, so (out of the
-    extrapulmonary row and into it)
-    ``= (2 D_y / (w (w + h)), 2 D_y / (h (w + h)))``."""
-    w, h = extrapulmonary_width(extrapulmonary_share), 1.0 / n_pulmonary
-    return 2.0 * focus_diffusion / (w * (w + h)), 2.0 * focus_diffusion / (h * (w + h))
+def extent_diffusion(y: float):
+    """Extent diffusion ``D_x(y)`` (rate expression) in a pulmonary row at focus ``y``: a straight line on the
+    log scale through ``D_C`` and ``D_O`` at the middles of the C and O halves. On the natural scale the line
+    would go negative in the outermost C row once ``D_O`` was a few times ``D_C``."""
+    w = (y - DIFFUSION_FOCUS_CLOSED) / (DIFFUSION_FOCUS_OPEN - DIFFUSION_FOCUS_CLOSED)
+    return np.exp((1.0 - w) * np.log(Param(EXTENT_DIFFUSION_CLOSED)) + w * np.log(Param(EXTENT_DIFFUSION_OPEN)))
+
+
+def row_extent_diffusions(focus: Property) -> dict[str, object]:
+    """Extent diffusion (rate expression) of each focus row: ``extent_diffusion`` at the centre of each
+    pulmonary row, ``extent_diffusion_extrapulmonary`` in the extrapulmonary row."""
+    diffusions = {f: extent_diffusion(y) for f, y in cell_centres(focus).items()}
+    if EXTRAPULMONARY_TRAIT in focus.traits:
+        diffusions[EXTRAPULMONARY_TRAIT] = Param(EXTENT_DIFFUSION_EXTRAPULMONARY)
+    return diffusions
 
 
 # Keeps r / sinh(r) away from 0 / 0 at zero drift; B is then off by about BERNOULLI_EPS**2 / 6.
@@ -239,8 +252,8 @@ def add_active_course(
     """Add the untreated active-course flows on ``state_prop['active']``.
 
     Adds ``extent_right``, ``extent_left``, ``focus_down``, ``focus_up`` (moves between
-    adjacent cells; focus moves between pulmonary rows), ``focus_from_extrapulmonary`` and ``focus_to_extrapulmonary``
-    (between the extrapulmonary row and the first pulmonary row, if there is an extrapulmonary
+    adjacent cells; focus moves between pulmonary rows), ``extrapulmonary_to_pulmonary`` (from the
+    extrapulmonary row into the first pulmonary row, same column, if there is an extrapulmonary
     row), ``healing`` (column 1 to ``state_prop[recovered]``) and ``tb_death`` (out of column n).
     Each flow names its moving property through a ``TraitChain`` and
     leaves the other grid property free on both sides, so nobody changes row on an extent
@@ -250,29 +263,26 @@ def add_active_course(
     pulmonary = axis_traits(focus)
     rows, cols = len(pulmonary), len(extent.traits)
     x_centre = cell_centres(extent)
-    drifts = row_extent_drifts(focus)
+    drifts, diffusions = row_extent_drifts(focus), row_extent_diffusions(focus)
     active = state_prop["active"]
-    d_x, d_y, pull = Param(EXTENT_DIFFUSION), Param(FOCUS_DIFFUSION), Param(FOCUS_DRIFT)
+    d_y, pull = Param(FOCUS_DIFFUSION), Param(FOCUS_DRIFT)
 
     def by_row(rate_of_drift):
-        """One Overwrite per focus row, with the rate a function of that row's extent drift."""
-        return [Overwrite(rate_of_drift(v), where=focus[f]) for f, v in drifts.items()]
+        """One Overwrite per focus row, with the rate a function of that row's extent drift and diffusion."""
+        return [Overwrite(rate_of_drift(v, diffusions[f]), where=focus[f]) for f, v in drifts.items()]
 
     # Scharfetter-Gummel: the exact flux for constant drift and diffusion across one cell
     # (width 1/n), and for healing across a unit length (so its rate scales with n).
-    def right_rate(v):
+    def right_rate(v, d_x):
         return d_x * cols**2 * bernoulli(-v / (d_x * cols))
 
-    def left_rate(v):
+    def left_rate(v, d_x):
         return d_x * cols**2 * bernoulli(v / (d_x * cols))
 
-    def healing_rate(v):
+    def healing_rate(v, d_x):
         return d_x * cols * bernoulli(v / d_x)
 
-    # A single column or a single pulmonary row is a valid landscape, not an error: one row is the
-    # single extent axis of docs/active-tb-landscape.md Sections 5.4 and 10.1 (tested at 1 x 48),
-    # and one column is where the healing rate equals the leftward rate (Section 5.2). There are
-    # then simply no moves along that axis.
+    # A single column or a single pulmonary row is a valid landscape
     if cols > 1:
         for name, pairs, rate in (
             ("extent_right", consecutive(extent), right_rate),
@@ -318,27 +328,13 @@ def add_active_course(
                 )
             )
     if EXTRAPULMONARY_TRAIT in focus.traits:
-        # Diffusion only between the extrapulmonary row and the first pulmonary row (no focus drift)
-        from_extrapulmonary, to_extrapulmonary = extrapulmonary_exchange_rates(
-            rows, d_y, Param(EXTRAPULMONARY_SHARE)
-        )
-        for name, pair, rate in (
-            (
-                "focus_from_extrapulmonary",
-                (EXTRAPULMONARY_TRAIT, pulmonary[0]),
-                from_extrapulmonary,
-            ),
-            (
-                "focus_to_extrapulmonary",
-                (pulmonary[0], EXTRAPULMONARY_TRAIT),
-                to_extrapulmonary,
-            ),
-        ):
-            m.add_flow(
-                TransitionFlow(
-                    name, active, active, rate, pairing=TraitChain(focus, (pair,))
-                )
+        # Extrapulmonary disease becoming pulmonary: into the first pulmonary row, at the same extent
+        m.add_flow(
+            TransitionFlow(
+                "extrapulmonary_to_pulmonary", active, active, Param(EXTRAPULMONARY_TO_PULMONARY),
+                pairing=TraitChain(focus, ((EXTRAPULMONARY_TRAIT, pulmonary[0]),)),
             )
+        )
     m.add_flow(
         TransitionFlow(
             "healing",
@@ -360,15 +356,14 @@ def add_active_course(
 
 def entry_focus_shares(focus: Property, extrapulmonary_share) -> dict[str, object]:
     """Share of entrants into each focus row: ``extrapulmonary_share`` into the extrapulmonary
-    row (if there is one), the rest spread evenly over the pulmonary rows. Works with numbers,
-    JAX values or rate expressions."""
+    row (if there is one), the rest into the first pulmonary row (the C end of the focus axis;
+    docs/active-tb-landscape.md, section 8), none into the other rows. Works with numbers, JAX
+    values or rate expressions."""
     pulmonary = axis_traits(focus)
-    if EXTRAPULMONARY_TRAIT not in focus.traits:
-        return {f: 1.0 / len(pulmonary) for f in pulmonary}
-    return {
-        EXTRAPULMONARY_TRAIT: extrapulmonary_share,
-        **{f: (1.0 - extrapulmonary_share) / len(pulmonary) for f in pulmonary},
-    }
+    has_extrapulmonary = EXTRAPULMONARY_TRAIT in focus.traits
+    pulmonary_share = 1.0 - extrapulmonary_share if has_extrapulmonary else 1.0
+    pulmonary_shares = {f: (pulmonary_share if k == 0 else 0.0) for k, f in enumerate(pulmonary)}
+    return {**({EXTRAPULMONARY_TRAIT: extrapulmonary_share} if has_extrapulmonary else {}), **pulmonary_shares}
 
 
 def entry_focus_split(focus: Property) -> dict[str, dict[str, object]]:
@@ -429,40 +424,70 @@ def focus_band_weights(focus: Property, lower: float, upper: float) -> dict[str,
     return {**extrapul_weight, **weights}
 
 
-def steady_state_prevalence(
-    compiled, params: dict, state_prop: Property, focus: Property, extent: Property
+def diagnosis_weights(compiled, state_prop: Property, extent: Property) -> np.ndarray:
+    """The relative diagnosis hazard ``w = x`` of each compartment (the cell average of ``x``
+    over its extent column, which is the column's centre), 0 outside the active cells
+    (docs/active-tb-landscape.md, section 8)."""
+    pmap = compiled.pmap
+    weights = np.zeros(pmap.size)
+    for e, x in cell_centres(extent).items():
+        weights[pmap.select(state_prop["active"] & extent[e])] = x
+    return weights
+
+
+def undiagnosed_occupancy(
+    compiled, params: dict, state_prop: Property, focus: Property, extent: Property, diagnosis_rate=0.0
 ):
-    """Steady-state prevalence of untreated active TB, up to a constant: one value per
+    """Expected time one entrant spends undiagnosed in each cell (years), one value per
     compartment in ``compiled.pmap`` order (zero outside the active cells).
 
-    With constant entry into column 1 (split over the rows as in the population model,
-    ``entry_focus_shares``), steady-state prevalence in each active cell is proportional to the
-    expected time one entrant spends there, ``tau = (-Q)^-1 e``. Here ``Q`` is the generator of
-    the active cells (moves, healing, TB death and any other exits in ``compiled``) and ``e`` the
-    entry distribution. The model is linear, so ``Q`` is the Jacobian of its vector field.
-    Prevalence does not depend on how much incidence there is, only on the parameters of the
-    active course, so this is computed for each parameter set. JAX-traceable in ``params``.
+    With constant entry ``e`` into column 1 (split over the rows as in the population model,
+    ``entry_focus_shares``), and diagnosis as an extra exit at rate ``r w`` (``r`` =
+    ``diagnosis_rate``, ``w`` = ``diagnosis_weights``), the time in each active cell is
+    ``tau = (-(Q - diag(r w)))^-1 e``. ``Q`` is the generator of the active cells (moves, healing,
+    TB death and any other exits in ``compiled``), the Jacobian of its (linear) vector field. It
+    is proportional to the steady-state prevalence of undiagnosed TB, which does not depend on how
+    much incidence there is. JAX-traceable in ``params`` and ``diagnosis_rate``.
     """
     pmap = compiled.pmap
     active = pmap.select(state_prop["active"])
     entry = jnp.zeros(pmap.size)
-    for f, share in entry_focus_shares(
-        focus, params.get(EXTRAPULMONARY_SHARE, 0.0)
-    ).items():
-        entry = entry.at[
-            pmap.select(state_prop["active"] & focus[f] & extent[extent.traits[0]])
-        ].set(share)
+    for f, share in entry_focus_shares(focus, params.get(EXTRAPULMONARY_SHARE, 0.0)).items():
+        entry = entry.at[pmap.select(state_prop["active"] & focus[f] & extent[extent.traits[0]])].set(share)
 
     def field(y):
         return jnp.asarray(compiled.vector_field(0.0, y, params))
 
     generator = jax.jacfwd(field)(jnp.zeros(pmap.size))[np.ix_(active, active)]
-    return (
-        jnp.zeros(pmap.size).at[active].set(jnp.linalg.solve(-generator, entry[active]))
-    )
+    diagnosis = diagnosis_rate * jnp.asarray(diagnosis_weights(compiled, state_prop, extent)[active])
+    tau = jnp.linalg.solve(-(generator - jnp.diag(diagnosis)), entry[active])
+    return jnp.zeros(pmap.size).at[active].set(tau)
 
 
-def occupancy_start(
+def steady_state_prevalence(
+    compiled, params: dict, state_prop: Property, focus: Property, extent: Property
+):
+    """Steady-state prevalence of untreated active TB, up to a constant: the time one entrant
+    spends in each cell with no diagnosis (``undiagnosed_occupancy`` at ``r = 0``), one value per
+    compartment in ``compiled.pmap`` order. JAX-traceable in ``params``."""
+    return undiagnosed_occupancy(compiled, params, state_prop, focus, extent)
+
+
+def diagnosed_distribution(
+    compiled, params: dict, state_prop: Property, focus: Property, extent: Property
+):
+    """Where people are on the landscape when they are diagnosed, up to a constant: the flux of
+    diagnoses out of each cell, ``r w tau``, divided by ``r`` (docs/active-tb-landscape.md,
+    section 8). ``tau`` is ``undiagnosed_occupancy`` at ``r = params[DIAGNOSIS_RATE]`` (0 if
+    absent) and ``w = x`` (``diagnosis_weights``). At ``r = 0`` (no depletion, the limit of rare
+    diagnosis) it is prevalence times extent: a person is diagnosed in proportion to the time spent
+    in a cell and its extent. One value per compartment in ``compiled.pmap`` order; JAX-traceable
+    in ``params``."""
+    tau = undiagnosed_occupancy(compiled, params, state_prop, focus, extent, params.get(DIAGNOSIS_RATE, 0.0))
+    return tau * jnp.asarray(diagnosis_weights(compiled, state_prop, extent))
+
+
+def diagnosed_start(
     compiled,
     params: dict,
     state_prop: Property,
@@ -471,9 +496,9 @@ def occupancy_start(
     y_lower: float,
     y_upper: float,
 ):
-    """Initial state for a cohort drawn from prevalent untreated TB in a focus band.
+    """Initial state for a cohort of patients at diagnosis in a focus band.
 
-    Steady-state prevalence (``steady_state_prevalence``) restricted to the band
+    The distribution at diagnosis (``diagnosed_distribution``) restricted to the band
     ``y_lower <= y < y_upper`` of the pulmonary axis (with partial rows, as in
     :func:`focus_band_weights`; never the extrapulmonary row) and normalised to one person.
     Returns a ``y0`` array for ``compiled.run``, in ``compiled.pmap`` order. JAX-traceable in
@@ -483,9 +508,7 @@ def occupancy_start(
     band = np.zeros(pmap.size)
     for f, share in focus_band_weights(focus, y_lower, y_upper).items():
         band[pmap.select(state_prop["active"] & focus[f])] = share
-    weighted = (
-        steady_state_prevalence(compiled, params, state_prop, focus, extent) * band
-    )
+    weighted = diagnosed_distribution(compiled, params, state_prop, focus, extent) * band
     return weighted / weighted.sum()
 
 

@@ -1,0 +1,24 @@
+{
+  "name": "main",
+  "run_id": "20261230T103316Z-9fd3870-4x4_reversion",
+  "run_commit": "9fd38702936fa59f3fe294471f638c5032193ff0",
+  "run_started_dirty": true,
+  "code_note": "Ran the code committed 25 minutes after it started as 86c19e7: every file in src/ and data/, and the run script, was last modified before the run started and is unchanged in that commit; and that code reproduces the run (below).",
+  "reproduced_by": {
+    "commit": "3d520322b42894e3a629368cbf32732582bc6e0c",
+    "dirty": false,
+    "largest_relative_differences": {
+      "conversion_curve": 4.681562856195692e-16,
+      "reversion_outcome": 1.1163781958644043e-15,
+      "log_density": 4.3024522426714167e-16
+    }
+  },
+  "sha256": {
+    "posterior.nc": "21f136fbb97136cf3761900d368fe83aa5f9eecec3ec24565fc490fb5e19a67d",
+    "sample_stats.nc": "c3b2978268760731eea073c42fdcf855c9eb3676a40eba8e6261750a08fb168a",
+    "meta.json": "1a1348afceefeff889cc364f024527575fe847c9d8229f0112dc28dcec9e114b",
+    "settings.json": "571028cb11bbb54291f5986dad3b3107a1c8cb687da622db3c3173ed3dbcf059",
+    "run.json": "05336590315c7d8426ae3f5349a2974e286a0a4f5af9d68567dc80b385f5d0b3",
+    "summary.csv": "6437f683d8e5f11056d5d37bafb3e883bf0454c6e7c20d493deab94e682aedef"
+  }
+}

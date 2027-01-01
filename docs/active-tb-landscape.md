@@ -21,7 +21,7 @@ Out of scope here (see Section 13):
 
 - case detection, treatment and other health-system pathways;
 - *Mtb* infection before macroscopic pathology, and progression from it (the infection and incipient
-  compartments; "latency" in older literature and, for now, in parts of the code);
+  compartments; "latency" in older literature and in parts of `tb_progression`);
 - where the historical cohorts start on the grid;
 - how grid cells map to things that can be observed (smear, culture, CXR, symptoms);
 - the exact form of infectiousness.
@@ -51,6 +51,12 @@ distinct natural history trajectories that have been observed among cohorts of u
    severity categories, such as pulmonary, smear-positive, etc.
    The mapping from disease states to these data sources will be achieved
    through an observation model overlaid upon the latent disease states.
+
+   This is a central purpose of having two dimensions. Tests and symptoms (smear, culture, radiology,
+   symptom screening) are treated as observations of a person's state, not as further states, so data
+   on a new one call for a new observation model, not a new dimension. The landscape is
+   fitted first to the hardest outcome, death, and is intended as a framework to which other data,
+   from historical cohorts with bacteriological or radiological follow-up to ACF trials, can later be mapped.
 2. **Parsimony.** Some individual parameters may not be identifiable.
    This is acceptable as long as the model is able to capture the calibration data,
    some parameter combinations are identifiable and the estimated effect of interventions 
@@ -113,34 +119,43 @@ Two problems prompted us to change to representing it as its own row:
 Because of these considerations, the focus axis is now pulmonary only, 
 and extrapulmonary disease is the first row (trait `extrapulmonary`) with:
 
-- **its own extent drift**, $v_E$ (`extent_drift_extrapulmonary`), and the shared $D_x$; it heals
-  out of column 1 and dies out of column $n$ like the other rows, so extent there reads as severity;
-- **its own share of incidence**, $p_E$ (`extrapulmonary_share`); the rest of entry is spread evenly over
-  the pulmonary rows. Even spread means every point on the pulmonary focus axis is equally likely
-  at onset, so focus is in effect measured as the quantile of new pulmonary cases, and any
-  assumption about where on the axis disease starts is carried by the drift instead (Section 8);
-- **exchange with the first pulmonary row by focus diffusion only**, no focus drift. The row is
-  treated as one cell of notional width $w$ next to the first pulmonary row (width $h = 1/m$),
-  and diffusion moves people between the two cell centres, $(w + h)/2$ apart, at
-  rates $2D_y/(w(w + h))$ out of the extrapulmonary row and $2D_y/(h(w + h))$ into it. These converge
-  as $m$ grows, so the row means the same at any grid size. The width is not a separate parameter:
-  it is $w = p_E/(1 - p_E)$, where $p_E$ is `extrapulmonary_share`. That is the width the row
-  would have if the quantile-of-onset scale of the pulmonary axis were extended into it, since
-  entry density is then the same on both. At $p_E = 0.2$, $w = 0.25$, which keeps the exchange of
-  the earlier landscape, where the extrapulmonary band was 0.2 of an axis whose pulmonary part was
-  0.8. A larger extrapulmonary share therefore also means a wider row and slower exchange out of it.
-  This keeps a conceptual path from extrapulmonary to extrapulmonary-plus-pulmonary to pulmonary
-  disease. There is no separate state for combined 
-  pulmonary and extrapulmonary disease: anyone with pulmonary involvement is in a pulmonary row.
-  Combined disease may be considered to comprise
-  a greater proportion of the pulmonary disease closer 
-  to the C end of the focus spectrum,
+- **its own extent drift and diffusion**, $v_E$ (`extent_drift_extrapulmonary`) and $D_E$
+  (`extent_diffusion_extrapulmonary`); it heals out of column 1 and dies out of column $n$ like the
+  other rows, so extent there reads as severity. With its own diffusion, its duration and fatality
+  can be set apart from pulmonary disease using the same kinds of parameter (no separate death
+  hazard): diffusion spreads people towards death, drift pulls them back towards healing;
+- **its own share of incidence**, $p_E$ (`extrapulmonary_share`); the rest of entry is into the first
+  pulmonary row, at the C end of the focus axis (Section 8);
+- **extrapulmonary disease becoming pulmonary**, at a constant rate $k_E$
+  (`extrapulmonary_to_pulmonary`, per year), into the first pulmonary row at the same extent. Nothing
+  moves the other way. There is no separate state for combined pulmonary and extrapulmonary disease:
+  anyone with pulmonary involvement is in a pulmonary row. Combined disease may be considered to
+  comprise a greater proportion of the pulmonary disease closer to the C end of the focus spectrum,
   although this is not explicitly represented.
 
-No cohort was extrapulmonary, so Stage 1 cannot estimate $v_E$: it is fixed so that
-extrapulmonary disease is a plausible share of passive detections in Stage 2, and can be
-refined there with programme data (notifications by site). Its infectiousness is zero, and passive
-detection treats it as $y = 0$.
+(An earlier version exchanged people both ways with the first pulmonary row by the focus diffusion
+$D_y$, across a notional row width. The cohorts put $D_y$ near zero, about 0.0016 per year, so an
+extrapulmonary entrant spent about 0.016 of its 0.57 years in pulmonary rows: the row was in effect
+a separate model tied to a pulmonary parameter that had nothing to do with it.)
+
+No cohort was extrapulmonary, and there are no cohort data on untreated extrapulmonary TB at all
+(Ragonnet et al. 2021 found none). So $v_E$, $D_E$ and $k_E$ are fixed placeholders
+(`tb_acf.parameters`), solved together at the cohort stage's posterior medians (typical cohort,
+6 x 6 grid) so that an extrapulmonary entrant has:
+
+- a 20% chance of TB death, as for untreated smear-negative pulmonary TB (Tiemersma et al. 2011): a
+  mix of nearly always fatal forms (meningitis, miliary) and rarely fatal ones (most pleural and
+  lymph node disease);
+- a 10% chance of becoming pulmonary while active (pulmonary TB after untreated pleurisy has
+  resolved, 92 of 141 within about 5 years in Roper and Waring 1955, is relapse after recovery, not
+  this transition);
+- the same duration as pulmonary disease from entry (0.63 years against 0.60), so that with
+  $p_E = 0.2$ extrapulmonary disease is 20% of prevalence.
+
+That gives $v_E = -0.38$, $D_E = 0.30$ (about four times the pulmonary $D_x$: extrapulmonary courses
+vary more) and $k_E = 0.16$ per year. They are to be revisited in the progression stage (the contact
+cohorts include extrapulmonary cases) and the simulation stage (notifications by site). Its
+infectiousness is zero, and passive detection treats it as $y = 0$.
 
 ```
                       extent x  ->   (columns j = 1 ... n)
@@ -155,7 +170,7 @@ detection treats it as $y = 0$.
   i = 1 ... m)| <- ^ |      |      |      |      |  ->  | death
   row m   O   +------+------+------+------+------+------+
 
-   ^  = progression from infection (column 1 only)
+   ^  = progression from infection (column 1 of the E row and of the first pulmonary row only)
    <- = healing (out of column 1 only)
    -> = TB death (out of column n only)
    top and bottom edges are walls: nobody leaves the active stage through them
@@ -478,7 +493,8 @@ $$v_x(y) = v_C\,(1 - y) + v_O\,y, \qquad v_y(x) = v_F\,x.$$
   This difference is what allows prevalence to concentrate down the diagonal of the grid.
 
 $v_C$ and $v_O$ are deliberately named generically. They are the values of the
-line at the ends of the axis, not the drift of a clinical group. A clinical category such as C
+line at the ends of the axis, not the drift of a clinical group. The cohort stage estimates the line by
+its values at $y = 0.25$ and $0.75$, the middles of the C and O halves (`docs/cohort-stage.md` section 5). A clinical category such as C
 disease is a band of rows, and its average drift lies partway along the line.
 
 ### 6.2 Ensuring maximum parsimony
@@ -497,32 +513,50 @@ We retain three of these parameters:
 |---|---|---|---|
 | $a_0$, $a_y$ (equivalently $v_C$, $v_O$) | Rows differ in fate and speed | **Keep both** | The slope makes rows differ. The intercept sets the overall level, and so where the watershed between healing and dying rows falls (Section 10). With $a_0 = 0$, every row's drift is $\ge 0$ and its P(death) is $\ge 0.5$. That cannot reproduce the C cohorts (22% dead at 10 years). There are two separate fatality targets, so the line needs two degrees of freedom. |
 | $b_x$ ($= v_F$) | Pull towards the airways grows with extent | **Keep** | Without it, prevalence piles up in the slow, healing rows at low extent rather than lying down the diagonal (Section 10). |
-| $b_0$ | Pull towards the airways even at minimal extent | **Fix at 0** | Everyone enters in column 1. A non-zero $b_0$ would carry new entrants towards the airways before their disease had progressed at all, so people would leave the pathway they started on early, which undermines pathway persistence where it matters most. In particular, people starting near the C end would be carried into rows with O-like fates, eroding the distinct C trajectory the cohorts require. With $b_0 = 0$, movement towards the airways happens only as extent grows. Fixing to zero also removes one parameter. |
+| $b_0$ | Pull towards the airways even at minimal extent | **Fix at 0** | Everyone enters in column 1, and pulmonary disease at the C end (Section 8). A non-zero $b_0$ would carry new entrants towards the airways before their disease had progressed at all, so disease that never extends would still reach rows with O-like fates, eroding the distinct C trajectory the cohorts require. With $b_0 = 0$, movement towards the airways happens only as extent grows. Fixing to zero also removes one parameter. |
 | $a_x$ | Extent drift changes along a row (accelerating progression, or a "healing basin" at low extent with runaway disease beyond it) | **Drop for now. First candidate to add back.** | Biologically appealing, and possibly relevant to case-finding (finding cases while they are still in the basin). But one parameter already fits the shape of the cohort curves, so no current data call for it. |
 | $b_y$ | Pull towards the airways grows with focus itself (disease near the C end moves towards the airways more slowly than disease further along the axis) | **Drop** | No firm clinical basis, and the requirements in Section 2 are met without it. |
 ### 6.3 Why not just slow focus diffusion?
 
-Slow diffusion on focus, together with entry spread across focus, keeps people on their pathway.
-But it cannot by itself produce diagonal prevalence or pathways with different outcomes. Rows need
-different extent drifts ($v_C \ne v_O$), and the diagonal needs $v_F$.
+Pulmonary disease starts at the C end (Section 8), so slow diffusion on focus alone would keep
+almost everyone there. Reaching the O end takes focus drift, which grows with extent, so disease
+reaches the airways as it extends, and the rows' different extent drifts ($v_C \ne v_O$) then give
+the pathways different outcomes. Slow diffusion keeps the movement along focus mostly one-way.
 
-## 7. Diffusion: two constants
+## 7. Diffusion: extent by row, focus constant
 
-$D_x$ and $D_y$ are each constant over the whole grid, and take different values.
+Extent diffusion differs between O and C disease, and is constant along a row. Focus diffusion $D_y$ is one
+constant. The extent diffusion of a pulmonary row at focus $y$ is a straight line on the log scale:
 
-- **Different:** extent waxes and wanes relatively quickly, while pathways persist. In the
+$$\log D_x(y) = (1 - w)\,\log D_C + w\,\log D_O, \qquad w = \frac{y - 0.25}{0.5}.$$
+
+$D_C$ (`extent_diffusion_closed`) and $D_O$ (`extent_diffusion_open`) are the values at the middles of the C and O
+halves, $y = 0.25$ and $0.75$. (Unlike $v_C$ and $v_O$, they are not the values at the ends of the axis.)
+Elsewhere in this note $D_x$ means $D_x(y)$ of the row in question; with $D_C = D_O$ it is one constant,
+as it was until 29 December 2026.
+
+- **Why it varies with focus.** At a given Pe, $D_x$ sets the timing of a row's course and not its fate
+  (Section 10.1). C cohorts rarely die, so their Pe is strongly negative. With one $D_x$, set mainly by the O
+  cohorts' deaths, that needs a strong drift back to healing, and C disease is brief. The split lets
+  C disease keep its own timing. How long it then lasts depends on the priors as well as the deaths
+  (`docs/cohort-stage.md` section 8).
+- **Why the log scale.** It keeps every row's diffusion positive. A straight line on the natural scale, through the
+  same two points, is negative in the outermost C row of the 6 x 6 grid once $D_O > 4 D_C$.
+
+- **Extent and focus differ:** extent waxes and wanes relatively quickly, while pathways persist. In the
   illustrative runs, $D_x = 0.05$ and $D_y = 0.003$ per year. With $D_y = 0.003$, a person wanders
   only about $\sqrt{2 \times 0.003 \times 3} \approx 0.13$ of the focus axis by chance over a
   3-year episode.
-- **Constant:**
-  - The main clinical reason to vary diffusion (more waxing and waning in minimal disease than in
+- **Constant along a row** (extent diffusion does not vary with extent):
+  - The main clinical reason to vary it (more waxing and waning in minimal disease than in
     advanced cavitary disease) is already handled by drift. Spontaneous regression from advanced
     airway disease is rare because drift in those rows is strongly to the right.
-  - Diffusion that varies with position has a technical cost. People accumulate where diffusion
+  - Diffusion that varies along the axis it acts on has a technical cost. People accumulate where diffusion
     is low, which creates an apparent drift that wasn't specified through parameterisation,
-    and the result depends on exactly how the diffusion term is discretised.
-  - Diffusion is the least identified quantity in the model (Section 12). Letting it vary would
-    make that worse.
+    and the result depends on exactly how the diffusion term is discretised. Varying extent diffusion between
+    rows avoids this, because it does not change along extent.
+  - Diffusion is the least identified quantity in the model (Section 12). Letting it vary
+    further would make that worse, and the split between $D_C$ and $D_O$ already does (`docs/cohort-stage.md` section 8).
 
 A further simplification is possible if needed: $D_y = 0$. Rows would then change only through the
 pull towards the airways, which grows with extent, and never back towards the extrapulmonary end.
@@ -530,30 +564,64 @@ This is kept in reserve in case $D_y$ is not identified. Setting $D_y = 0$ needs
 the model structure: the focus rates then take their zero-diffusion limit (Section 4.4), 
 $v_F\,x\,m$ downwards and zero upwards.
 
-## 8. Entry across focus: uniform over the pulmonary rows
+## 8. Entry across focus, and where the cohorts start
 
-A share $p_E$ (`extrapulmonary_share`) of new cases enters the extrapulmonary row (Section 3.1). The rest
-enter column 1 spread uniformly across the pulmonary rows ($1/m$ of them per row). Other than
-this share, this approach adds no parameters.
+### 8.1 Entry into the first pulmonary row
 
-- **It does not depend on the grid.** A uniform distribution on $[0, 1]$ gives $1/m$ per row for
-  any $m$.
-- **It defines the focus scale.** Focus has no natural units. With uniform entry, $y$ is the
-  quantile of incident pulmonary cases by focus. For example, the top 20% of pulmonary rows is
-  exactly the 20% of new pulmonary cases nearest the C end.
-- **The assumption has moved, not disappeared.** Any entry distribution could be made uniform by
-  rescaling the focus axis. So "uniform entry plus straight-line drift" means "drift is linear in
-  the quantile of focus at onset". We state that assumption openly rather than hiding it within 
-  our assumptions regarding the entry distribution.
-- **Free entry weights would be poorly identified.** Such weights would trade off against $v_C$
-  and $v_O$: more people entering the healing rows looks much like those rows healing more.
-  It is unlikely that data could ever be found to inform this split.
+A share $p_E$ (`extrapulmonary_share`) of new cases enters the extrapulmonary row (Section 3.1). The
+rest enter column 1 of the first pulmonary row, at the C end of the focus axis. This adds no
+parameters.
+
+- **It mirrors entry on extent.** New disease is minimal (column 1) and furthest from the airways.
+  Focus drift ($v_F x$, Section 6) then carries disease towards the airways as it extends, so the
+  O end is reached only by disease that has extended.
+- **It does not depend on the grid.** All pulmonary entry is at $y \in [0, 1/m]$, which tends to
+  the point $y = 0$ as $m$ grows.
+- **It fits the O shares; uniform entry did not.** With entry spread evenly over the pulmonary
+  rows (the earlier design), prevalence piled up where extent drift crosses zero, which lay above
+  the O/C threshold. In pooled fits (every cohort at the same drifts, fitted to the deaths and the
+  O shares of the studies with both kinds of cohort; made while the threshold was 0.7 and with
+  Baart De La Faille's cohorts as Ragonnet et al. used them) the modelled O share of pulmonary
+  patients was 0.8-0.97 against 0.56 in the data. Entering at the C end, the fitted O share was
+  0.53, and the log-likelihood was higher by about 14 (cohorts starting as patients at diagnosis
+  in both), with no extra parameter.
+- **Focus has no natural units.** With entry at a point, the scale of the focus axis is set by
+  focus drift and by where O begins (the O/C threshold, `OPEN_FOCUS_MIN`, `docs/cohort-stage.md`).
+  The threshold is a convention: at another, the drifts rescale.
+
+### 8.2 Where the historical cohorts start: patients at diagnosis
+
+The historical cohorts were people with untreated TB, recruited at diagnosis, so each cohort starts
+from where people are on the landscape when they are diagnosed (`diagnosed_start`), restricted to
+its type's band of focus. Diagnosis is a hazard $r\,x$ in each cell: zero at minimal extent and
+$r$ (`diagnosis_rate`, per year) at full extent, which also stands for the symptoms and smear
+positivity that grow with extent and lead to diagnosis. With constant entry $e$ into column 1, the
+expected time an entrant spends undiagnosed in each active cell is
+
+$$\tau = \big(-(Q - \mathrm{diag}(r\,w))\big)^{-1} e, \qquad w_{ij} = x_j,$$
+
+with $Q$ the generator of the active cells (moves, healing, TB death and background death). The
+flux of diagnoses out of each cell is $r\,w\,\tau$, and its distribution is the cohort's starting
+state. It depends only on the landscape parameters, so it is recomputed for each parameter set.
+
+- **$r = 0$ (no depletion)** is the limit of rare diagnosis: $\tau$ is then the steady-state
+  prevalence of untreated TB, and patients are diagnosed in proportion to prevalence times extent.
+  It is not "no diagnosis": diagnosis is too rare to change the course of the undiagnosed.
+- **$r > 0$** depletes the undiagnosed population: people are diagnosed before their disease
+  reaches greater extent, and more so in the faster (O) rows, so the patients at diagnosis are less
+  extensive and fewer of them are O.
+- **Two main analyses.** $r$ is fixed at 0, and estimated (flat prior on $[0, 2]$ per year, shared
+  by every cohort). In the pooled fits of Section 8.1 the estimate went to its lower bound, and
+  fixing $r$ at 0.5, 1 or 2 lowered the log-likelihood by 8, 14 and 22 (at 1 and 2 by giving up
+  on the O shares). $r = 0$ is carried forward for parsimony (`docs/cohort-stage.md`).
+- **Diagnosis is only in the start.** It is not a flow of the cohort model: once diagnosed, the
+  cohorts were followed untreated.
 
 ## 9. Full specification
 
 ### 9.1 Rates on the grid
 
-From cell $(i, j)$, with $v_x$ evaluated at the row's focus $y_i$ and $v_y$ at the column's extent
+From cell $(i, j)$, with $v_x$ and $D_x$ evaluated at the row's focus $y_i$ and $v_y$ at the column's extent
 $x_j$:
 
 | Move | Rate | Where |
@@ -563,25 +631,27 @@ $x_j$:
 | Heal | $D_x n\,B\big(v_x(y_i)/D_x\big)$ | Column 1 only; to the recovered stage |
 | Down a row (towards the airways) | $D_y m^2\,B\big(-v_y(x_j)/(D_y m)\big)$ | Pulmonary rows; not from row $m$ |
 | Up a row (away from the airways) | $D_y m^2\,B\big(v_y(x_j)/(D_y m)\big)$ | Pulmonary rows; not from row 1 |
-| Extrapulmonary to pulmonary row 1 | $2D_y/(w(w + 1/m))$ | Same column |
-| Pulmonary row 1 to extrapulmonary | $2D_y/((1/m)(w + 1/m))$ | Same column; $w = p_E/(1 - p_E)$ (Section 3.1) |
-| Entry | inflow $\times\, p_E$; inflow $\times\, (1 - p_E)/m$ | Extrapulmonary row; each pulmonary row; column 1 |
+| Extrapulmonary to pulmonary row 1 | $k_E$ | Same column; nothing moves the other way |
+| Entry | inflow $\times\, p_E$; inflow $\times\, (1 - p_E)$ | Extrapulmonary row; first pulmonary row; column 1 |
 
-Here $v_y(x_j) = v_F\,x_j$, which is never negative. In the extrapulmonary row, $v_x = v_E$.
+Here $v_y(x_j) = v_F\,x_j$, which is never negative. In the extrapulmonary row, $v_x = v_E$ and $D_E$ replaces $D_x$.
 
 ### 9.2 Parameters
 
-The active stage has seven parameters:
+The active stage has ten parameters:
 
 | Parameter | Units | Role | Mainly informed by |
 |---|---|---|---|
 | $v_C$ | axis/yr | Net rate of transition towards increased severity (i.e. extent drift) at the C end of the pulmonary focus axis) | C cohorts |
 | $v_O$ | axis/yr | Net rate of transition towards increased severity (i.e. extent drift) at the O end of the pulmonary focus axis | O cohorts |
-| $D_x$ | axis $^2$/yr | Fluctuation in extent; sets the temperature of the extent axis (Section 10) | Timing in both cohort types |
+| $D_C$ | axis $^2$/yr | Fluctuation in extent at the middle of the C half (y = 0.25); sets the temperature of the extent axis (Section 10) there | Timing in C cohorts, weakly |
+| $D_O$ | axis $^2$/yr | The same at the middle of the O half (y = 0.75) | Timing in O cohorts |
 | $D_y$ | axis $^2$/yr | Leakage between pathways | Only informed by higher values being downweighted to keep pathways separate |
 | $v_F$ | axis/yr | Focus drift (towards the airways) at maximal extent, $x = 1$; it falls linearly to zero at minimal extent. Produces diagonal prevalence | Prevalence surveys cross-classified by severity and bacteriology |
-| $v_E$ | axis/yr | Extent drift in the extrapulmonary row only | Fixed in cohort stage; may be informed by data in simulation stage |
-| $p_E$ | proportion | Share of incidence that is extrapulmonary; also sets the extrapulmonary row's width (Section 3.1) | Fixed |
+| $v_E$ | axis/yr | Extent drift in the extrapulmonary row only | Fixed (Section 3.1); later stages |
+| $D_E$ | axis $^2$/yr | Extent diffusion in the extrapulmonary row only | Fixed (Section 3.1); later stages |
+| $k_E$ | /yr | Extrapulmonary disease becoming pulmonary | Fixed (Section 3.1); later stages |
+| $p_E$ | proportion | Share of incidence that is extrapulmonary | Fixed |
 
 Entry, healing and death add no further parameters. For comparison, the compartmental structure
 this landscape replaced (this project's earlier model) had six rates (progression and regression
@@ -591,7 +661,9 @@ on each axis, self-recovery and TB death) plus the hierarchical structure on the
 
 *The results in this section were computed before extrapulmonary disease became its own row
 (Section 3.1), on a focus axis whose top rows were extrapulmonary; "extrapulmonary" rows below
-are those top rows. The behaviour they show is that of the pulmonary landscape.*
+are those top rows. They also used uniform entry over focus, before entry moved to the first
+pulmonary row (Section 8). The behaviour they show (fate and clock by row) is that of the pulmonary
+landscape; the prevalence tables are not.*
 
 ### 10.1 Fate and clock
 
@@ -664,7 +736,7 @@ because the cohorts were recruited at diagnosis, further right on the grid (Sect
 
 ### 10.3 The picture in words
 
-People enter at the left edge from which they spread out and are carried by a current whose direction depends on their row.
+People enter at the upper-left corner from which they spread out and are carried by a current whose direction depends on their row.
 In the extrapulmonary rows it runs left, back towards healing. In the airway rows it runs strongly
 right, towards death. If extent is substantial, another, gentle current pulls people down
 towards the airways. All the while, everyone is jostled at random: more strongly left and right, so
@@ -691,16 +763,27 @@ and 96 (0.35, 0.26 and 0.22 under the upwind scheme). On the full grid, cumulati
 same starting point differ by up to 0.058 between 6 x 6 and 12 x 12 grids (0.046 under the upwind
 scheme), roughly halving with each doubling. Two consequences:
 
-- **There is a minimum useful grid.** Expect to need $n$ of roughly 12-24 for accurate timing.
+With entry into the first pulmonary row (Section 8.1), which covers $y \in [0, 1/m]$, the focus
+grid matters more: at the illustrative values of Section 10.2, P(death) of an entrant is 0.60, 0.43
+and 0.35 on 3 x 3, 6 x 6 and 12 x 12 grids (`01-ActiveLandscape.ipynb`), because on a coarse grid
+entrants start further along the focus axis. Fitted parameters absorb some of this: the cohort
+stage's pooled fits on 6 x 6 and 8 x 8 grids gave similar drifts and fits.
+
+- **There is a minimum useful grid.** Expect to need $n$ of roughly 12-24 for accurate timing at given
+  parameters. Fitted on a coarse grid, the parameters absorb much of the error: the cohort stage is also
+  fitted on 2 x 2 and 4 x 4 grids, for simpler models (`docs/cohort-stage.md` section 11).
 - **A coarse-grid fit is a warm start, not an exact match.**
 
 ## 12. Identifiability and calibration
 
-- **Sample $(\text{Pe}_\text{low}, \text{Pe}_\text{high}, D_x)$ rather than
-  $(v_C, v_O, D_x)$.** It separates fate from clock, which should reduce
-  correlation between parameters in the posterior.
+- **Sample Pe and diffusion rather than drift and diffusion.** It separates fate from clock, and a flat prior on
+  Pe does not favour large diffusions as one on the drift does. The cohort stage does this at the middles of
+  the C and O halves (`docs/cohort-stage.md` sections 5 and 8).
 - **The cohorts mainly identify fate and timing.** The proportion dying gives Pe at the relevant
   rows, and the shape of the curve over time gives $D_x$.
+- **People whose bacteriology was repeated inform movement along focus** ($D_y$, $v_F$) and how long C disease lasts ($D_C$). The
+  cohort stage uses one study of conversion from C to O and one of reversion (`docs/cohort-stage.md` section 6). Without them
+  the deaths allow two solutions: a strong pull $v_F$ with little $D_y$, or almost no pull with a larger $D_y$ (section 8 there).
 - **Prevalence surveys by category will mainly identify where people spend their time on the
   grid.** That informs $v_F$, and to some extent $D_y$.
 - **Temperature matters most for case-finding.** If extent waxes and wanes a lot, many cases found
@@ -715,18 +798,11 @@ scheme), roughly halving with each doubling. Two consequences:
 
 ## 13. Open questions and next steps
 
-1. **Cohort start positions.** *Decided:* the historical cohorts were prevalent cases of untreated
-   TB, and we can't reconstruct how they were found, so each cohort starts from the steady-state
-   prevalence that its own natural history produces, restricted to a band of focus. With constant
-   entry into column 1, prevalence in each cell is proportional to the expected time an entrant
-   spends there, $\tau = (-Q)^{-1} e$ ($Q$ the generator of the active cells, $e$ the entry
-   distribution). It depends only on the landscape parameters, so it is recomputed for each
-   parameter set rather than needing a population equilibrium first. The cohorts were pulmonary, so
-   the extrapulmonary row is dropped; O cohorts start at $y \ge y_O$ (`OPEN_FOCUS_MIN`) on the
-   pulmonary axis, C cohorts below it.
-   The threshold is a judgement, checked against the O share of pulmonary patients in the three
-   studies with both kinds of cohort (Baart De La Faille, Magnusson, Furth: 47%, 48% and 68%) in
-   notebook 03.
+1. **Cohort start positions.** *Decided:* each cohort starts as patients at diagnosis
+   (Section 8.2), restricted to a band of focus: the cohorts were pulmonary, so the extrapulmonary
+   row is dropped; O cohorts start at $y \ge y_O$ (`OPEN_FOCUS_MIN`, 0.5) on the pulmonary axis,
+   C cohorts below it. The O share of pulmonary patients at diagnosis is fitted to the studies that
+   report both kinds of cohort (Furth and Magnusson; `docs/cohort-stage.md`).
 2. **Infectiousness.** The simplest form with no extra parameters is
    $\beta(x, y) = \beta_\text{max}\,x\,y$, where $\beta_\text{max}$ is the infectiousness of
    far-advanced disease at the O end ($x = y = 1$), the most infectious point on the grid:
@@ -738,7 +814,7 @@ scheme), roughly halving with each doubling. Two consequences:
 4. **Where people go after healing:** to the recovered stage or back to the incipient stage
    (which may be restructured).
 5. **Case detection and treatment** (task A6), as exits that depend on the cell. *Detection
-   designed* in `docs/case-detection.md`; treatment still open.
+   designed* in `tb_progression`'s `docs/case-detection.md`; treatment still open.
 6. **Possible extensions, only if the data require them:** an extent drift that changes along the
    row ($a_x$); a freely estimated healing rate ($\kappa$); a separate death rate out of column $n$.
 
@@ -747,34 +823,39 @@ scheme), roughly halving with each doubling. Two consequences:
 The design is implemented in `src/tb_acf/tb_acf/active_course.py` and tested in
 `tests/test_active_course.py`. `notebooks/01-ActiveLandscape.ipynb` shows equilibrium
 distributions, `notebooks/03-CohortStage.ipynb` uses the landscape in the cohort model (the cohort
-stage, `tb_acf.cohort_stage`) and `notebooks/04-SimStage.ipynb` in the population model (the sim
-stage, `tb_acf.sim_stage`).
+stage, `tb_acf.cohort_stage`), and the progression stage builds on it ([tb_progression](https://github.com/monash-emu/tb_progression)).
+The population model that used it (the simulation stage) is at the tag
+`simulation-stage`.
 
 | Symbol | Parameter name |
 |---|---|
 | $v_C$ | `extent_drift_closed` |
 | $v_O$ | `extent_drift_open` |
-| $D_x$ | `extent_diffusion` |
+| $D_C$ | `extent_diffusion_closed` |
+| $D_O$ | `extent_diffusion_open` |
 | $D_y$ | `focus_diffusion` |
 | $v_F$ | `focus_drift` |
 | $v_E$ | `extent_drift_extrapulmonary` |
+| $D_E$ | `extent_diffusion_extrapulmonary` |
+| $k_E$ | `extrapulmonary_to_pulmonary` |
 | $p_E$ | `extrapulmonary_share` |
 
 Flows are `extent_right`, `extent_left`, `focus_down` (towards the airways), `focus_up`,
-`focus_from_extrapulmonary` and `focus_to_extrapulmonary` (between the extrapulmonary row and the first pulmonary row),
+`extrapulmonary_to_pulmonary` (from the extrapulmonary row into the first pulmonary row),
 `healing` and `tb_death`. Rates that vary by row (or by column) are set with one `Overwrite` per row (or per
 column).
 
 Helpers:
 
 - `entry_focus_split` gives the entry split across rows (`extrapulmonary_share` to the
-  extrapulmonary row, the rest evenly over the pulmonary rows);
+  extrapulmonary row, the rest to the first pulmonary row);
 - `infectiousness_weights` gives the $x\,y$ weight at each cell centre (zero in the extrapulmonary row);
 - `point_start` puts a starting population at a point $(x_0, y_0)$, shared bilinearly between the
   nearest cell centres, so that it means the same at any grid size.
-- `occupancy_start` gives a cohort's starting state: steady-state prevalence restricted to a focus
-  band (`focus_band_weights`, which counts rows straddling a threshold in proportion), normalised
-  to one person.
+- `diagnosed_start` gives a cohort's starting state: patients at diagnosis
+  (`diagnosed_distribution`, Section 8.2) restricted to a focus band (`focus_band_weights`, which
+  counts rows straddling a threshold in proportion), normalised to one person;
+  `steady_state_prevalence` is the prevalence of untreated TB.
 
 **Solver.** Rates grow with $n^2$ and $m^2$, so fine grids are stiff:
 
@@ -786,23 +867,23 @@ Helpers:
 
 **Calibration choices in `03-CohortStage.ipynb`:**
 
-- Every cohort starts from steady-state prevalence in its type's band of the pulmonary focus
+- Every cohort starts as patients at diagnosis in its type's band of the pulmonary focus
   axis: at or above $y_O$ (`OPEN_FOCUS_MIN`) for O cohorts, below it for C cohorts, recomputed for
-  each cohort's own natural history (open question 1).
-- The five pulmonary landscape parameters are estimated; the extrapulmonary row's two are fixed
+  each cohort's own natural history (Section 8.2).
+- The six pulmonary landscape parameters are estimated; the extrapulmonary row's four are fixed
   (Section 3.1). Each cohort has its own $v_O$ and
-  $v_C$, moved by one shared standardised cohort effect with a separate between-cohort SD
-  for each; $D_x$, $D_y$ and $v_F$ are shared by all cohorts. NUTS samples the cohort effects
+  $v_C$, set by its Pe at the middles of the C and O halves; one standardised cohort effect moves the Pe of the cohort's
+  own half, with one between-cohort SD for both (`docs/cohort-stage.md` section 5); $D_C$, $D_O$, $D_y$ and $v_F$ are shared by all cohorts. NUTS samples the cohort effects
   directly (non-centred). $v_O$ takes over from the cohort-level TB death rate of the
   earlier model; $v_C$ is what lets the C cohorts die more slowly than the O ones
   under one natural history.
 - Each cohort's curve is the exact solution of the linear cohort model, a matrix exponential
   ($y(t + \Delta t) = e^{Q \Delta t} y(t)$), whose gradient compiles in seconds.
-- $D_x$ has a lognormal prior (median 0.05 per year): on a 6 x 6 grid, values below about 0.01
+- $D_C$ and $D_O$ each have a lognormal prior (median 0.05 per year): on a 6 x 6 grid, values below about 0.01
   barely change the curves, because the grid's own numerical diffusion swamps them (Section 7).
-- The cohorts bound $v_F$ only from above; it stays in the model because it shapes diagonal
-  prevalence in Stage 2.
-- The posterior means are Stage 2's fixed values for now (`tb_acf.parameters`).
+- With entry at the C end, the O end is reached only through $v_F$, so the O shares of the
+  studies with both kinds of cohort inform it.
+- The posterior means are the simulation stage's fixed values for now (`tb_acf.parameters`).
 
 ## 14. Decisions at a glance
 
@@ -814,14 +895,14 @@ Helpers:
 | Scharfetter-Gummel rates on both axes | Rates always valid; exact for constant drift; smooth in the drift (no kinks in the likelihood); little extra spread, which matters most on focus, where $D_y$ is small | Splitting drift evenly (fails on coarse grids); upwind (extra spread, which swamped $D_y$ on coarse grids; kinks where a row's drift crosses zero) |
 | Entry into column 1; healing from column 1 at $D_x n\,B(v_x/D_x)$ | Clinical meaning of minimal pathology; doesn't depend on the grid; no parameter | Healing as the leftward move off the edge; a fixed rate; healing that fades with extent; a band defined as a fraction of the axis; a free healing parameter |
 | Death as the rightward move out of column $n$ | No entry there; no parameter | A separate death rate |
-| Focus edges are walls | Nobody leaves the active stage through focus (the extrapulmonary row is reached only from the first pulmonary row) | n/a |
+| Focus edges are walls | Nobody leaves the active stage through focus (the extrapulmonary row is reached only at entry) | n/a |
 | $v_x = v_C(1-y) + v_O\,y$ | Pathways with different fates; two fatality targets need two degrees of freedom | Fixing the intercept at zero; fixing the watershed position |
 | $v_y = v_F\,x$ | Diagonal prevalence; pathways persist at entry | Uniform focus drift; drift depending on focus itself |
-| Extrapulmonary disease as one row of its own, with its own extent drift and share of incidence, exchanging with the first pulmonary row by diffusion (Section 3.1) | The linear drift extrapolated from C cohorts made it heal within months (about 1% of detections); position within an extrapulmonary band meant nothing | A band of the focus axis; a separate compartment outside the landscape; a target on its prevalence |
+| Extrapulmonary disease as one row of its own, with its own extent drift, extent diffusion and share of incidence, becoming pulmonary at a constant rate (Section 3.1) | The linear drift extrapolated from C cohorts made it heal within months (about 1% of detections); position within an extrapulmonary band meant nothing | A band of the focus axis; a separate compartment outside the landscape; a target on its prevalence |
 | Each drift depends only on the other coordinate | Parsimony: 3 drift parameters instead of 6 | Full planes |
-| Constant $D_x \ne D_y$ | Fast waxing and waning against persistent pathways; avoids apparent drift from varying diffusion | Diffusion that varies with position; one shared temperature |
-| Uniform entry across focus | No parameters; defines the focus scale; free weights would trade off against the drifts | A Beta or other entry distribution with free parameters |
-| Cohorts start from steady-state prevalence in a focus band (O: $y \ge y_O$; C: below it) | Cohorts were prevalent untreated cases; detection back then is unknowable; no extra parameters | Starting at entry; a fixed point; modelling the detection process |
+| $D_x \ne D_y$; $D_x$ constant along a row, log-linear between $D_C$ and $D_O$ across rows (Section 7) | Fast waxing and waning against persistent pathways; lets C disease last without raising its mortality; avoids apparent drift | One $D_x$ for every row (until 29 December 2026: tied the timing of C disease to that of O); diffusion that varies along extent; one shared temperature |
+| Pulmonary entry into the first row, at the C end (Section 8.1) | Mirrors entry at minimal extent; no parameters; uniform entry put the O share at 0.8-0.97 against 0.56 observed | Uniform entry across focus; a Beta or other entry distribution with free parameters |
+| Cohorts start as patients at diagnosis, hazard $r\,x$, in a focus band (O: $y \ge y_O$; C: below it) (Section 8.2) | Cohorts were recruited at diagnosis, more likely the more extensive the disease; one parameter, $r$, fixed at 0 and estimated in the two main analyses | Steady-state prevalence (no weight on extent); starting at entry; a fixed point |
 | No frailty (person-level aggressiveness) | Already more structure than published TB models; one parameter fits the cohort curve shapes | A fixed frailty stratum |
 
 ## References
