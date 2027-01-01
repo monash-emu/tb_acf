@@ -1,4 +1,4 @@
-"""Cohort stage: natural history of untreated TB from the historical cohorts.
+"""Landscape stage: natural history of untreated TB from the historical cohorts.
 
 - ``data``: the Ragonnet cohorts and their observations (``load_cohorts``).
 - ``model``: the cohort model (a fixed group with the active-TB landscape) and the cohort

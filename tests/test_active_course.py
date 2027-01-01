@@ -217,7 +217,7 @@ def cohort_model(k):
 
 def test_diagnosed_start_matches_extent_weighted_time_integral_of_an_entry_cohort():
     """With no depletion, patients at diagnosis are the person-time an entry cohort spends in each
-    cell times the cell's extent (docs/cohort-stage.md, "Where each cohort starts")."""
+    cell times the cell's extent (docs/landscape-stage.md, "Where each cohort starts")."""
     params = {**PARAMS, "background_mortality_rate": 1.0 / 70.0}
     compiled, state, focus, extent = cohort_model(4)
     y0 = np.asarray(diagnosed_start(compiled, params, state, focus, extent, 0.0, 1.0))

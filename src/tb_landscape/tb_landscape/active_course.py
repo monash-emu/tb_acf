@@ -11,7 +11,7 @@ Two conceptual coordinates (which later map to compartments/strata), each on [0,
 - extent ``x``: the load of macroscopic pathology (or, for extrapulmonary disease, its
   severity), minimal (0) to far advanced (1);
 - focus ``y``: for pulmonary disease, proximity to the airways, from the C end (0, furthest
-  from the airways) to the O end (1).  O and C are docs/cohort-stage.md's names for the two kinds
+  from the airways) to the O end (1).  O and C are docs/landscape-stage.md's names for the two kinds
   of cohort (historically "open" and "closed" TB) that start at each end.
 
 Extrapulmonary disease is one extra focus row, the first (trait ``EXTRAPULMONARY_TRAIT``), outside the
@@ -73,7 +73,7 @@ the O end by focus drift as it extends, or by focus diffusion.
 Historical cohorts start as patients at diagnosis (``diagnosed_start``): diagnosis is a hazard
 ``r x`` on the landscape (``r`` = ``diagnosis_rate``, per year at full extent), so patients are
 diagnosed in proportion to the time they spend in each cell times its extent. The cohort's
-distribution is that, restricted to a band of focus (docs/cohort-stage.md, "Where each cohort starts").
+distribution is that, restricted to a band of focus (docs/landscape-stage.md, "Where each cohort starts").
 """
 
 from __future__ import annotations
@@ -429,7 +429,7 @@ def focus_band_weights(focus: Property, lower: float, upper: float) -> dict[str,
 def diagnosis_weights(compiled, state_prop: Property, extent: Property) -> np.ndarray:
     """The relative diagnosis hazard ``w = x`` of each compartment (the cell average of ``x``
     over its extent column, which is the column's centre), 0 outside the active cells
-    (docs/cohort-stage.md, "Where each cohort starts")."""
+    (docs/landscape-stage.md, "Where each cohort starts")."""
     pmap = compiled.pmap
     weights = np.zeros(pmap.size)
     for e, x in cell_centres(extent).items():
@@ -479,7 +479,7 @@ def diagnosed_distribution(
     compiled, params: dict, state_prop: Property, focus: Property, extent: Property
 ):
     """Where people are on the landscape when they are diagnosed, up to a constant: the flux of
-    diagnoses out of each cell, ``r w tau``, divided by ``r`` (docs/cohort-stage.md,
+    diagnoses out of each cell, ``r w tau``, divided by ``r`` (docs/landscape-stage.md,
     "Where each cohort starts"). ``tau`` is ``undiagnosed_occupancy`` at ``r = params[DIAGNOSIS_RATE]`` (0 if
     absent) and ``w = x`` (``diagnosis_weights``). At ``r = 0`` (no depletion, the limit of rare
     diagnosis) it is prevalence times extent: a person is diagnosed in proportion to the time spent

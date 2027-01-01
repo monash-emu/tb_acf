@@ -1,4 +1,4 @@
-"""Cohort stage: where cohorts start, the per-cohort likelihood, the hierarchical model and the chunked run."""
+"""Landscape stage: where cohorts start, the per-cohort likelihood, the hierarchical model and the chunked run."""
 
 import jax
 import jax.numpy as jnp
@@ -7,13 +7,13 @@ import pytest
 from numpyro.infer.util import log_density
 
 from tb_landscape.active_course import DIAGNOSIS_RATE, axis_traits, diagnosed_distribution, focus_band_weights, grid, steady_state_prevalence
-from tb_landscape.cohort_stage.conversion import FRIMODT_MOLLER, RAJ_NARAIN
-from tb_landscape.cohort_stage.data import BAART, load_cohorts
-from tb_landscape.cohort_stage.fit import (
+from tb_landscape.landscape_stage.conversion import FRIMODT_MOLLER, RAJ_NARAIN
+from tb_landscape.landscape_stage.data import BAART, load_cohorts
+from tb_landscape.landscape_stage.fit import (
     CHAIN_STARTS, DIAGNOSIS_RATE_INIT, EXTENT_DIFFUSIONS, INIT_VALUES, MID_DRIFTS, PRIORS, chain_starts, cohort_end_drifts, draws_to_idata, flat_posterior,
     hierarchical_model, load_fit, run_nuts_chunked, shared_sites,
 )
-from tb_landscape.cohort_stage.model import (
+from tb_landscape.landscape_stage.model import (
     BACKGROUND_MORTALITY_RATE, FIT_DT, FOCUS_BANDS, OPEN_FOCUS_MIN, CohortLikelihood, build_cohort_model, end_drifts,
 )
 from tb_landscape.parameters import FIXED_PARAMS
@@ -306,7 +306,7 @@ def test_leaving_out_the_extrapulmonary_row_is_the_same_as_leaving_it_empty():
 
 def test_2x2_rows_have_the_estimated_drifts():
     """On the 2 x 2 grid the C and O rows are at y = 0.25 and 0.75, so their extent drifts (right rate minus
-    left rate, over the number of columns) are the two the cohort stage estimates."""
+    left rate, over the number of columns) are the two the landscape stage estimates."""
     m = build_cohort_model(*grid(2, 2, extrapulmonary=False), {**FIXED_PARAMS, "extrapulmonary_share": 0.0})
     v_o, v_c = end_drifts(0.04, -0.41)
     p = m.params(v_o, {**NH, "extent_drift_closed": v_c, BACKGROUND_MORTALITY_RATE: 0.0})

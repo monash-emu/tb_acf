@@ -14,7 +14,7 @@ CSVs to ``data/``, stamped with the UTC time of the run:
   Berg 1939) and Denmark (1925-1934, Lindhart 1939), parsed from the ``tb_mortality_data`` list
   in upstream ``review_classes.R``. Columns ``country``, ``year``, ``rate`` (per year).
 
-``tb_landscape.cohort_stage.background_mortality`` reads the newest pair. Run this only to refresh
+``tb_landscape.landscape_stage.background_mortality`` reads the newest pair. Run this only to refresh
 them on purpose, then commit the new pair.
 """
 

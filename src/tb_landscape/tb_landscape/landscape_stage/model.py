@@ -1,9 +1,9 @@
-"""The cohort model and the hierarchical cohort likelihood (the cohort stage).
+"""The cohort model and the hierarchical cohort likelihood (the landscape stage).
 
 The cohort model is a fixed group of people with untreated active TB and no transmission:
 the active-TB landscape (``tb_landscape.active_course``), healing to ``recovered``, TB death out of
 the last extent column, and background death at each cohort's own rate
-(``tb_landscape.cohort_stage.background_mortality``). Each cohort starts as patients at diagnosis
+(``tb_landscape.landscape_stage.background_mortality``). Each cohort starts as patients at diagnosis
 (``tb_landscape.active_course.diagnosed_start``): where people are on the landscape when diagnosed,
 given the natural history the cohort itself has, restricted to the focus band of its type
 (``CohortModel.start``): O cohorts in the O band, the upper half of the pulmonary focus axis, C
@@ -11,7 +11,7 @@ cohorts in the C band below it. Both share the same natural history, so any diff
 mortality comes only from where they start.
 
 Each cohort has its own two extent drifts (``CohortLikelihood``); how they vary between cohorts
-is set in ``tb_landscape.cohort_stage.fit``.
+is set in ``tb_landscape.landscape_stage.fit``.
 """
 
 from __future__ import annotations
@@ -29,17 +29,17 @@ from tb_landscape.active_course import (
     EXTRAPULMONARY_TRAIT, add_active_course, diagnosed_distribution, diagnosed_start, focus_band_weights,
     steady_state_prevalence, stratify_active,
 )
-from tb_landscape.cohort_stage.data import CohortData
+from tb_landscape.landscape_stage.data import CohortData
 from tb_landscape.parameters import FIXED_PARAMS
 
 if TYPE_CHECKING:
-    from tb_landscape.cohort_stage.conversion import ConversionStudy, ReversionStudy
+    from tb_landscape.landscape_stage.conversion import ConversionStudy, ReversionStudy
 
 # Where the historical cohorts start: patients at diagnosis in a band of the pulmonary focus axis
 # (every cohort was pulmonary, so never the extrapulmonary row). O cohorts are at or above
 # OPEN_FOCUS_MIN, C ones below it. Focus has no units of its own, so the threshold is a convention
 # that sets the scale of the focus axis: at another threshold the drifts rescale and the cohorts'
-# curves and O shares barely change (docs/cohort-stage.md). 0.5, the middle of the axis, is a row
+# curves and O shares barely change (docs/landscape-stage.md). 0.5, the middle of the axis, is a row
 # boundary on any even grid. The O shares of the studies with both kinds of cohort tie the O share
 # of pulmonary patients at diagnosis above it to the data (CohortLikelihood.open_share_loglik).
 OPEN_FOCUS_MIN = 0.5
@@ -47,7 +47,7 @@ OPEN_FOCUS_MIN = 0.5
 FOCUS_BANDS = {"O": (OPEN_FOCUS_MIN, 1.0), "C": (0.0, OPEN_FOCUS_MIN)}
 
 # Natural-history parameters of the cohort runs, fixed unless given (extent_drift_open is always
-# given); see tb_landscape.parameters. The extrapulmonary row's parameters stay fixed in the cohort stage.
+# given); see tb_landscape.parameters. The extrapulmonary row's parameters stay fixed in the landscape stage.
 NATURAL_HISTORY_KEYS = ("extent_drift_closed", "extent_diffusion_closed", "extent_diffusion_open", "focus_diffusion", "focus_drift",
                         "extent_drift_extrapulmonary", "extent_diffusion_extrapulmonary",
                         "extrapulmonary_to_pulmonary", "extrapulmonary_share", "diagnosis_rate")
@@ -66,7 +66,7 @@ def end_drifts(open_mid, closed_mid):
     """The extent drifts at the ends of the pulmonary focus axis, ``(v_O, v_C)`` at ``y = 1`` and
     ``y = 0``, of the straight line with drift ``open_mid`` (``v_O^mid``) at the middle of the O band
     and ``closed_mid`` (``v_C^mid``) at the middle of the C band (``FOCUS_BANDS``: ``y = 0.75`` and
-    ``0.25``). The cohort stage estimates the drifts at the middles, which every even grid has rows at
+    ``0.25``). The landscape stage estimates the drifts at the middles, which every even grid has rows at
     or evenly around; the landscape (``tb_landscape.active_course``) is written in the drifts at the ends."""
     y_open, y_closed = (sum(FOCUS_BANDS[s]) / 2.0 for s in ("O", "C"))
     slope = (open_mid - closed_mid) / (y_open - y_closed)
@@ -166,7 +166,7 @@ class CohortLikelihood:
     its own fixed background death rate (``data.background_mortality``). O and C cohorts differ
     otherwise only in where they start (``CohortModel.start``). How
     the cohorts' drifts are distributed is the numpyro model's business
-    (``tb_landscape.cohort_stage.fit.hierarchical_model``).
+    (``tb_landscape.landscape_stage.fit.hierarchical_model``).
 
     The data are, first, the deaths in each interval between a cohort's reports among those alive at its
     start (``data.deaths``, ``data.at_risk``), as in Ragonnet et al. With ``F(t)`` the cohort's

@@ -1,7 +1,7 @@
 # Extrapulmonary TB
 
 An optional addition to the landscape of pulmonary TB ([`active-tb-landscape.md`](active-tb-landscape.md)), for models that
-need extrapulmonary disease. The cohort analysis concerns pulmonary TB. No cohort was extrapulmonary, and there are no
+need extrapulmonary disease. The landscape stage concerns pulmonary TB. No cohort was extrapulmonary, and there are no
 cohort data on untreated extrapulmonary TB (Ragonnet et al. 2021), so none of the parameters below is estimated in this
 project.
 
@@ -57,7 +57,7 @@ $m$ pulmonary rows, giving $(m + 1) \times n$ compartments. The extent, recovery
 on the grid.
 
 `tb_landscape.active_course.grid(..., extrapulmonary=False)` leaves the row out, as does
-`tools/run_cohort_stage.py --without-extrapulmonary`.
+`tools/run_landscape_stage.py --without-extrapulmonary`.
 
 ## References
 

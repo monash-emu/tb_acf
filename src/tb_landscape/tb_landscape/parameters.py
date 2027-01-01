@@ -11,10 +11,10 @@ Model time is in years, so every rate is per year. Each entry of ``PARAMETERS`` 
 ``FIXED_PARAMS`` (name -> value of every fixed parameter) is what the models are run with;
 estimated parameters are added to it per draw.
 
-The cohort stage's hyperparameters are described where their priors are defined
-(``tb_landscape.cohort_stage.fit``). Progression from infection is in https://github.com/monash-emu/tb_progression.
+The landscape stage's hyperparameters are described where their priors are defined
+(``tb_landscape.landscape_stage.fit``). Progression from infection is in https://github.com/monash-emu/tb_progression.
 The historical cohorts' background death rates are fixed per cohort, from data
-(``tb_landscape.cohort_stage.background_mortality``).
+(``tb_landscape.landscape_stage.background_mortality``).
 """
 
 from __future__ import annotations
@@ -40,15 +40,15 @@ PARAMETERS: dict[str, ParameterInfo] = {
         "furthest from the airways; drift in a pulmonary row interpolates linearly between this and "
         "extent_drift_open",
         "per year", -1.30,
-        "estimated in the cohort stage, where it varies between cohorts (mean extent_drift_closed_mean, SD "
+        "estimated in the landscape stage, where it varies between cohorts (mean extent_drift_closed_mean, SD "
         "extent_drift_closed_sd, moved by the cohort effect of the C cohorts only); it sets how much more "
-        "slowly C cohorts die than O ones. Fixed in the progression stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) "
+        "slowly C cohorts die than O ones. Fixed in the progression stage; value: placeholder until the landscape stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/landscape_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) "
         "(the earlier drift at y = 0.2, -1.8 * 0.8 + 0.71 * 0.2)",
     ),
     "extent_drift_open": ParameterInfo(
         r"$v_O$", "drift towards greater extent at the O end of the pulmonary focus axis (y = 1)",
         "per year", None,
-        "estimated: in the cohort stage it varies between cohorts (mean extent_drift_open_mean, SD "
+        "estimated: in the landscape stage it varies between cohorts (mean extent_drift_open_mean, SD "
         "extent_drift_open_sd, moved by the cohort effect of the O cohorts only); the progression stage fixes it at its posterior mean",
     ),
     "extent_diffusion_closed": ParameterInfo(
@@ -56,30 +56,30 @@ PARAMETERS: dict[str, ParameterInfo] = {
         "the C half of the pulmonary focus axis (y = 0.25); diffusion in a pulmonary row interpolates linearly on the log "
         "scale between this and extent_diffusion_open",
         "per year", 0.038,
-        "estimated in the cohort stage (tb_landscape.cohort_stage.fit). Fixed in the progression stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (unchanged, extent is not rescaled); that fit had one extent "
+        "estimated in the landscape stage (tb_landscape.landscape_stage.fit). Fixed in the progression stage; value: placeholder until the landscape stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/landscape_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (unchanged, extent is not rescaled); that fit had one extent "
         "diffusion for every pulmonary row",
     ),
     "extent_diffusion_open": ParameterInfo(
         r"$D_O$", "waxing and waning of extent (diffusion along the extent axis, which has length 1) at the middle of "
         "the O half of the pulmonary focus axis (y = 0.75)",
         "per year", 0.038,
-        "estimated in the cohort stage. Fixed in the progression stage; value: as extent_diffusion_closed",
+        "estimated in the landscape stage. Fixed in the progression stage; value: as extent_diffusion_closed",
     ),
     "focus_diffusion": ParameterInfo(
         r"$D_y$", "leakage between focus rows (diffusion along the pulmonary focus axis, which has length 1)",
         "per year", 0.016,
-        f"estimated in the cohort stage. Fixed in the progression stage; value: placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (0.010 / 0.8^2)",
+        f"estimated in the landscape stage. Fixed in the progression stage; value: placeholder until the landscape stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/landscape_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (0.010 / 0.8^2)",
     ),
     "focus_drift": ParameterInfo(
         r"$v_F$", "drift towards the airways at maximal extent between pulmonary rows (focus drift in a column is v_F * x)",
         "per year", 0.038,
-        "estimated in the cohort stage. Fixed in the progression stage; value: "
-        f"placeholder until the cohort stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/cohort_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (0.03 / 0.8)",
+        "estimated in the landscape stage. Fixed in the progression stage; value: "
+        f"placeholder until the landscape stage is refitted with the extrapulmonary row: the posterior mean of the fit without it (results/landscape_stage/nuts_200x200), re-expressed on the pulmonary focus axis (which was 0.8 of the earlier axis, 0.2 <= y <= 1) (0.03 / 0.8)",
     ),
     "extent_drift_extrapulmonary": ParameterInfo(
         r"$v_E$", "drift towards greater extent (severity) in the extrapulmonary row",
         "per year", -0.38,
-        "placeholder, set with extent_diffusion_extrapulmonary and extrapulmonary_to_pulmonary (the three solved together at the cohort stage's posterior medians, typical cohort, 6 x 6 grid; docs/extrapulmonary-tb.md) so that an extrapulmonary entrant has a 20% chance of TB death (as for untreated smear-negative pulmonary TB, Tiemersma et al. 2011; no cohort data exist for untreated extrapulmonary TB, Ragonnet et al. 2021), a 10% chance of becoming pulmonary, and extrapulmonary disease is 20% of prevalence, its share of entry (so it lasts about as long as pulmonary disease from entry, 0.63 years against 0.60). No cohort is extrapulmonary, so the cohort stage cannot estimate them; to be revisited in the progression stage",
+        "placeholder, set with extent_diffusion_extrapulmonary and extrapulmonary_to_pulmonary (the three solved together at the landscape stage's posterior medians, typical cohort, 6 x 6 grid; docs/extrapulmonary-tb.md) so that an extrapulmonary entrant has a 20% chance of TB death (as for untreated smear-negative pulmonary TB, Tiemersma et al. 2011; no cohort data exist for untreated extrapulmonary TB, Ragonnet et al. 2021), a 10% chance of becoming pulmonary, and extrapulmonary disease is 20% of prevalence, its share of entry (so it lasts about as long as pulmonary disease from entry, 0.63 years against 0.60). No cohort is extrapulmonary, so the landscape stage cannot estimate them; to be revisited in the progression stage",
     ),
     "extent_diffusion_extrapulmonary": ParameterInfo(
         r"$D_E$", "waxing and waning of extent (severity) in the extrapulmonary row",
@@ -109,13 +109,13 @@ PARAMETERS: dict[str, ParameterInfo] = {
         "(tb_landscape.active_course.diagnosed_distribution), and is not a flow of any model",
         "per year", 0.0,
         "0 (no depletion: patients are diagnosed in proportion to time spent in a cell times its extent) in the "
-        "main analysis; estimated in the other main analysis (Uniform(0, 2), tb_landscape.cohort_stage.fit; "
-        "docs/cohort-stage.md)",
+        "main analysis; estimated in the other main analysis (Uniform(0, 2), tb_landscape.landscape_stage.fit; "
+        "docs/landscape-stage.md)",
     ),
     # --- Background mortality ----------------------------------------------------------------
     "background_mortality_rate": ParameterInfo(
         "", "death rate from causes other than TB (1 / life expectancy of 70 years), where a model needs one "
-        "fixed value; the historical cohorts each have their own (tb_landscape.cohort_stage.background_mortality)",
+        "fixed value; the historical cohorts each have their own (tb_landscape.landscape_stage.background_mortality)",
         "per year", 1.0 / 70.0, NOT_YET_DOCUMENTED,
     ),
 }

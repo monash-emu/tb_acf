@@ -11,4 +11,4 @@
 - ?Flesh out description of healing formula
 - Make read more like a supplement
 - "The parameters mean the same thing at every m and n" - I guess this is not strictly true now because of the entry to the top row
-- 13.3, infectiousness - we can remove this - it's not really relevant to the cohort stage
+- 13.3, infectiousness - we can remove this - it's not really relevant to the landscape stage

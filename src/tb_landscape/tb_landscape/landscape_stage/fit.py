@@ -1,9 +1,9 @@
-"""Fitting the cohort stage: priors, the hierarchical numpyro model, chunked NUTS, and summaries.
+"""Fitting the landscape stage: priors, the hierarchical numpyro model, chunked NUTS, and summaries.
 
 The model (``hierarchical_model``). The extent course at the middles of the O and C halves of the pulmonary
 focus axis (``y = 0.75`` and ``0.25``) is estimated as a diffusion, ``D_O`` or ``D_C``, and a Peclet number, drift over
 diffusion: ``Pe_O`` or ``Pe_C``. Pe sets how disease ends (healing or death) and, given Pe, the diffusion sets how
-fast; the deaths mainly inform Pe, so the flat priors are on it (docs/cohort-stage.md section 8). Each cohort
+fast; the deaths mainly inform Pe, so the flat priors are on it (docs/landscape-stage.md section 8). Each cohort
 ``i`` has a standardised effect ``z_i ~ Normal(0, 1)`` that moves the Pe of its own half, the other
 staying at its mean:
 
@@ -13,21 +13,21 @@ staying at its mean:
 The drifts at the middles are ``Pe_O_i D_O`` and ``Pe_C_i D_C`` (``MID_DRIFTS``: their means and SDs, for the shared
 diffusions). The straight line through the two gives the cohort's drifts at the ends of the axis, v_O and v_C
 (``end_drifts``), which the landscape uses. The SD is the same for O and C cohorts: with one each, the C
-cohorts' SD could grow until the mean Pe_C no longer described them (docs/cohort-stage.md section 5). (Earlier versions estimated the drifts at the ends:
+cohorts' SD could grow until the mean Pe_C no longer described them (docs/landscape-stage.md section 5). (Earlier versions estimated the drifts at the ends:
 on a 2 x 2 grid, whose rows are at 0.25 and 0.75, those are extrapolations, and their means were
 correlated at -0.999. One moved both drifts by the same ``z_i``: the two SDs could then stand in for
-each other, with divergences and poor mixing; docs/cohort-stage.md section 5.) The ``z_i`` are sampled
+each other, with divergences and poor mixing; docs/landscape-stage.md section 5.) The ``z_i`` are sampled
 directly (the non-centred parameterisation) and the drifts computed from them. ``extent_diffusion_open``
 (D_O) and ``extent_diffusion_closed`` (D_C), the extent diffusions at the same two middles, ``focus_diffusion``, ``focus_drift`` and the overdispersion of deaths are shared by every cohort;
 the O shares of the studies that report both O and C cohorts anchor the focus axis
 (``CohortLikelihood.open_share_loglik``, at the typical cohort, with its own overdispersion);
-each cohort's background death rate is fixed (``tb_landscape.cohort_stage.background_mortality``), and
+each cohort's background death rate is fixed (``tb_landscape.landscape_stage.background_mortality``), and
 so are the extrapulmonary row's parameters (no cohort was extrapulmonary). If the likelihood has a
-conversion study (``tb_landscape.cohort_stage.conversion``), it is one more C cohort, with its own effect
+conversion study (``tb_landscape.landscape_stage.conversion``), it is one more C cohort, with its own effect
 ``z_conversion``, observed through conversion instead of deaths. Likewise a reversion study is one more O cohort, with
 its own effect ``z_reversion``, observed through who is dead, positive and negative at its second examination.
 
-There are two main analyses (docs/cohort-stage.md): the rate of diagnosis before the cohorts were
+There are two main analyses (docs/landscape-stage.md): the rate of diagnosis before the cohorts were
 diagnosed (``diagnosis_rate``, which depletes the undiagnosed population and so moves where the
 cohorts start) fixed at 0, and estimated (``DIAGNOSIS_RATE_PRIOR``, shared by every cohort;
 ``hierarchical_model(..., estimate_diagnosis_rate=True)``).
@@ -55,13 +55,13 @@ from numpyro.distributions import biject_to
 from numpyro.infer import MCMC, NUTS, init_to_value
 
 from tb_landscape.active_course import DIAGNOSIS_RATE
-from tb_landscape.cohort_stage.model import OPEN_FOCUS_MIN, CohortLikelihood, end_drifts
+from tb_landscape.landscape_stage.model import OPEN_FOCUS_MIN, CohortLikelihood, end_drifts
 from tb_landscape.io import save_idata
 
 
 @dataclass(frozen=True)
 class Prior:
-    """One sampled site of the cohort stage model: its prior, units and meaning."""
+    """One sampled site of the landscape stage model: its prior, units and meaning."""
 
     make: Callable[[], dist.Distribution]
     text: str
@@ -76,7 +76,7 @@ class Prior:
 # prior says some waxing and waning of extent is expected, without favouring a value the data
 # can see (95% interval about 0.01-0.25). D_O and D_C have the same prior, independently, so neither is
 # assumed the larger. The means and SDs are of Pe, not the drift: a flat prior on a drift, or its SD, favours
-# large diffusions, because the range of drifts at a given Pe grows with the diffusion (docs/cohort-stage.md section 8).
+# large diffusions, because the range of drifts at a given Pe grows with the diffusion (docs/landscape-stage.md section 8).
 PRIORS: dict[str, Prior] = {
     "extent_peclet_open_mean": Prior(lambda: dist.Uniform(-20.0, 20.0), "Uniform(-20, 20)", "none",
                                      "mean across cohorts of Pe_O: extent drift over extent diffusion at the middle of "
@@ -128,7 +128,7 @@ MID_DRIFTS = ("extent_drift_open_mid_mean", "extent_drift_open_mid_sd", "extent_
 
 # Where the chains start (each z_i at 0): the best fit with every cohort at the same drifts (no
 # between-cohort SD), found by L-BFGS-B from several starts on the 6 x 6 grid, with diagnosis_rate 0
-# (docs/cohort-stage.md), its drifts (0.06 and -0.49 at the ends) read at the middles of the halves; the SDs are guesses. Starting here keeps the chains away from a poor local
+# (docs/landscape-stage.md), its drifts (0.06 and -0.49 at the ends) read at the middles of the halves; the SDs are guesses. Starting here keeps the chains away from a poor local
 # optimum with almost no O share. diagnosis_rate, when estimated, starts just above 0.
 LOG_DIFFUSION_INIT = -2.73  # of both extent diffusions
 INIT_VALUES = {
@@ -139,7 +139,7 @@ INIT_VALUES = {
     "log_extent_diffusion_open": LOG_DIFFUSION_INIT, "log_extent_diffusion_closed": LOG_DIFFUSION_INIT,
     "log_focus_diffusion": -6.76, "focus_drift": 0.87}
 DIAGNOSIS_RATE_INIT = 0.05
-# A second place to start, in the other solution found (docs/cohort-stage.md section 8): almost no pull towards O with
+# A second place to start, in the other solution found (docs/landscape-stage.md section 8): almost no pull towards O with
 # extent, and more movement between C and O by chance (medians of the draws in it, run 20261230T021802Z-9fd3870-4x4_pe_one_sd_conversion,
 # rounded). Chains alternate between CHAIN_STARTS, so that they agree only if the data, not the start, decide.
 CHANCE_INIT_VALUES = {
@@ -161,7 +161,7 @@ def prior_table() -> pd.DataFrame:
 
 
 def hierarchical_model(likelihood: CohortLikelihood, estimate_diagnosis_rate: bool = False):
-    """The cohort stage numpyro model (module docstring), with the priors in ``PRIORS`` (and
+    """The landscape stage numpyro model (module docstring), with the priors in ``PRIORS`` (and
     ``DIAGNOSIS_RATE_PRIOR`` if ``estimate_diagnosis_rate``; otherwise ``diagnosis_rate`` is fixed,
     ``tb_landscape.parameters``)."""
     n = likelihood.data.cohort_ids.size
@@ -307,7 +307,7 @@ def draws_to_idata(draws: dict) -> az.InferenceData:
 
 
 def load_fit(path: Path) -> az.InferenceData:
-    """A saved cohort-stage fit (``draws.npz`` in ``path``) as InferenceData."""
+    """A saved landscape-stage fit (``draws.npz`` in ``path``) as InferenceData."""
     return draws_to_idata(dict(np.load(Path(path) / "draws.npz")))
 
 
@@ -355,7 +355,7 @@ def typical_cohort_derived(likelihood: CohortLikelihood, post: dict) -> dict[str
     every active cell (draw x focus row x extent column, the rows in ``focus`` trait order, from
     the extrapulmonary row; each draw sums to 1)."""
     from tb_landscape.active_course import diagnosed_distribution, steady_state_prevalence
-    from tb_landscape.cohort_stage.model import BACKGROUND_MORTALITY_RATE
+    from tb_landscape.landscape_stage.model import BACKGROUND_MORTALITY_RATE
 
     m = likelihood.model
     pmap = m.compiled.pmap
@@ -377,7 +377,7 @@ def typical_cohort_derived(likelihood: CohortLikelihood, post: dict) -> dict[str
 
 def save_fit(draws: dict, likelihood: CohortLikelihood, out: Path, *, settings: dict, fixed_params: dict,
              root: Path) -> dict:
-    """Write summaries of a cohort-stage fit (the draws already in ``out/draws.npz``); return the meta dict.
+    """Write summaries of a landscape-stage fit (the draws already in ``out/draws.npz``); return the meta dict.
 
     Files: ``posterior.nc`` and ``sample_stats.nc`` (NetCDF3, the InferenceData groups),
     ``summary.csv`` (the shared sites, the typical cohort's drifts at the ends of the axis and the natural-scale diffusions), ``cohort_fit.csv`` (per

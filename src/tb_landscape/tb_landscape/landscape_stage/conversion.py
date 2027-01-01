@@ -1,7 +1,7 @@
 """Movement between C and O: untreated people whose bacteriology was repeated.
 
 Conversion (C to O) informs how long C disease lasts, which the deaths alone barely identify; reversion (O to C
-or healed) informs whether people move back (docs/cohort-stage.md section 6). The likelihoods are
+or healed) informs whether people move back (docs/landscape-stage.md section 6). The likelihoods are
 ``CohortLikelihood.conversion_loglik`` and ``CohortLikelihood.reversion_loglik``.
 """
 
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from tb_landscape.cohort_stage.model import OPEN_FOCUS_MIN
+from tb_landscape.landscape_stage.model import OPEN_FOCUS_MIN
 
 
 @dataclass(frozen=True)

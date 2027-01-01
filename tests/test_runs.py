@@ -22,7 +22,7 @@ def test_run_id_form_and_order():
 
 
 def test_manifest_and_latest_finished(tmp_path):
-    stage = tmp_path / "cohort_stage"
+    stage = tmp_path / "landscape_stage"
     for name, status in [("20261201T000000Z-aaaaaaa", "finished"), ("20261202T000000Z-bbbbbbb", "finished"),
                          ("20261203T000000Z-ccccccc", "running"), ("zz_hand_named", "finished")]:
         update_manifest(stage / name, run_id=name, status=status)
@@ -31,9 +31,9 @@ def test_manifest_and_latest_finished(tmp_path):
     m = read_manifest(stage / "20261202T000000Z-bbbbbbb")
     assert [j["slurm_job_id"] for j in m["jobs"]] == ["1", "2"] and m["status"] == "finished"
     # newest *finished* run with a run ID: not the running one, not the hand-named folder
-    assert latest_finished("cohort_stage", tmp_path).name == "20261202T000000Z-bbbbbbb"
-    assert run_path("cohort_stage", "latest", tmp_path) == stage / "20261202T000000Z-bbbbbbb"
-    assert run_path("cohort_stage", "dev_100x100", tmp_path) == stage / "dev_100x100"
+    assert latest_finished("landscape_stage", tmp_path).name == "20261202T000000Z-bbbbbbb"
+    assert run_path("landscape_stage", "latest", tmp_path) == stage / "20261202T000000Z-bbbbbbb"
+    assert run_path("landscape_stage", "dev_100x100", tmp_path) == stage / "dev_100x100"
     assert not run_path("other_stage", "latest", tmp_path).exists()
 
 

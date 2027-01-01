@@ -1,4 +1,4 @@
-"""Where the cohort-stage fit is saved, and the command that makes it."""
+"""Where the landscape-stage fit is saved, and the command that makes it."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def run_grid(path: Path):
 def latest_main_run() -> Path:
     """The newest finished run on the main analysis's grid (``MAIN_GRID_SIZE``), so that runs on coarser
     grids are read only when asked for; if there is none, a path that does not exist."""
-    stage = results_root() / "cohort_stage"
+    stage = results_root() / "landscape_stage"
     for path in sorted((p for p in stage.glob("*") if is_run_id(p.name)), reverse=True):
         if read_manifest(path).get("status") == "finished" and (path / "meta.json").exists():
             if len(run_grid(path)[1].traits) == MAIN_GRID_SIZE:
@@ -34,9 +34,9 @@ def latest_main_run() -> Path:
     return stage / "latest"
 
 
-# The cohort-stage fit that notebook 03 reads (not committed; written by tools/run_cohort_stage.py, or on
-# M3 by tools/m3/launch.sh): latest_main_run(), or the run (ID or folder name) in $TB_LANDSCAPE_COHORT_RUN.
-COHORT_STAGE_RUN = os.environ.get("TB_LANDSCAPE_COHORT_RUN", "latest")
-COHORT_STAGE_RESULTS = latest_main_run() if COHORT_STAGE_RUN == "latest" else run_path("cohort_stage", COHORT_STAGE_RUN)
-COHORT_STAGE_COMMAND = ("pixi run python tools/run_cohort_stage.py --warmup 100 --samples 100 "
+# The landscape-stage fit that notebook 03 reads (not committed; written by tools/run_landscape_stage.py, or on
+# M3 by tools/m3/launch.sh): latest_main_run(), or the run (ID or folder name) in $TB_LANDSCAPE_RUN.
+LANDSCAPE_STAGE_RUN = os.environ.get("TB_LANDSCAPE_RUN", "latest")
+LANDSCAPE_STAGE_RESULTS = latest_main_run() if LANDSCAPE_STAGE_RUN == "latest" else run_path("landscape_stage", LANDSCAPE_STAGE_RUN)
+LANDSCAPE_STAGE_COMMAND = ("pixi run python tools/run_landscape_stage.py --warmup 100 --samples 100 "
                         "(or on M3: tools/m3/launch.sh 12:00:00 --warmup 100 --samples 100, then copy the run folder here)")

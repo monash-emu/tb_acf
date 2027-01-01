@@ -1,16 +1,16 @@
-# Cohort stage: method
+# Landscape stage: method
 
 How the natural history of untreated active TB is estimated from the historical cohorts. This is
-the method in one place. The code it describes is in `tb_landscape.cohort_stage`; the landscape itself
+the method in one place. The code it describes is in `tb_landscape.landscape_stage`; the landscape itself
 is designed in [`active-tb-landscape.md`](active-tb-landscape.md); the fit is run by
-`tools/run_cohort_stage.py` and shown in [`03-CohortStage.ipynb`](../notebooks/03-CohortStage.ipynb).
+`tools/run_landscape_stage.py` and shown in [`03-LandscapeStage.ipynb`](../notebooks/03-LandscapeStage.ipynb).
 Values (priors, fixed parameters, thresholds) are defined once, in code, and named here rather
 than repeated; the notebook renders them.
 
 ## 1. Data
 
 The 60 cohorts of people with untreated TB compiled by Ragonnet et al. (CID 2021), extracted from
-their code by `tools/extract_ragonnet_cohorts.py` (`tb_landscape.cohort_stage.data.load_cohorts`), as
+their code by `tools/extract_ragonnet_cohorts.py` (`tb_landscape.landscape_stage.data.load_cohorts`), as
 56 cohorts:
 
 - 41 O and 15 C cohorts (below), using Ragonnet et al.'s classification by sputum smear, except
@@ -41,7 +41,7 @@ the two kinds of cohort, and the two ends of the pulmonary focus axis where they
 ## 2. The cohort model
 
 A fixed group of people with untreated active TB and no transmission
-(`tb_landscape.cohort_stage.model.build_cohort_model`):
+(`tb_landscape.landscape_stage.model.build_cohort_model`):
 
 - **Active TB** is the focus x extent landscape of `active-tb-landscape.md`: one extrapulmonary
   row and 6 pulmonary focus rows (from the C end, $y = 0$, to the O end, $y = 1$) by 6 extent columns in
@@ -106,7 +106,7 @@ another and fitted O shares of 0.52-0.55, with $v_F$ from 0.85 to 1.30 per year 
 tie the O share at diagnosis above it to the data (section 6), which is what anchors the focus axis.
 
 **Two main analyses.** $r$ is fixed at 0, and estimated (`DIAGNOSIS_RATE_PRIOR`, flat on $[0, 2]$ per
-year, shared by every cohort; `tools/run_cohort_stage.py --estimate-diagnosis-rate`). In pooled
+year, shared by every cohort; `tools/run_landscape_stage.py --estimate-diagnosis-rate`). In pooled
 fits the estimate went to its lower bound, and $r$ fixed at 0.5, 1 and 2 lowered the
 log-likelihood by 8, 14 and 22, at 1 and 2 by giving up on the O shares. $r = 0$ is carried forward
 to the progression stage for parsimony.
@@ -126,7 +126,7 @@ and its gradient compiles in seconds. The data are at whole years, so the fit st
 ## 5. The estimated drifts, and how cohorts vary
 
 **The drifts estimated are at the middles of the two halves.** The landscape's extent drift is a
-straight line along the pulmonary focus axis, and two points fix a line. The cohort stage estimates its
+straight line along the pulmonary focus axis, and two points fix a line. The landscape stage estimates its
 values at the middle of the O half, $v_O^\text{mid} = v_x(0.75)$, and of the C half,
 $v_C^\text{mid} = v_x(0.25)$ (the middles of `FOCUS_BANDS`). The landscape itself is written in the
 drifts at the ends of the axis (`end_drifts`):
@@ -146,7 +146,7 @@ the diffusion how fast (`active-tb-landscape.md`, "What the structure implies").
 
 **Between cohorts.** Each cohort $i$ has one standardised effect $z_i \sim \text{Normal}(0, 1)$ that
 moves the Pe, and so the drift, at the middle of its own half; the other stays at the mean
-(`tb_landscape.cohort_stage.fit.hierarchical_model`):
+(`tb_landscape.landscape_stage.fit.hierarchical_model`):
 
 $$\text{O cohort: } v^\text{mid}_{O,i} = \bar v^\text{mid}_O + \sigma_O\, z_i,\; v^\text{mid}_{C,i} = \bar v^\text{mid}_C; \qquad
 \text{C cohort: } v^\text{mid}_{C,i} = \bar v^\text{mid}_C + \sigma_C\, z_i,\; v^\text{mid}_{O,i} = \bar v^\text{mid}_O,$$
@@ -178,7 +178,7 @@ As in Ragonnet et al., the data are the deaths $d_{ik}$ between cohort $i$'s rep
 previous one (at $t_{k-1}$, or diagnosis), among the $n_{ik}$ alive at the previous one. Both are
 reconstructed from the reported cumulative percentages $P$ and the cohort size $N_i$ as Ragonnet et al.
 did: $d_{ik} = \text{round}((P_k - P_{k-1}) N_i / 100)$ and $n_{ik} = \text{round}((1 - P_{k-1}/100) N_i)$
-(`tb_landscape.cohort_stage.data`). Having survived to $t_{k-1}$, the probability of dying by $t_k$ is
+(`tb_landscape.landscape_stage.data`). Having survived to $t_{k-1}$, the probability of dying by $t_k$ is
 
 $$p_{ik} = \frac{F_i(t_k) - F_i(t_{k-1})}{1 - F_i(t_{k-1})},$$
 
@@ -215,7 +215,7 @@ more than a binomial allows, so they have their own overdispersion $\rho_S$
 
 **Conversion from C to O.** The deaths barely identify how long C disease lasts, so the likelihood also has a
 study of untreated people with active disease on X-ray and negative bacteriology, by when they first turned
-positive (`tb_landscape.cohort_stage.conversion.FRIMODT_MOLLER`, which holds the counts and their source;
+positive (`tb_landscape.landscape_stage.conversion.FRIMODT_MOLLER`, which holds the counts and their source;
 `--without-conversion` leaves it out). With $G(t)$ the model's proportion ever positive by year $t$
 (`CohortLikelihood.conversion_curve`), the numbers first positive in each year, and never positive, are
 multinomial with probabilities $G(1)$, $G(2) - G(1)$, $G(3) - G(2)$ and $1 - G(3)$.
@@ -231,7 +231,7 @@ multinomial with probabilities $G(1)$, $G(2) - G(1)$, $G(3) - G(2)$ and $1 - G(3
   Moving `positive_focus_min` below $y_O$ tests that.
 
 **Reversion from O.** Conversion does not show whether people move back, so the likelihood also has a study of untreated
-smear-positive people with suggestive X-rays, by their state 18 months later (`tb_landscape.cohort_stage.conversion.RAJ_NARAIN`,
+smear-positive people with suggestive X-rays, by their state 18 months later (`tb_landscape.landscape_stage.conversion.RAJ_NARAIN`,
 which holds the counts and their source; `--without-reversion` leaves it out). The numbers dead, still positive and negative are
 multinomial, with the model's proportions dead, active at $y \ge y_O$, and healed or active below $y_O$ at that time
 (`CohortLikelihood.reversion_outcome`).
@@ -250,7 +250,7 @@ multinomial, with the model's proportions dead, active at $y \ge y_O$, and heale
 The cohorts report deaths from all causes, so each cohort $i$ has a background (non-TB) death rate,
 fixed as Ragonnet et al. set it (supplement section 3; `review_classes.R` and
 `random_effect_model_fitted_mu_substracted_tb_mortality.stan` in romain-ragonnet/tb_natural_history),
-in `tb_landscape.cohort_stage.background_mortality`:
+in `tb_landscape.landscape_stage.background_mortality`:
 
 $$\mu_i = \psi_i - \pi_i.$$
 
@@ -275,7 +275,7 @@ cohort (a typical or new cohort) use the mean of the cohorts' rates.
 
 ## 8. Priors
 
-`tb_landscape.cohort_stage.fit.PRIORS` defines the prior of every shared site, with its units and
+`tb_landscape.landscape_stage.fit.PRIORS` defines the prior of every shared site, with its units and
 meaning; `prior_table()` renders them (notebook 03). The cohort effects $z_i$ are standard normal.
 All priors are flat on the natural scale, or on the log scale for positive rates of unknown order
 of magnitude, except:
@@ -360,18 +360,18 @@ while developing; at most 1.01, with enough effective samples, for reported resu
 ## 10. What the progression stage takes
 
 The progression stage is its own repository, [tb_progression](https://github.com/monash-emu/tb_progression). It installs this package from
-a git tag, and with it the published fit (`tb_landscape.cohort_stage.published`; `remote-running.md`).
+a git tag, and with it the published fit (`tb_landscape.landscape_stage.published`; `remote-running.md`).
 
 For now, the posterior means of $v_C$, $D_x$ (for both $D_C$ and $D_O$), $D_y$ and $v_F$ are fixed values in
 `tb_landscape.parameters`, and the progression stage runs the landscape at them, with $v_O$ at the
 posterior mean of $\bar v_O$: the landscape of a typical
-cohort. How the cohort stage's uncertainty is carried into the progression stage (posterior draws,
+cohort. How the landscape stage's uncertainty is carried into the progression stage (posterior draws,
 a summary prior, or a joint fit) is still open (`tb_progression`'s TASKS D7).
 
 ## 11. Coarser grids: 2 x 2 and 4 x 4
 
 So that others can use the natural history in simpler models, the same model is also fitted on 2 x 2
-and 4 x 4 pulmonary grids (`tools/run_cohort_stage.py --grid-size`). Nothing else changes: the same
+and 4 x 4 pulmonary grids (`tools/run_landscape_stage.py --grid-size`). Nothing else changes: the same
 parameters, priors, data and formulas for the rates, on fewer cells.
 
 **The 2 x 2 grid** has four pulmonary compartments: a C and an O row, each with low and high extent
@@ -440,7 +440,7 @@ cohort, posterior medians, with 95% intervals in brackets; the O shares are mean
 - **Diagnosis.** The hazard is linear in extent and the same in every row; smear status and
   symptoms, which would make it depend on focus as well, are not modelled.
 - **Baart De La Faille.** Whether follow-up started at admission or discharge is not known (section 1).
-- **Extrapulmonary disease** is fixed in the cohort stage, which has no extrapulmonary data, and
+- **Extrapulmonary disease** is fixed in the landscape stage, which has no extrapulmonary data, and
   there are no cohort data on untreated extrapulmonary TB anywhere. Its parameters are
   placeholders ([`extrapulmonary-tb.md`](extrapulmonary-tb.md)).
 - **Background mortality** is fixed and constant over follow-up (section 7), although each

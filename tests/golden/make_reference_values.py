@@ -3,7 +3,7 @@
 Run from the repo root: pixi run python tests/golden/make_reference_values.py
 
 Rewrites tests/golden/reference_values.json in place. Its inputs (the points at which likelihoods
-and gradients are evaluated, and the frozen cohort-stage summary) are set here, and every model
+and gradients are evaluated, and the frozen landscape-stage summary) are set here, and every model
 output is recomputed from the current code, through the same calls that
 tests/test_regression.py makes. Names and vector layouts are the current ones, so the test's
 renaming and reordering are the identity on the new file.
@@ -23,9 +23,9 @@ import numpy as np
 
 from tb_landscape.active_course import grid
 from numpyro.infer.util import log_density
-from tb_landscape.cohort_stage.data import load_cohorts
-from tb_landscape.cohort_stage.fit import INIT_VALUES, hierarchical_model
-from tb_landscape.cohort_stage.model import CohortLikelihood, build_cohort_model
+from tb_landscape.landscape_stage.data import load_cohorts
+from tb_landscape.landscape_stage.fit import INIT_VALUES, hierarchical_model
+from tb_landscape.landscape_stage.model import CohortLikelihood, build_cohort_model
 
 jax.config.update("jax_enable_x64", True)
 
@@ -64,7 +64,7 @@ for point in POINTS:
     v, g = jax.value_and_grad(lambda q: log_density(model, (), {}, q)[0])(params)
     log_density_cases.append({"params": {k: arr(x) if np.ndim(x) else float(x) for k, x in point.items()},
                               "value": float(v), "grad": {k: arr(x) if np.ndim(x) else float(x) for k, x in g.items()}})
-cohort_stage = {
+landscape_stage = {
     "cohort_ids": [int(i) for i in data.cohort_ids],
     "n_observations": int(data.n_observations),
     "deaths_sum": float(data.deaths.sum()),
@@ -77,5 +77,5 @@ cohort_stage = {
     "log_density": log_density_cases,
 }
 
-PATH.write_text(json.dumps({"commit": describe(), "cohort_stage": cohort_stage}, indent=1) + "\n")
+PATH.write_text(json.dumps({"commit": describe(), "landscape_stage": landscape_stage}, indent=1) + "\n")
 print("wrote", PATH)

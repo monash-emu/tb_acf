@@ -3,7 +3,7 @@
 # which is the job's working directory. Account, time, CPUs, memory, job name, log file and
 # TB_LANDSCAPE_RESULTS come from the sbatch command line (docs/remote-running.md).
 #
-#   sbatch [options] tools/m3/job.sbatch tools/run_cohort_stage.py --run RUN_ID ...
+#   sbatch [options] tools/m3/job.sbatch tools/run_landscape_stage.py --run RUN_ID ...
 #SBATCH --ntasks=1
 
 set -euo pipefail

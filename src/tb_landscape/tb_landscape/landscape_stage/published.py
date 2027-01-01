@@ -1,7 +1,7 @@
-"""Published cohort-stage fits: the ones other analyses use, committed inside the package (utilities).
+"""Published landscape-stage fits: the ones other analyses use, committed inside the package (utilities).
 
 ``results/`` is not committed, so a project that installs ``tb_landscape`` cannot see it. A run that something else depends on
-is *published*: its files are copied, unchanged, to ``cohort_stage/published/<name>/`` (``tools/publish_cohort_fit.py``),
+is *published*: its files are copied, unchanged, to ``landscape_stage/published/<name>/`` (``tools/publish_landscape_fit.py``),
 and read with ``load_published(name)``. The name says what the fit is for (``main``, or a sensitivity analysis); which
 run it is, and how it was checked, is in ``provenance.json`` beside it. See docs/remote-running.md.
 """
@@ -19,11 +19,11 @@ import numpy as np
 import xarray as xr
 from numpyro.infer.util import potential_energy
 
-from tb_landscape.cohort_stage.conversion import FRIMODT_MOLLER, RAJ_NARAIN
-from tb_landscape.cohort_stage.data import load_cohorts
-from tb_landscape.cohort_stage.fit import cohort_end_drifts, flat_posterior, hierarchical_model, shared_natural_history
-from tb_landscape.cohort_stage.model import FIT_DT, CohortLikelihood, build_cohort_model
-from tb_landscape.cohort_stage.summary import run_grid
+from tb_landscape.landscape_stage.conversion import FRIMODT_MOLLER, RAJ_NARAIN
+from tb_landscape.landscape_stage.data import load_cohorts
+from tb_landscape.landscape_stage.fit import cohort_end_drifts, flat_posterior, hierarchical_model, shared_natural_history
+from tb_landscape.landscape_stage.model import FIT_DT, CohortLikelihood, build_cohort_model
+from tb_landscape.landscape_stage.summary import run_grid
 from tb_landscape.runs import LABEL_PATTERN, git_state, read_manifest
 
 PUBLISHED_DIR = Path(__file__).with_name("published")

@@ -4,10 +4,10 @@ This document describes how people with untreated active pulmonary TB move betwe
 developing macroscopic pathology until they recover or die. Part A describes the model as a continuous process, and the
 reasons for its structure. Part B describes how that process is approximated by a compartmental model.
 
-Estimation of the parameters from historical cohorts is described in [`cohort-stage.md`](cohort-stage.md), and the
+Estimation of the parameters from historical cohorts is described in [`landscape-stage.md`](landscape-stage.md), and the
 structures considered and not adopted are in [`alternative-approaches.md`](alternative-approaches.md). Parameter values
 and fitted results are not given here. Fixed values and their sources are in `tb_landscape.parameters`, and fitted
-results are shown in [`03-CohortStage.ipynb`](../notebooks/03-CohortStage.ipynb).
+results are shown in [`03-LandscapeStage.ipynb`](../notebooks/03-LandscapeStage.ipynb).
 
 ---
 
@@ -19,7 +19,7 @@ Historical cohorts of people with untreated TB followed two distinct courses. In
 of TB within ten years, with many deaths in the first year. In the other, deaths were far fewer and accrued slowly.
 Tiemersma et al. (2011) mapped these groups to smear-positive and smear-negative disease, and the original studies
 mostly called them "open" and "closed" TB. They are called **O** and **C** here, and the cohorts are described in
-`cohort-stage.md` ("Data").
+`landscape-stage.md` ("Data").
 
 The aim is a single model of natural history in which both courses arise from the same process, and which also allows
 people to move between them. Four principles guided its structure:
@@ -217,7 +217,7 @@ and O are needed to distinguish them.
 
 Disease onset, recovery and death need no further parameters. The drifts are estimated through $\text{Pe}_x$ at $y = 0.25$
 and $y = 0.75$, because mortality informs $\text{Pe}_x$ more directly than it informs drift. The data, priors and remaining
-problems of identifiability are described in `cohort-stage.md`.
+problems of identifiability are described in `landscape-stage.md`.
 
 ## A8. Limitations and possible extensions
 
@@ -231,7 +231,7 @@ problems of identifiability are described in `cohort-stage.md`.
   from chance, and not from lasting individual characteristics such as immune status.
 - **Recovery is final.** Relapse is not represented.
 - **Movement along focus is weakly informed.** It relies on few studies, whose definitions of positive bacteriology differ
-  from that of O disease used here (`cohort-stage.md`, "Likelihood").
+  from that of O disease used here (`landscape-stage.md`, "Likelihood").
 
 ---
 
@@ -360,7 +360,7 @@ the data do, because the error of approximation differs between grids:
 
 Fitted parameters absorb part of this error. Estimates should therefore be used on the grid on which they were made, and a
 different grid needs its own fit. The sensitivity of results to the grid is assessed by refitting
-(`cohort-stage.md`, "Coarser grids").
+(`landscape-stage.md`, "Coarser grids").
 
 ## B6. Code
 
@@ -383,8 +383,8 @@ The landscape is implemented in `src/tb_landscape/tb_landscape/active_course.py`
 
 **Solver.** The rates of diffusion increase with $n^2$ and $m^2$, so fine grids are numerically stiff. summer4's default
 adaptive solver (Tsit5) is suitable for coarse grids, and an implicit solver such as Diffrax's `Kvaerno5` for fine ones.
-`solver="tsit5"` without tolerances takes fixed steps and is unstable at these rates. The cohort analysis does not use a
-differential equation solver, because its model is linear and can be solved exactly (`cohort-stage.md`, "Each cohort's
+`solver="tsit5"` without tolerances takes fixed steps and is unstable at these rates. The landscape stage does not use a
+differential equation solver, because its model is linear and can be solved exactly (`landscape-stage.md`, "Each cohort's
 curve").
 
 ---

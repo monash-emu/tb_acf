@@ -1,8 +1,8 @@
 # Alternative approaches considered
 
-Approaches to the cohort stage that we proposed or tried, then replaced, collated on 1 January 2027 from the
+Approaches to the landscape stage that we proposed or tried, then replaced, collated on 1 January 2027 from the
 saved agent conversations (24 November 2026 onwards), the method documents and the git history. Each is written as
-**one difference from the current model** (`cohort-stage.md`, `active-tb-landscape.md`), so it could be
+**one difference from the current model** (`landscape-stage.md`, `active-tb-landscape.md`), so it could be
 rerun as a sensitivity analysis.
 
 - *Not run* means we only discussed it. Everything else was at least fitted or calculated.

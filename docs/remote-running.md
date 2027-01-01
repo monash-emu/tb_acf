@@ -1,6 +1,6 @@
 # Running fits on M3, and run IDs
 
-The cohort-stage fit takes hours (100 warm-up and 100 draws on 4 chains took 4.2 hours on a
+The landscape-stage fit takes hours (100 warm-up and 100 draws on 4 chains took 4.2 hours on a
 laptop), so longer fits run on M3 (MASSIVE). You log in to M3 and launch them from this
 repository's clone there, as for `tb_macroeconomics`.
 
@@ -10,7 +10,7 @@ Every fit, on M3 or on a laptop, gets one **run ID** when it is launched, and th
 everything about it:
 
 ```
-results/cohort_stage/20261203T041512Z-e3f2e3a/        <- UTC launch time - short git commit
+results/landscape_stage/20261203T041512Z-e3f2e3a/        <- UTC launch time - short git commit
 ```
 
 - **It is made before the job is submitted**, so it is known from the moment of launch.
@@ -31,12 +31,12 @@ Run IDs are made by `tb_landscape.runs` (`new_run_id`) for local runs and by `to
 M3, in the same form. Folders named by hand before run IDs (such as `dev_100x100`) still work
 wherever a run is named, but they are never picked as `latest`.
 
-**Which cohort-stage run the rest of the code reads.** Notebook 03 reads `COHORT_STAGE_RESULTS` (`tb_landscape.cohort_stage.summary`): the newest run in
-`results/cohort_stage/` on the main analysis's 6 x 6 grid whose `run.json` says it finished, or the run named in the environment
-variable `TB_LANDSCAPE_COHORT_RUN`:
+**Which landscape-stage run the rest of the code reads.** Notebook 03 reads `LANDSCAPE_STAGE_RESULTS` (`tb_landscape.landscape_stage.summary`): the newest run in
+`results/landscape_stage/` on the main analysis's 6 x 6 grid whose `run.json` says it finished, or the run named in the environment
+variable `TB_LANDSCAPE_RUN`:
 
 ```bash
-TB_LANDSCAPE_COHORT_RUN=20261203T041512Z-e3f2e3a pixi run check
+TB_LANDSCAPE_RUN=20261203T041512Z-e3f2e3a pixi run check
 ```
 
 ## Setting up on M3 (once)
@@ -60,14 +60,14 @@ On M3, in the clone:
 git pull && pixi install --frozen                                  # the code to run, and its environment
 tools/m3/launch.sh 24:00:00 --warmup 1000 --samples 1000 --chains 8   # a new run
 squeue -u $USER                                                    # queued and running jobs
-tail -f results/cohort_stage/RUN_ID/slurm-JOB_ID.out               # a job's progress
+tail -f results/landscape_stage/RUN_ID/slurm-JOB_ID.out               # a job's progress
 tools/m3/launch.sh 24:00:00 --resume RUN_ID                        # finish a run that timed out
 tools/m3/launch.sh 12:00:00 --extend RUN_ID 500                    # 500 more draws per chain
 scancel --name=tb_landscape.RUN_ID                                       # cancel a run's jobs
 ```
 
 The first argument of `launch.sh` is the Slurm walltime. For a new run, the rest goes to
-`tools/run_cohort_stage.py` (`--warmup`, `--samples`, `--chunk`, `--chains`, `--seed`). It
+`tools/run_landscape_stage.py` (`--warmup`, `--samples`, `--chunk`, `--chains`, `--seed`). It
 prints the run ID, the job ID and the log to follow. It asks Slurm for one CPU per chain, with
 account `sh30` and 4G per CPU (`TB_LANDSCAPE_ACCOUNT` and `TB_LANDSCAPE_MEM_PER_CPU` change them).
 
@@ -77,7 +77,7 @@ nothing if it has finished. `--extend` adds draws when R-hat says the run needs 
 **Copying a run to a laptop**, to look at it in the notebooks, from the laptop's clone:
 
 ```bash
-rsync -az m3.massive.org.au:tb_landscape/results/cohort_stage/RUN_ID results/cohort_stage/
+rsync -az m3.massive.org.au:tb_landscape/results/landscape_stage/RUN_ID results/landscape_stage/
 ```
 
 (with your M3 username, `you@m3.massive.org.au`, if it differs from the laptop's, and the
@@ -86,15 +86,15 @@ clone's path on M3 if it isn't `~/tb_landscape`).
 The same runner works on a laptop, with the same naming:
 
 ```bash
-pixi run python tools/run_cohort_stage.py --warmup 100 --samples 100          # new run ID
-pixi run python tools/run_cohort_stage.py --run RUN_ID --resume               # finish it after a crash
-pixi run python tools/run_cohort_stage.py --run RUN_ID --extend 100
+pixi run python tools/run_landscape_stage.py --warmup 100 --samples 100          # new run ID
+pixi run python tools/run_landscape_stage.py --run RUN_ID --resume               # finish it after a crash
+pixi run python tools/run_landscape_stage.py --run RUN_ID --extend 100
 ```
 
 ## How it works
 
 - **Jobs.** `tools/m3/launch.sh` makes the run ID and folder, and submits `tools/m3/job.sbatch`,
-  which runs `pixi run --frozen python tools/run_cohort_stage.py --run RUN_ID ...` from the
+  which runs `pixi run --frozen python tools/run_landscape_stage.py --run RUN_ID ...` from the
   clone. The runner sets one JAX CPU device per chain before JAX starts, so the chains run in
   parallel on the job's CPUs.
 - **The code a job runs is the clone's when the job starts.** Don't `git pull` while a run's
@@ -114,15 +114,15 @@ extended). It has not yet run on M3 itself.
 archived. A run that another analysis depends on is **published** into the `tb_landscape` package:
 
 ```bash
-pixi run python tools/publish_cohort_fit.py RUN_ID --check              # does the present code reproduce it?
-pixi run python tools/publish_cohort_fit.py RUN_ID main                 # publish it as "main"
-pixi run python tools/publish_cohort_fit.py RUN_ID main --replace       # a new fit under the same name
+pixi run python tools/publish_landscape_fit.py RUN_ID --check              # does the present code reproduce it?
+pixi run python tools/publish_landscape_fit.py RUN_ID main                 # publish it as "main"
+pixi run python tools/publish_landscape_fit.py RUN_ID main --replace       # a new fit under the same name
 ```
 
-then commit `src/tb_landscape/tb_landscape/cohort_stage/published/<name>/` and tag. It holds the whole InferenceData
+then commit `src/tb_landscape/tb_landscape/landscape_stage/published/<name>/` and tag. It holds the whole InferenceData
 (`posterior.nc`, `sample_stats.nc`), how the run was made (`meta.json`, `settings.json`, `run.json`), `summary.csv`, and
 `provenance.json`: the run ID, a fingerprint of each file, and the check. Read it, here or wherever the package is
-installed, with `tb_landscape.cohort_stage.published.load_published("main")`.
+installed, with `tb_landscape.landscape_stage.published.load_published("main")`.
 
 Publishing refuses a run that did not finish, that started with uncommitted changes, or that the present code does not
 reproduce. The last compares the model's predictions for the conversion and reversion studies, and the whole model's

@@ -1,10 +1,10 @@
 """Regression tests: the code reproduces recorded reference values.
 
 ``tests/golden/reference_values.json`` was first written from commit bd2f213 (the last commit
-before the code was reorganised into the cohort stage and the simulation stage), to show that the
+before the code was reorganised into the landscape stage and the simulation stage), to show that the
 restructure changed no results. It has since been re-recorded from the current code by
 ``tests/golden/make_reference_values.py`` after deliberate model changes: focus moves switched
-from upwind to Scharfetter-Gummel rates; and the cohort stage became a hierarchical model with
+from upwind to Scharfetter-Gummel rates; and the landscape stage became a hierarchical model with
 each cohort at its own two drifts, fitted to the O and C cohorts; each cohort got its own background death rate, as Ragonnet et al. set it;
 extrapulmonary disease became its own focus row, outside a purely pulmonary focus axis; and the
 cohort likelihood became beta-binomial on the deaths between reports. Then entry moved to the first pulmonary row, the cohorts started as
@@ -36,9 +36,9 @@ import numpy as np
 import pytest
 
 from tb_landscape.active_course import grid
-from tb_landscape.cohort_stage.data import load_cohorts
-from tb_landscape.cohort_stage.fit import hierarchical_model
-from tb_landscape.cohort_stage.model import CohortLikelihood, build_cohort_model
+from tb_landscape.landscape_stage.data import load_cohorts
+from tb_landscape.landscape_stage.fit import hierarchical_model
+from tb_landscape.landscape_stage.model import CohortLikelihood, build_cohort_model
 
 ROOT = Path(__file__).resolve().parents[1]
 REF = json.loads((ROOT / "tests" / "golden" / "reference_values.json").read_text())
@@ -68,7 +68,7 @@ def close(actual, expected, rtol=RTOL, atol=ATOL):
     np.testing.assert_allclose(np.asarray(actual, float), np.asarray(expected, float), rtol=rtol, atol=atol)
 
 
-# --- The cohort stage -------------------------------------------------------------------------
+# --- The landscape stage -------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
 def cohort():
@@ -76,7 +76,7 @@ def cohort():
 
 
 def test_cohort_data(cohort):
-    ref = REF["cohort_stage"]
+    ref = REF["landscape_stage"]
     data = cohort.data
     assert [int(i) for i in data.cohort_ids] == ref["cohort_ids"]
     assert data.n_observations == ref["n_observations"]
@@ -86,7 +86,7 @@ def test_cohort_data(cohort):
 
 
 def test_cohort_curves_and_start(cohort):
-    ref = REF["cohort_stage"]
+    ref = REF["landscape_stage"]
     for s in cohort.cohort_types:
         close(cohort.curves(jnp.asarray(ref["drifts"]), s, ref["nh"]), ref["curves"][s])
         close(cohort.model.start(cohort.model.params(0.71, ref["nh"]), s), ref["start_0.71"][s])
@@ -97,7 +97,7 @@ def test_cohort_log_density_and_gradient(cohort):
     from numpyro.infer.util import log_density
 
     model = hierarchical_model(cohort)
-    for case in REF["cohort_stage"]["log_density"]:
+    for case in REF["landscape_stage"]["log_density"]:
         params = {k: jnp.asarray(v, dtype=float) for k, v in case["params"].items()}
         v, g = jax.value_and_grad(lambda q: log_density(model, (), {}, q)[0])(params)
         close(v, case["value"])
